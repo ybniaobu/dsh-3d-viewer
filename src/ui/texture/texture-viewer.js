@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { decodeRasterPreview } from '../../core/raster.js';
 import { StatusOverlay } from '../chrome.js';
 import { en } from '../dictionaries/en.js';
 import { loadViewerRuntime } from '../viewer-runtime.js';
@@ -13,6 +14,20 @@ const h = React.createElement;
 const MAX_TEXTURE_ZOOM = 16;
 const KEY_ZOOM_FACTOR = 1.25;
 const KEY_PAN_STEP = 40;
+
+/**
+ * Run work while the browser is idle, with a timer fallback.
+ *
+ * @param {() => void | Promise<void>} callback Work to schedule.
+ * @returns {void}
+ */
+function scheduleIdle(callback) {
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(callback, { timeout: 2000 });
+  } else {
+    setTimeout(callback, 0);
+  }
+}
 
 function fallbackTranslate(key, params) {
   const template = en[key] ?? key;
@@ -493,30 +508,45 @@ function TextureViewer(props) {
         const cached = cacheKey === null ? null : getCachedPreview(cacheKey);
         if (cached !== null) {
           if (disposed || controller.signal.aborted) return;
-          drawPreviewImage(canvasRef.current, cached.image);
-          imageRef.current = cached.image;
-          bitmapOwnedRef.current = false;
-          glPreviewRef.current = null;
-          sourceImageRef.current = null;
-          activeRenderer?.loaded?.(version);
-          resetView();
-          setFlipY(false);
-          setState({
-            status: 'ready',
-            failure: null,
-            width: cached.width,
-            height: cached.height,
-            bits: cached.bits,
-          });
-          return;
+          let cachedImage = cached.image;
+          let owned = false;
+          if ((format === 'png' || format === 'jpeg')
+            && typeof cachedImage?.close === 'function') {
+            // The cache owns its bitmap. Give this viewer its own copy so an
+            // eviction cannot close the image this canvas still uses.
+            try {
+              cachedImage = await createImageBitmap(cached.image);
+              owned = true;
+            } catch {
+              cachedImage = null;
+            }
+            if (disposed || controller.signal.aborted) {
+              cachedImage?.close?.();
+              return;
+            }
+          }
+          if (cachedImage !== null) {
+            drawPreviewImage(canvasRef.current, cachedImage);
+            imageRef.current = cachedImage;
+            bitmapOwnedRef.current = owned;
+            glPreviewRef.current = null;
+            sourceImageRef.current = null;
+            activeRenderer?.loaded?.(version);
+            resetView();
+            setFlipY(false);
+            setState({
+              status: 'ready',
+              failure: null,
+              width: cached.width,
+              height: cached.height,
+              bits: cached.bits,
+            });
+            return;
+          }
         }
 
-        const runtime = await loadViewerRuntime();
-        if (disposed || controller.signal.aborted) return;
-
-        if ((format === 'png' || format === 'jpeg')
-          && typeof runtime.decodeRasterPreview === 'function') {
-          const preview = await runtime.decodeRasterPreview(format, bytes, {
+        if (format === 'png' || format === 'jpeg') {
+          const preview = await decodeRasterPreview(format, bytes, {
             signal: controller.signal,
           });
           if (disposed || controller.signal.aborted) {
@@ -525,8 +555,6 @@ function TextureViewer(props) {
           }
 
           try {
-            // ImageBitmap is not shared through the preview cache: closing an
-            // evicted bitmap would blank another open texture viewer.
             bitmapOwnedRef.current = true;
             imageRef.current = preview.image;
             glPreviewRef.current = null;
@@ -542,6 +570,39 @@ function TextureViewer(props) {
               height: preview.height,
               bits: 8,
             });
+
+            if (cacheKey !== null
+              && preview.width * preview.height * 4 <= previewCacheBudget()) {
+              scheduleIdle(async () => {
+                if (disposed || controller.signal.aborted || cacheTokenRef.current !== cacheToken) {
+                  return;
+                }
+                if (getCachedPreview(cacheKey) !== null) return;
+                let copy;
+                try {
+                  copy = await createImageBitmap(preview.image);
+                } catch {
+                  return;
+                }
+                if (disposed || controller.signal.aborted || cacheTokenRef.current !== cacheToken) {
+                  copy.close?.();
+                  return;
+                }
+                if (getCachedPreview(cacheKey) !== null) {
+                  copy.close?.();
+                  return;
+                }
+                const retained = setCachedPreview(cacheKey, {
+                  image: copy,
+                  width: preview.width,
+                  height: preview.height,
+                  bits: 8,
+                  bytes: preview.width * preview.height * 4,
+                  dispose: () => copy.close?.(),
+                });
+                if (!retained) copy.close?.();
+              });
+            }
             return;
           } catch (error) {
             preview.image.close?.();
@@ -549,6 +610,9 @@ function TextureViewer(props) {
             throw error;
           }
         }
+
+        const runtime = await loadViewerRuntime();
+        if (disposed || controller.signal.aborted) return;
 
         const texture = await runtime.decodeWorkspaceTexture(format, bytes, {
           signal: controller.signal,

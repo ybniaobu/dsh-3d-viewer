@@ -226,6 +226,10 @@ export function createEnvironment({
 
   function createPmremTarget(buffer) {
     return decodeEnvironmentTexture(buffer).then((texture) => {
+      if (shared !== undefined ? shared.disposed : disposed) {
+        texture.dispose();
+        return null;
+      }
       try {
         return getPmremGenerator().fromEquirectangular(texture);
       } finally {

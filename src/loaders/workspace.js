@@ -22,8 +22,10 @@ import {
 } from '../core/bytes.js';
 import { asyncChunk } from './chunk-require.js';
 import { parseFileAddress } from './address.js';
+import { decodeRasterPreview } from '../core/raster.js';
 
 export { parseFileAddress } from './address.js';
+export { decodeRasterPreview };
 
 // Any relative/absolute local path can be an MTL/FBX texture. Inline data/blob
 // URLs keep using Three's normal loaders; external http/file URLs are replaced
@@ -98,36 +100,6 @@ async function decodeWorkspaceTextureOnMainThread(format, data) {
     throw new Error(`The ${format.toUpperCase()} decoder chunk is unavailable.`);
   }
   return decode(toArrayBuffer(data));
-}
-
-/**
- * Decode a browser-supported raster image to an ImageBitmap.
- *
- * Keeping the bitmap avoids a full `getImageData()` readback for standalone
- * PNG/JPEG previews; `drawImage()` can display it directly on the 2D canvas.
- *
- * @param {'png' | 'jpeg'} format Raster format.
- * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
- * @param {{ signal?: AbortSignal }} [options] Cancellation.
- * @returns {Promise<{ image: ImageBitmap, width: number, height: number }>} Decoded bitmap.
- */
-export async function decodeRasterPreview(format, data, options = {}) {
-  if (options.signal?.aborted === true) throw abortError();
-  if (typeof createImageBitmap !== 'function') {
-    throw new Error('This browser cannot decode PNG or JPEG textures.');
-  }
-
-  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const blob = new Blob(
-    [bytes],
-    { type: format === 'png' ? 'image/png' : 'image/jpeg' },
-  );
-  const image = await createImageBitmap(blob);
-  if (options.signal?.aborted === true) {
-    image.close?.();
-    throw abortError();
-  }
-  return { image, width: image.width, height: image.height };
 }
 
 /**

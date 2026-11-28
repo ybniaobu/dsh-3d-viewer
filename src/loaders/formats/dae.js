@@ -44,11 +44,48 @@ function resolveDaeImagePath(reference, resourceAddress) {
 }
 
 /**
+ * Decode the small XML entity set that can appear in an image path.
+ *
+ * @param {string} value Raw element text.
+ * @returns {string} Decoded text.
+ */
+function decodeXmlText(value) {
+  return value.replace(/&(?:amp|lt|gt|quot|apos|#(\d+)|#x([0-9a-f]+));/giu, (match, decimal, hexadecimal) => {
+    if (decimal !== undefined) {
+      const codePoint = Number(decimal);
+      try {
+        return String.fromCodePoint(codePoint);
+      } catch {
+        return match;
+      }
+    }
+    if (hexadecimal !== undefined) {
+      const codePoint = Number.parseInt(hexadecimal, 16);
+      try {
+        return String.fromCodePoint(codePoint);
+      } catch {
+        return match;
+      }
+    }
+    switch (match.toLowerCase()) {
+      case '&amp;': return '&';
+      case '&lt;': return '<';
+      case '&gt;': return '>';
+      case '&quot;': return '"';
+      case '&apos;': return '\'';
+      default: return match;
+    }
+  });
+}
+
+/**
  * Read every local image referenced by a COLLADA document into blob URLs.
  *
  * ColladaLoader's internal TextureLoader bypasses LoadingManager handlers, so
  * routing the references through a URL modifier is the only way to keep
- * workspace textures out of page-relative HTTP requests.
+ * workspace textures out of page-relative HTTP requests. A single regex pass
+ * discovers references; parsing the XML here as well would duplicate the
+ * ColladaLoader parse, so the reference scan intentionally stays textual.
  *
  * @param {string} text COLLADA document text.
  * @param {object} assets Workspace asset loader.
@@ -57,52 +94,52 @@ function resolveDaeImagePath(reference, resourceAddress) {
  * @returns {Promise<Map<string, string>>} Reference-to-URL mapping.
  */
 async function collectDaeImageUrls(text, assets, options, onWarn) {
-  // Most DAE files have no external image library. Avoid parsing the complete
-  // XML document twice just to discover an empty reference set.
-  if (!/<init_from\b/iu.test(text)) return new Map();
+  // Most DAE files have no external image library. Avoid scanning the complete
+  // document just to discover an empty reference set.
+  if (!/<(?:[A-Za-z_][\w.-]*:)?init_from\b/iu.test(text)) return new Map();
 
   const references = new Set();
-  if (typeof DOMParser === 'function') {
-    const document = new DOMParser().parseFromString(text, 'text/xml');
-    for (const node of document.getElementsByTagName('init_from')) {
-      const value = node.textContent?.trim();
-      if (value) references.add(value);
-    }
-  }
-  // Also scan prefixed/partially parsed XML. Do not depend on DOMParser alone:
-  // a namespace prefix or parser error can otherwise leave textures unmapped.
   for (const match of text.matchAll(
     /<(?:[A-Za-z_][\w.-]*:)?init_from\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?init_from>/giu,
   )) {
-    const value = match[1].trim();
+    const value = decodeXmlText(match[1].trim());
     if (value) references.add(value);
   }
 
   const urls = new Map();
-  await Promise.all([...references].map(async (reference) => {
-    if (REMOTE_IMAGE.test(reference)) return;
-    const path = resolveDaeImagePath(reference, options.resourceAddress);
-    if (path === null) return;
-    try {
-      if (options.signal?.aborted === true) throw abortError();
-      const result = await readWithBasenameFallback(
-        (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
-          signal: options.signal,
-        }),
-        path,
-      );
-      if (result === undefined || result.ok !== true) {
-        throw new Error(result?.error?.message ?? 'The image is unavailable.');
+  const local = [...references].filter((reference) => !REMOTE_IMAGE.test(reference));
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= local.length) return;
+
+      const reference = local[index];
+      const path = resolveDaeImagePath(reference, options.resourceAddress);
+      if (path === null) continue;
+      try {
+        if (options.signal?.aborted === true) throw abortError();
+        const result = await readWithBasenameFallback(
+          (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
+            signal: options.signal,
+          }),
+          path,
+        );
+        if (result === undefined || result.ok !== true) {
+          throw new Error(result?.error?.message ?? 'The image is unavailable.');
+        }
+        if (options.signal?.aborted === true) throw abortError();
+        const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
+        assets.trackBlobUrl(url);
+        urls.set(reference, url);
+      } catch (error) {
+        onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
+        urls.set(reference, WHITE_PIXEL);
       }
-      if (options.signal?.aborted === true) throw abortError();
-      const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
-      assets.trackBlobUrl(url);
-      urls.set(reference, url);
-    } catch (error) {
-      onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
-      urls.set(reference, WHITE_PIXEL);
     }
-  }));
+  };
+  await Promise.all(Array.from({ length: Math.min(4, local.length) }, worker));
   return urls;
 }
 

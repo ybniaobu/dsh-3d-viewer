@@ -39,34 +39,52 @@ const IMAGE_URI = /\.(?:avif|bmp|dds|exr|gif|hdr|jpe?g|ktx2|png|tga|webp)(?:[?#]
 const WHITESPACE = /\s/u;
 
 /**
- * Read one JSON string literal starting at `start`.
+ * Find the end of a JSON string without decoding it.
  *
  * @param {string} text JSON text.
  * @param {number} start Index of the opening quote.
- * @returns {{ value: string, end: number } | null} Decoded string and the index after it.
+ * @returns {{ start: number, end: number, next: number, raw: string } | null} Span and raw contents.
  */
-function readJsonString(text, start) {
+function scanJsonString(text, start) {
   if (text[start] !== '"') return null;
-
-  let index = start + 1;
   let escaped = false;
-  while (index < text.length) {
+  for (let index = start + 1; index < text.length; index += 1) {
     const character = text[index];
     if (escaped) {
       escaped = false;
-    } else if (character === '\\') {
-      escaped = true;
-    } else if (character === '"') {
-      index += 1;
-      try {
-        return { value: JSON.parse(text.slice(start, index)), end: index };
-      } catch {
-        return null;
-      }
+      continue;
     }
-    index += 1;
+    if (character === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (character === '"') {
+      return {
+        start,
+        end: index,
+        next: index + 1,
+        raw: text.slice(start + 1, index),
+      };
+    }
   }
   return null;
+}
+
+/**
+ * Decode one JSON string literal.
+ *
+ * @param {string} text JSON text.
+ * @param {number} start Index of the opening quote.
+ * @returns {{ value: string, end: number } | null} Decoded string and the index after the closing quote.
+ */
+function readJsonString(text, start) {
+  const scan = scanJsonString(text, start);
+  if (scan === null) return null;
+  try {
+    return { value: JSON.parse(text.slice(scan.start, scan.next)), end: scan.next };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -102,14 +120,22 @@ function collectGltfUris(jsonText) {
 
   for (let index = 0; index < jsonText.length; index += 1) {
     if (jsonText[index] !== '"') continue;
-    const key = readJsonString(jsonText, index);
-    if (key === null) continue;
-    index = key.end - 1;
-    if (key.value !== 'uri') continue;
+    const keyScan = scanJsonString(jsonText, index);
+    if (keyScan === null) break;
+    index = keyScan.end;
 
-    let cursor = key.end;
+    let cursor = keyScan.next;
     while (WHITESPACE.test(jsonText[cursor] ?? '')) cursor += 1;
     if (jsonText[cursor] !== ':') continue;
+
+    let key = keyScan.raw;
+    if (key.includes('\\')) {
+      const decoded = readJsonString(jsonText, keyScan.start);
+      if (decoded === null) continue;
+      key = decoded.value;
+    }
+    if (key !== 'uri') continue;
+
     cursor += 1;
     while (WHITESPACE.test(jsonText[cursor] ?? '')) cursor += 1;
     const value = readJsonString(jsonText, cursor);

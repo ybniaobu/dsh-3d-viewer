@@ -150,6 +150,9 @@ function collectMaterials(material, materials) {
  * branch costs one check instead of one ancestor scan per descendant.
  *
  * @param {import('three').Object3D} object Parsed model graph.
+ * @param {{ countVertices?: boolean }} [options] Set `countVertices` false for a
+ *   fast first pass; unique positions can be filled in later by
+ *   `collectModelVertices`.
  * @returns {{
  *   meshes: number,
  *   renderables: number,
@@ -162,7 +165,7 @@ function collectMaterials(material, materials) {
  *   maxDimension: number,
  * }} Mesh counts and a world-space bounding volume.
  */
-export function collectModelStats(object) {
+export function collectModelStats(object, { countVertices = true } = {}) {
   object.updateMatrixWorld(true);
   const box = new Box3();
   const size = new Vector3();
@@ -197,7 +200,9 @@ export function collectModelStats(object) {
           meshes += 1;
           const position = geometry.getAttribute('position');
           if (position !== undefined && position.count > 0) {
-            vertices += countUniquePositions(position, vertexScratch);
+            vertices += countVertices
+              ? countUniquePositions(position, vertexScratch)
+              : position.count;
             const index = geometry.getIndex();
             triangles += Math.floor((index === null ? position.count : index.count) / 3);
           }
@@ -226,6 +231,39 @@ export function collectModelStats(object) {
     center,
     maxDimension: Math.max(size.x, size.y, size.z),
   };
+}
+
+/**
+ * Count exact distinct positions for the meshes visible in one graph.
+ *
+ * This is separated from `collectModelStats` so the viewer can paint its first
+ * frame with approximate counts and fill in the expensive deduplicated value
+ * while the page is idle.
+ *
+ * @param {import('three').Object3D} object Parsed model graph.
+ * @returns {number} Distinct positions across visible meshes.
+ */
+export function collectModelVertices(object) {
+  const scratch = { slots: null };
+  let vertices = 0;
+
+  /** @param {import('three').Object3D} node */
+  const visit = (node) => {
+    if (node.visible === false) return;
+
+    if (node.isMesh === true && node.geometry !== undefined && node.geometry !== null) {
+      const position = node.geometry.getAttribute('position');
+      if (position !== undefined && position.count > 0) {
+        vertices += countUniquePositions(position, scratch);
+      }
+    }
+
+    const children = node.children;
+    for (let index = 0; index < children.length; index += 1) visit(children[index]);
+  };
+
+  visit(object);
+  return vertices;
 }
 
 /**

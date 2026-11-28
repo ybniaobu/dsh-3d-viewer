@@ -50,6 +50,7 @@ function resolveTone(host) {
 export function followViewportTone(root, host, onTone) {
   let disposed = false;
   let currentTone = null;
+  let updateFrame = 0;
 
   const update = () => {
     if (disposed) return;
@@ -61,9 +62,20 @@ export function followViewportTone(root, host, onTone) {
     }
   };
 
+  const scheduleUpdate = () => {
+    if (disposed || updateFrame !== 0) return;
+    const schedule = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (callback) => setTimeout(callback, 16);
+    updateFrame = schedule(() => {
+      updateFrame = 0;
+      update();
+    });
+  };
+
   let observer = null;
   if (typeof MutationObserver === 'function' && document.documentElement !== null) {
-    observer = new MutationObserver(update);
+    observer = new MutationObserver(scheduleUpdate);
     const attributeFilter = ['class', 'style', 'data-theme', 'data-color-scheme', 'data-ds-dark-theme'];
     let node = host;
     while (node !== null) {
@@ -75,13 +87,18 @@ export function followViewportTone(root, host, onTone) {
   const media = typeof globalThis.matchMedia === 'function'
     ? globalThis.matchMedia('(prefers-color-scheme: dark)')
     : null;
-  media?.addEventListener?.('change', update);
+  media?.addEventListener?.('change', scheduleUpdate);
   update();
 
   return () => {
     disposed = true;
     observer?.disconnect();
-    media?.removeEventListener?.('change', update);
+    media?.removeEventListener?.('change', scheduleUpdate);
+    if (updateFrame !== 0) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(updateFrame);
+      else clearTimeout(updateFrame);
+      updateFrame = 0;
+    }
     delete root.dataset.dsh3dTone;
   };
 }

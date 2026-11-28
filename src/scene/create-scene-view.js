@@ -525,9 +525,14 @@ export function createSceneView(host, object, stats, options = {}) {
     if (disposed || contextLost) return;
 
     // Compile the scene materials and the post-processing pass before the
-    // first visible frame. A synchronous compile is faster than polling
-    // compileAsync for these few programs; the loading overlay covers it.
-    renderer.compile(scene, camera);
+    // first visible frame. compileAsync keeps the loading surface responsive
+    // while the driver links programs; the post pass is one small program.
+    if (typeof renderer.compileAsync === 'function') {
+      await renderer.compileAsync(scene, camera);
+      if (disposed || contextLost) return;
+    } else {
+      renderer.compile(scene, camera);
+    }
     post.warmup(renderer);
   }
 

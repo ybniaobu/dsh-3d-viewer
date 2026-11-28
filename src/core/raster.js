@@ -1,0 +1,31 @@
+import { abortError, toBytes } from './bytes.js';
+
+/**
+ * Decode a browser-supported raster image into a standalone ImageBitmap.
+ *
+ * This module deliberately has no Three.js dependency so a PNG/JPEG preview
+ * does not need to load the full 3D runtime. Keeping the bitmap avoids a full
+ * `getImageData()` readback; `drawImage()` can display it directly.
+ *
+ * @param {'png' | 'jpeg'} format Raster format.
+ * @param {Uint8Array | ArrayBuffer | string} data Complete image bytes.
+ * @param {{ signal?: AbortSignal }} [options] Cancellation.
+ * @returns {Promise<{ image: ImageBitmap, width: number, height: number }>} Decoded bitmap.
+ */
+export async function decodeRasterPreview(format, data, options = {}) {
+  if (options.signal?.aborted === true) throw abortError();
+  if (typeof createImageBitmap !== 'function') {
+    throw new Error('This browser cannot decode PNG or JPEG textures.');
+  }
+
+  const blob = new Blob(
+    [toBytes(data)],
+    { type: format === 'png' ? 'image/png' : 'image/jpeg' },
+  );
+  const image = await createImageBitmap(blob);
+  if (options.signal?.aborted === true) {
+    image.close?.();
+    throw abortError();
+  }
+  return { image, width: image.width, height: image.height };
+}
