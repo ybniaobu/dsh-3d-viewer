@@ -8,7 +8,6 @@ import { loadViewerRuntime } from '../viewer-runtime.js';
 import { loadViewerPreferences, saveViewerPreferences } from '../viewer-preferences.js';
 
 const h = React.createElement;
-const ENVIRONMENT_WAIT_MS = 3000;
 
 function fallbackTranslate(key, params) {
   const template = en[key] ?? key;
@@ -264,20 +263,11 @@ function ModelViewer(props) {
           return;
         }
 
-        // Wait for the IBL, then compile the scene and post-processing with the
-        // environment already present. Painting before the environment applies
-        // would compile a second program variant after the switch.
-        let timer;
-        try {
-          await Promise.race([
-            view.environmentReady,
-            new Promise((resolve) => {
-              timer = setTimeout(resolve, ENVIRONMENT_WAIT_MS);
-            }),
-          ]);
-        } finally {
-          clearTimeout(timer);
-        }
+        // Wait for the IBL before the first visible frame. The environment is
+        // the dominant light source for PBR materials; painting before it
+        // arrives makes the first frame look unlit. A failed fetch resolves
+        // this promise through onError, so the key light is still available.
+        await view.environmentReady;
 
         if (disposed) {
           release();

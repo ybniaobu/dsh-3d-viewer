@@ -191,6 +191,7 @@ export function createSceneView(host, object, stats, options = {}) {
   const dragSpherical = new Spherical();
   let disposed = false;
   let contextLost = false;
+  let renderEnabled = false;
   let onScreen = true;
   let cameraFrame = 0;
   let lastWidth = 0;
@@ -241,6 +242,10 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   loop = createRenderLoop((delta, timestamp) => {
+    // The loading surface owns the panel until the first explicit paint, once
+    // the environment and compiled programs are ready. In particular, the
+    // environment-ready invalidation must not paint an early frame.
+    if (!renderEnabled) return;
     animation.update(delta, timestamp);
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
     post.render(delta);
@@ -510,6 +515,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function paint() {
     if (disposed || contextLost) return;
+    renderEnabled = true;
     animation.update(0, performance.now());
     animation.prewarm();
     post.render(0);
