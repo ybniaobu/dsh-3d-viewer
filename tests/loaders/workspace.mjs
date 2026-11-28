@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
+  WHITE_PIXEL,
   createWorkspaceAssetLoader,
+  inlineAssetOrPlaceholder,
   readWithBasenameFallback,
 } from '../../src/loaders/workspace.js';
 
@@ -24,6 +26,30 @@ assets.onTextureLoad(() => {
 });
 assets.notifyTextureLoad();
 assert.equal(notifications, 1, 'a manager load must notify texture listeners');
+
+assert.equal(
+  assets.manager.resolveURL('https://example.com/a.png'),
+  WHITE_PIXEL,
+  'external HTTPS resources must be replaced before a network request',
+);
+assert.equal(assets.manager.resolveURL('http://127.0.0.1:8080/x'), WHITE_PIXEL);
+assert.equal(assets.manager.resolveURL('//cdn.example.com/a.png'), WHITE_PIXEL);
+assert.equal(assets.manager.resolveURL('file:///etc/passwd'), WHITE_PIXEL);
+assert.equal(assets.manager.resolveURL('javascript:alert(1)'), WHITE_PIXEL);
+assert.equal(
+  assets.manager.resolveURL('data:image/png;base64,AA'),
+  'data:image/png;base64,AA',
+);
+assert.equal(
+  assets.manager.resolveURL('textures/a.png'),
+  'textures/a.png',
+  'workspace-relative paths must still reach the loader handler',
+);
+assert.equal(assets.manager.resolveURL('C:\\models\\a.png'), 'C:\\models\\a.png');
+assert.equal(inlineAssetOrPlaceholder('https://example.com/a.png'), WHITE_PIXEL);
+assert.equal(inlineAssetOrPlaceholder('/root/a.png'), WHITE_PIXEL);
+assert.equal(inlineAssetOrPlaceholder('data:image/png;base64,AA'), 'data:image/png;base64,AA');
+
 assets.dispose();
 assets.notifyTextureLoad();
 assert.equal(notifications, 1, 'a disposed loader must not notify listeners');

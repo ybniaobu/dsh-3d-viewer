@@ -11,7 +11,7 @@ import {
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
-import { WHITE_PIXEL } from '../workspace.js';
+import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace.js';
 
 /**
  * Extract the JSON chunk of a binary GLB container.
@@ -290,7 +290,13 @@ export async function loadGltfModel(data, options = {}) {
     }
 
     const manager = new LoadingManager();
-    manager.setURLModifier((url) => blobs.get(url) ?? url);
+    manager.setURLModifier((url) => {
+      const blob = blobs.get(url);
+      if (blob !== undefined) return blob;
+      // Anything that was not resolved from the workspace or embedded inline
+      // must not fall through to a page-relative or remote HTTP request.
+      return inlineAssetOrPlaceholder(url);
+    });
 
     const gltf = await new Promise((resolve, reject) => {
       const loader = new GLTFLoader(manager);

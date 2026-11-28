@@ -13,6 +13,8 @@ import {
   ABSOLUTE_PATH,
   abortError,
   decodeLocalPath,
+  isExternalAssetUrl,
+  isInlineAssetUrl,
   isLocalPath,
   mimeOf,
   toArrayBuffer,
@@ -23,8 +25,9 @@ import { parseFileAddress } from './address.js';
 
 export { parseFileAddress } from './address.js';
 
-// Any relative/absolute local path can be an MTL/FBX texture. Schemes are
-// excluded so data/blob/http URLs keep using Three's normal loaders.
+// Any relative/absolute local path can be an MTL/FBX texture. Inline data/blob
+// URLs keep using Three's normal loaders; external http/file URLs are replaced
+// by the manager's URL modifier below and never reach the network.
 const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
 const TEXTURE_TIMEOUT_MS = 5000;
 
@@ -32,6 +35,20 @@ const TEXTURE_TIMEOUT_MS = 5000;
 // bytes cannot be read. White keeps the material color visible instead of
 // turning the whole surface black.
 export const WHITE_PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
+
+/**
+ * Keep inline images and replace everything else with a white placeholder.
+ *
+ * This is used by loaders that have no workspace reader (or by placeholder
+ * paths that cannot resolve a local reference): an unresolved model URI must
+ * never turn into a page-relative or remote network request.
+ *
+ * @param {unknown} value Loader URL.
+ * @returns {string} Safe URL.
+ */
+export function inlineAssetOrPlaceholder(value) {
+  return isInlineAssetUrl(value) ? value : WHITE_PIXEL;
+}
 
 /** Shared image decoder; a LoadingManager per texture would be wasteful. */
 const IMAGE_LOADER = new ImageLoader(new LoadingManager());
@@ -499,6 +516,9 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
   let disposed = false;
 
   const manager = new LoadingManager();
+  manager.setURLModifier((url) => (
+    isExternalAssetUrl(url) ? WHITE_PIXEL : url
+  ));
   const textureLoader = new WorkspaceTextureLoader(manager, {
     readFile,
     signal,

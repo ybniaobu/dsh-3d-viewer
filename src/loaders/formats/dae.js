@@ -9,6 +9,7 @@ import {
 import { disposeObject } from '../../core/model.js';
 import {
   createWorkspaceAssetLoader,
+  inlineAssetOrPlaceholder,
   readWithBasenameFallback,
   WHITE_PIXEL,
 } from '../workspace.js';
@@ -113,6 +114,7 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
  */
 export function parseDaeBytes(data) {
   const loader = new ColladaLoader();
+  loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   loader.manager.onError = (url) => {
     warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
@@ -148,6 +150,9 @@ export async function loadDaeModel(data, options = {}) {
     })
     : null;
   const loader = new ColladaLoader(assets?.manager);
+  if (assets === null) {
+    loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
+  }
   loader.manager.onError = (url) => {
     onWarn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
@@ -161,7 +166,9 @@ export async function loadDaeModel(data, options = {}) {
         signal: options.signal,
       }, onWarn);
       if (options.signal?.aborted === true) throw abortError();
-      assets.manager.setURLModifier((url) => imageUrls.get(url) ?? url);
+      assets.manager.setURLModifier((url) => (
+        imageUrls.get(url) ?? inlineAssetOrPlaceholder(url)
+      ));
       const previousOnLoad = assets.manager.onLoad;
       assets.manager.onLoad = (...args) => {
         try {

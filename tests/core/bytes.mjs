@@ -3,6 +3,8 @@ import {
   decodeBase64,
   decodeLocalPath,
   decodeText,
+  isExternalAssetUrl,
+  isInlineAssetUrl,
   isLocalPath,
   mimeOf,
   toArrayBuffer,
@@ -26,6 +28,23 @@ assert.equal(isLocalPath('//cdn.example.com/a.png'), false);
 assert.equal(isLocalPath('file:///a.png'), false);
 assert.equal(isLocalPath(''), false);
 assert.equal(isLocalPath(undefined), false);
+
+assert.equal(isExternalAssetUrl('https://example.com/a.png'), true);
+assert.equal(isExternalAssetUrl('http://127.0.0.1:8080/admin'), true);
+assert.equal(isExternalAssetUrl('//cdn.example.com/a.png'), true);
+assert.equal(isExternalAssetUrl('\\\\server\\share\\a.png'), true);
+assert.equal(isExternalAssetUrl('file:///etc/passwd'), true);
+assert.equal(isExternalAssetUrl('javascript:alert(1)'), true);
+assert.equal(isExternalAssetUrl('data:image/png;base64,AA'), false);
+assert.equal(isExternalAssetUrl('blob:https://example.com/1'), false);
+assert.equal(isExternalAssetUrl('textures/a.png'), false);
+assert.equal(isExternalAssetUrl('/textures/a.png'), false);
+assert.equal(isExternalAssetUrl('C:\\models\\a.png'), false);
+assert.equal(isExternalAssetUrl(''), false);
+assert.equal(isExternalAssetUrl(undefined), false);
+assert.equal(isInlineAssetUrl('data:image/png;base64,AA'), true);
+assert.equal(isInlineAssetUrl('blob:https://example.com/1'), true);
+assert.equal(isInlineAssetUrl('https://example.com/a.png'), false);
 
 const view = new Uint8Array([1, 2, 3, 4]).subarray(1, 3);
 const copied = toArrayBuffer(view);
