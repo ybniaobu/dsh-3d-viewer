@@ -144,6 +144,58 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
 }
 
 /**
+ * Wait for ColladaLoader's own ImageLoader/TextureLoader items.
+ *
+ * The loader starts these outside the workspace asset loader, so its
+ * LoadingManager is the only signal that every referenced visual resource is
+ * ready. The wait has no artificial timeout: the first frame must not appear
+ * with missing textures. Disposal aborts the wait.
+ *
+ * @param {{ manager: import('three').LoadingManager, notifyTextureLoad: () => void }} assets Workspace assets.
+ * @returns {{ wait: (signal?: AbortSignal) => Promise<void> }} Start-gated waiter.
+ */
+function trackColladaTextures(assets) {
+  const manager = assets.manager;
+  const previousOnStart = manager.onStart;
+  const previousOnLoad = manager.onLoad;
+  let started = false;
+  let resolveLoad;
+  const loaded = new Promise((resolve) => {
+    resolveLoad = resolve;
+  });
+
+  manager.onStart = (...args) => {
+    started = true;
+    previousOnStart?.(...args);
+  };
+  manager.onLoad = (...args) => {
+    try {
+      previousOnLoad?.(...args);
+    } finally {
+      assets.notifyTextureLoad();
+      resolveLoad();
+    }
+  };
+
+  return {
+    async wait(signal) {
+      if (!started || signal?.aborted === true) return;
+      let stopWaiting;
+      const aborted = new Promise((resolve) => {
+        stopWaiting = resolve;
+        signal?.addEventListener('abort', resolve, { once: true });
+        if (signal?.aborted === true) resolve();
+      });
+      try {
+        await Promise.race([loaded, aborted]);
+      } finally {
+        signal?.removeEventListener('abort', stopWaiting);
+      }
+    },
+  };
+}
+
+/**
  * Parse one complete COLLADA document.
  *
  * @param {Uint8Array | ArrayBuffer | string} data Complete file bytes or text.
@@ -193,6 +245,7 @@ export async function loadDaeModel(data, options = {}) {
   loader.manager.onError = (url) => {
     onWarn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
+  const textureTracker = assets === null ? null : trackColladaTextures(assets);
 
   try {
     const text = decodeText(data);
@@ -206,24 +259,19 @@ export async function loadDaeModel(data, options = {}) {
       assets.manager.setURLModifier((url) => (
         imageUrls.get(url) ?? inlineAssetOrPlaceholder(url)
       ));
-      const previousOnLoad = assets.manager.onLoad;
-      assets.manager.onLoad = (...args) => {
-        try {
-          previousOnLoad?.(...args);
-        } finally {
-          assets.notifyTextureLoad();
-        }
-      };
     }
 
     const result = loader.parse(text, '');
     if (result === null || result.scene === undefined) {
       throw new Error('The COLLADA document contains no scene.');
     }
-    // Return as soon as geometry/materials are ready. ColladaLoader's own
-    // TextureLoader loads asynchronously and reports through onLoad, which
-    // invalidates the rendered view instead of blocking construction.
-    await assets?.settle();
+    // The first frame must include every referenced texture. ColladaLoader
+    // starts those loads asynchronously; wait for its manager to finish before
+    // handing the scene to the viewer.
+    await Promise.all([
+      assets?.settle(),
+      textureTracker === null ? Promise.resolve() : textureTracker.wait(options.signal),
+    ]);
     if (options.signal?.aborted === true) {
       assets?.dispose();
       disposeObject(result.scene);

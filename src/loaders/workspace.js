@@ -31,7 +31,6 @@ export { decodeRasterPreview };
 // URLs keep using Three's normal loaders; external http/file URLs are replaced
 // by the manager's URL modifier below and never reach the network.
 const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
-const TEXTURE_TIMEOUT_MS = 5000;
 
 // 1x1 opaque white PNG, used when a texture exists in the MTL/OBJ but its
 // bytes cannot be read. White keeps the material color visible instead of
@@ -286,7 +285,30 @@ function loadImageElement(url, signal) {
       reject(abortError('Texture loading was cancelled.'));
       return;
     }
-    IMAGE_LOADER.load(url, resolve, undefined, reject);
+
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      callback(value);
+    };
+    const onAbort = () => finish(reject, abortError('Texture loading was cancelled.'));
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted === true) {
+      onAbort();
+      return;
+    }
+    try {
+      IMAGE_LOADER.load(
+        url,
+        (image) => finish(resolve, image),
+        undefined,
+        (error) => finish(reject, error),
+      );
+    } catch (error) {
+      finish(reject, error);
+    }
   });
 }
 
@@ -474,7 +496,7 @@ class WorkspaceTextureLoader extends Loader {
  * }} options Workspace reader, cancellation, and diagnostics.
  * @returns {{
  *   manager: LoadingManager,
- *   settle: (timeout?: number) => Promise<void>,
+ *   settle: () => Promise<void>,
  *   onTextureLoad: (listener: (texture?: Texture) => void) => () => void,
  *   notifyTextureLoad: () => void,
  *   trackBlobUrl: (url: string) => void,
@@ -488,6 +510,24 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
   let disposed = false;
 
   const manager = new LoadingManager();
+  let managerStarted = false;
+  let resolveManagerLoaded;
+  const managerLoaded = new Promise((resolve) => {
+    resolveManagerLoaded = resolve;
+  });
+  const previousManagerStart = manager.onStart;
+  const previousManagerLoad = manager.onLoad;
+  manager.onStart = (...args) => {
+    managerStarted = true;
+    previousManagerStart?.(...args);
+  };
+  manager.onLoad = (...args) => {
+    try {
+      previousManagerLoad?.(...args);
+    } finally {
+      resolveManagerLoaded();
+    }
+  };
   manager.setURLModifier((url) => (
     isExternalAssetUrl(url) ? WHITE_PIXEL : url
   ));
@@ -502,24 +542,35 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
   });
   manager.addHandler(WORKSPACE_TEXTURE_PATH, textureLoader);
 
-  async function settle(timeout = TEXTURE_TIMEOUT_MS) {
-    if (pending.size === 0) return;
-    if (signal?.aborted === true) return;
+  async function settle() {
+    while (pending.size > 0 && signal?.aborted !== true) {
+      let stopWaiting;
+      const aborted = new Promise((resolve) => {
+        stopWaiting = resolve;
+        signal?.addEventListener('abort', resolve, { once: true });
+        if (signal?.aborted === true) resolve();
+      });
+      try {
+        await Promise.race([Promise.allSettled([...pending]), aborted]);
+      } finally {
+        signal?.removeEventListener('abort', stopWaiting);
+      }
+    }
 
-    let timer;
+    // WorkspaceTextureLoader waits for its own reads above. Other resource
+    // loads (embedded images, blocked placeholders, and Collada's own texture
+    // loader) report through the LoadingManager instead. Only wait when the
+    // manager actually started an item; otherwise its onLoad would never fire.
+    if (!managerStarted || signal?.aborted === true) return;
     let stopWaiting;
-    const timeoutPromise = new Promise((resolve) => {
-      timer = setTimeout(resolve, timeout);
-    });
-    const abortPromise = new Promise((resolve) => {
+    const aborted = new Promise((resolve) => {
       stopWaiting = resolve;
       signal?.addEventListener('abort', resolve, { once: true });
       if (signal?.aborted === true) resolve();
     });
     try {
-      await Promise.race([Promise.allSettled([...pending]), timeoutPromise, abortPromise]);
+      await Promise.race([managerLoaded, aborted]);
     } finally {
-      clearTimeout(timer);
       signal?.removeEventListener('abort', stopWaiting);
     }
   }
