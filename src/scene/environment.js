@@ -5,6 +5,8 @@ import {
   RGBAFormat,
 } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { toArrayBuffer } from '../core/bytes.js';
+import { decodeTextureInWorker } from '../loaders/texture-worker-client.js';
 
 /** Environment used when an unknown id is requested. */
 export const DEFAULT_ENVIRONMENT = 'nature';
@@ -148,6 +150,24 @@ export function createEquirectangularTexture(buffer, loader = new HDRLoader()) {
 }
 
 /**
+ * Decode one packaged HDRI without blocking the renderer's main thread.
+ *
+ * HDR/EXR are JavaScript decoders, not GPU formats: the worker still does the
+ * RGBE expansion on CPU, but the UI thread can keep compiling and painting
+ * while it runs. A worker startup failure falls back to the same decoder here.
+ *
+ * @param {ArrayBuffer} buffer Raw `.hdr` bytes.
+ * @returns {Promise<DataTexture>} Equirectangular linear texture.
+ */
+async function decodeEnvironmentTexture(buffer) {
+  const texture = await decodeTextureInWorker('hdr', buffer, (_format, data) => (
+    createEquirectangularTexture(toArrayBuffer(data))
+  ));
+  texture.mapping = EquirectangularReflectionMapping;
+  return texture;
+}
+
+/**
  * Lazily fetch, decode, and prefilter the packaged HDRIs.
  *
  * Only the environments the user selects are built, and each finished PMREM is
@@ -194,7 +214,6 @@ export function createEnvironment({
   const targets = shared?.targets ?? new Map();
   const pending = shared?.pending ?? new Map();
   const ownsTargets = shared === undefined;
-  const loader = new HDRLoader();
   let pmremGenerator = null;
   let activeId = null;
   let requestedId = null;
@@ -206,12 +225,13 @@ export function createEnvironment({
   }
 
   function createPmremTarget(buffer) {
-    const texture = createEquirectangularTexture(buffer, loader);
-    try {
-      return getPmremGenerator().fromEquirectangular(texture);
-    } finally {
-      texture.dispose();
-    }
+    return decodeEnvironmentTexture(buffer).then((texture) => {
+      try {
+        return getPmremGenerator().fromEquirectangular(texture);
+      } finally {
+        texture.dispose();
+      }
+    });
   }
 
   const buildFromBytes = createTarget ?? ((_id, buffer) => createPmremTarget(buffer));
