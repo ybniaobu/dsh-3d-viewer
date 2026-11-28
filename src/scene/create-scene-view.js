@@ -51,7 +51,7 @@ const CAMERA_VIEWS = Object.freeze({
  * @param {HTMLElement} host Element that will own the canvas.
  * @param {import('three').Object3D} object Parsed FBX graph.
  * @param {ReturnType<import('../core/model.js').collectModelStats>} stats Model bounds and counts.
- * @param {{ ariaLabel?: string, environment?: string }} [options] Localized accessibility text and initial IBL environment.
+ * @param {{ ariaLabel?: string, environment?: string, onContextLost?: () => void }} [options] Localized accessibility text, initial IBL environment, and context-loss callback.
  * Animation listeners receive a reused state object; read it synchronously.
  * Camera listeners likewise receive a reused quaternion object.
  * @returns {{
@@ -190,6 +190,7 @@ export function createSceneView(host, object, stats, options = {}) {
   const dragOffset = new Vector3();
   const dragSpherical = new Spherical();
   let disposed = false;
+  let contextLost = false;
   let onScreen = true;
   let cameraFrame = 0;
   let lastWidth = 0;
@@ -508,20 +509,28 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   function paint() {
-    if (disposed) return;
+    if (disposed || contextLost) return;
     animation.update(0, performance.now());
     animation.prewarm();
     post.render(0);
   }
 
   async function warmup() {
-    if (disposed) return;
+    if (disposed || contextLost) return;
 
     // Compile the scene materials and the post-processing pass before the
     // first visible frame. A synchronous compile is faster than polling
     // compileAsync for these few programs; the loading overlay covers it.
     renderer.compile(scene, camera);
     post.warmup(renderer);
+  }
+
+  function handleContextLost() {
+    if (disposed || contextLost) return;
+
+    contextLost = true;
+    loop?.stop();
+    options.onContextLost?.();
   }
 
   function dispose() {
@@ -544,6 +553,7 @@ export function createSceneView(host, object, stats, options = {}) {
     controls.removeEventListener('end', onControlsEnd);
     canvas.removeEventListener('keydown', onKeyDown);
     canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('webglcontextlost', handleContextLost);
     animationListeners.clear();
     cameraListeners.clear();
 
@@ -556,7 +566,10 @@ export function createSceneView(host, object, stats, options = {}) {
     post.dispose();
     disposeObject(scene);
     scene.clear();
-    rendererPool.release(poolEntry);
+    // A context-lost renderer must never return to the idle pool: its GPU
+    // resources are gone and the replacement view will acquire a fresh one.
+    if (contextLost) rendererPool.disposeEntry(poolEntry);
+    else rendererPool.release(poolEntry);
   }
 
   controls.addEventListener('change', onControlsChange);
@@ -564,6 +577,7 @@ export function createSceneView(host, object, stats, options = {}) {
   controls.addEventListener('end', onControlsEnd);
   canvas.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('webglcontextlost', handleContextLost);
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', onVisibilityChange);
 

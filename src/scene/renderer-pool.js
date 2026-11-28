@@ -86,8 +86,18 @@ export class RendererPool {
    * }} Pool entry.
    */
   acquire() {
-    const reusable = this.idle.pop();
-    if (reusable !== undefined) {
+    for (;;) {
+      const reusable = this.idle.pop();
+      if (reusable === undefined) break;
+
+      const context = reusable.renderer.getContext?.();
+      if (context?.isContextLost?.() === true) {
+        // A context can be lost while its renderer is idle and detached. Never
+        // hand that renderer to a new view; drop its stale GPU resources first.
+        this.disposeEntry(reusable);
+        continue;
+      }
+
       reusable.inUse = true;
       return reusable;
     }

@@ -242,6 +242,17 @@ function ModelViewer(props) {
         view = runtime.createSceneView(host, model, nextStats, {
           ariaLabel: tRef.current('canvasLabel'),
           environment: current.environment,
+          onContextLost: () => {
+            if (disposed) return;
+            // A lost context is not repairable in place: its renderer,
+            // post-processing targets, and PMREM cache all belong to that GPU
+            // context. Re-run this effect to build a fresh view from the cached
+            // model bytes instead of handing the stale renderer back to the pool.
+            disposed = true;
+            controller.abort();
+            setRuntime(loadingState());
+            setAttempt((value) => value + 1);
+          },
         });
         // The view owns the model from here on; disposing the view disposes it.
         model = null;
@@ -281,6 +292,11 @@ function ModelViewer(props) {
 
         // Paint the first visible frame from warm programs, with IBL in place.
         view.paint();
+
+        if (disposed) {
+          release();
+          return;
+        }
 
         viewRef.current = view;
         setRuntime({

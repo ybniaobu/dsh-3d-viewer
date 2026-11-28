@@ -5,11 +5,20 @@ import { RendererPool } from '../../src/scene/renderer-pool.js';
 function fakeRenderer() {
   return {
     calls: { removed: 0, disposed: 0, lost: 0, renderTargets: 0 },
+    contextLost: false,
     domElement: {
       remove() {
         this.calls.removed += 1;
       },
       calls: null,
+    },
+    getContext() {
+      const renderer = this;
+      return {
+        isContextLost() {
+          return renderer.contextLost;
+        },
+      };
     },
     setRenderTarget() {
       this.calls.renderTargets += 1;
@@ -66,8 +75,23 @@ pool.dispose();
 assert.equal(second.renderer.calls.disposed, 1);
 assert.equal(pool.entries.size, 0);
 
+const contextPool = new RendererPool(() => {
+  const renderer = fakeRenderer();
+  renderer.domElement.calls = renderer.calls;
+  return renderer;
+}, 1);
+const lostWhileIdle = contextPool.acquire();
+contextPool.release(lostWhileIdle);
+lostWhileIdle.renderer.contextLost = true;
+const replacement = contextPool.acquire();
+assert.notEqual(replacement, lostWhileIdle, 'a context-lost idle renderer is not reused');
+assert.equal(lostWhileIdle.renderer.calls.disposed, 1);
+assert.equal(lostWhileIdle.renderer.calls.lost, 1);
+contextPool.dispose();
+
 console.log('Renderer pool verified:', {
   created: created.length,
   reused: reused === first,
   idleAfterTrim: 1,
+  contextLostDiscarded: replacement !== lostWhileIdle,
 });
