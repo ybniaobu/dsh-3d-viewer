@@ -85,6 +85,10 @@ export function createSceneView(host, object, stats, options = {}) {
   const canvas = renderer.domElement;
   canvas.className = 'dsh3dv-canvas';
   canvas.dataset.dsh3dCanvas = '';
+  // A pooled renderer's canvas may still contain the previous model's last
+  // composited frame. Keep it hidden until this view's first paint, then expose
+  // the freshly rendered frame.
+  canvas.style.visibility = 'hidden';
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', options.ariaLabel ?? '3D model');
@@ -519,6 +523,7 @@ export function createSceneView(host, object, stats, options = {}) {
     animation.update(0, performance.now());
     animation.prewarm();
     post.render(0);
+    canvas.style.visibility = 'visible';
   }
 
   async function warmup() {
@@ -540,6 +545,7 @@ export function createSceneView(host, object, stats, options = {}) {
     if (disposed || contextLost) return;
 
     contextLost = true;
+    canvas.style.visibility = 'hidden';
     loop?.stop();
     options.onContextLost?.();
   }
