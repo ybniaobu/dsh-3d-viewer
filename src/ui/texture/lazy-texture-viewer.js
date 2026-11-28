@@ -43,8 +43,10 @@ export function createLazyTextureViewer(format) {
           }
           if (active) setComponent(() => component);
         })
-        .catch(() => {
-          if (active) setFailure(true);
+        .catch((error) => {
+          if (!active) return;
+          props.content?.failed?.(error);
+          setFailure(true);
         });
       return () => {
         active = false;

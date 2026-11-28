@@ -233,8 +233,11 @@ function ModelViewer(props) {
         }
 
         const current = settingsRef.current;
+        let textureDirty = false;
         assets?.onTextureLoad(() => {
-          if (!disposed) view?.invalidate();
+          if (disposed) return;
+          textureDirty = true;
+          view?.invalidate();
         });
         view = runtime.createSceneView(host, model, nextStats, {
           ariaLabel: tRef.current('canvasLabel'),
@@ -242,6 +245,7 @@ function ModelViewer(props) {
         });
         // The view owns the model from here on; disposing the view disposes it.
         model = null;
+        if (textureDirty) view.invalidate();
         applyViewSettings(view, current);
 
         if (disposed) {
@@ -289,6 +293,7 @@ function ModelViewer(props) {
       } catch (error) {
         if (disposed || controller.signal.aborted) return;
 
+        renderer?.failed?.(error);
         release();
         // createSceneView appends its canvas before it can fail; never leave a
         // half-initialized stage behind. A superseded effect must not clear the

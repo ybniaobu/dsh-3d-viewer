@@ -67,11 +67,14 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
       const value = node.textContent?.trim();
       if (value) references.add(value);
     }
-  } else {
-    for (const match of text.matchAll(/<init_from\b[^>]*>([\s\S]*?)<\/init_from>/giu)) {
-      const value = match[1].trim();
-      if (value) references.add(value);
-    }
+  }
+  // Also scan prefixed/partially parsed XML. Do not depend on DOMParser alone:
+  // a namespace prefix or parser error can otherwise leave textures unmapped.
+  for (const match of text.matchAll(
+    /<(?:[A-Za-z_][\w.-]*:)?init_from\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?init_from>/giu,
+  )) {
+    const value = match[1].trim();
+    if (value) references.add(value);
   }
 
   const urls = new Map();
@@ -100,58 +103,6 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
     }
   }));
   return urls;
-}
-
-/**
- * Track ColladaLoader's own TextureLoader/TGALoader items.
- *
- * LoadingManager keeps its item counters private, so observe onStart/onLoad
- * around parse instead of consulting a non-existent `itemsTotal` field.
- *
- * @param {import('three').LoadingManager} manager Collada loading manager.
- * @returns {{
- *   wait: (timeout?: number) => Promise<void>,
- *   restore: () => void,
- * }} Start-gated waiter and handler restore.
- */
-function trackColladaTextures(manager) {
-  const previousOnStart = manager.onStart;
-  const previousOnLoad = manager.onLoad;
-  let started = false;
-  let resolveDone;
-  const done = new Promise((resolve) => {
-    resolveDone = resolve;
-  });
-
-  manager.onStart = (...args) => {
-    started = true;
-    previousOnStart?.(...args);
-  };
-  manager.onLoad = (...args) => {
-    previousOnLoad?.(...args);
-    resolveDone();
-  };
-
-  return {
-    async wait(timeout = 5000) {
-      if (!started) return;
-      let timer;
-      try {
-        await Promise.race([
-          done,
-          new Promise((resolve) => {
-            timer = setTimeout(resolve, timeout);
-          }),
-        ]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-    restore() {
-      manager.onStart = previousOnStart;
-      manager.onLoad = previousOnLoad;
-    },
-  };
 }
 
 /**
@@ -201,7 +152,6 @@ export async function loadDaeModel(data, options = {}) {
     onWarn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
 
-  const textureTracker = assets === null ? null : trackColladaTextures(assets.manager);
   try {
     const text = decodeText(data);
     if (assets !== null) {
@@ -212,16 +162,24 @@ export async function loadDaeModel(data, options = {}) {
       }, onWarn);
       if (options.signal?.aborted === true) throw abortError();
       assets.manager.setURLModifier((url) => imageUrls.get(url) ?? url);
+      const previousOnLoad = assets.manager.onLoad;
+      assets.manager.onLoad = (...args) => {
+        try {
+          previousOnLoad?.(...args);
+        } finally {
+          assets.notifyTextureLoad();
+        }
+      };
     }
 
     const result = loader.parse(text, '');
     if (result === null || result.scene === undefined) {
       throw new Error('The COLLADA document contains no scene.');
     }
-    await Promise.all([
-      assets?.settle(),
-      textureTracker === null ? Promise.resolve() : textureTracker.wait(),
-    ]);
+    // Return as soon as geometry/materials are ready. ColladaLoader's own
+    // TextureLoader loads asynchronously and reports through onLoad, which
+    // invalidates the rendered view instead of blocking construction.
+    await assets?.settle();
     if (options.signal?.aborted === true) {
       assets?.dispose();
       disposeObject(result.scene);
@@ -231,7 +189,5 @@ export async function loadDaeModel(data, options = {}) {
   } catch (error) {
     assets?.dispose();
     throw error;
-  } finally {
-    textureTracker?.restore();
   }
 }

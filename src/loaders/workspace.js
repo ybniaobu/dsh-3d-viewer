@@ -267,10 +267,16 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
  * @returns {Promise<object | undefined>} The first successful read result.
  */
 export async function readWithBasenameFallback(readFile, path) {
-  const result = await readFile(path);
+  const normalized = String(path).replaceAll('\\', '/');
+  let result;
+  try {
+    result = await readFile(path);
+  } catch (error) {
+    if (!ABSOLUTE_PATH.test(normalized)) throw error;
+    result = undefined;
+  }
   if (result !== undefined && result.ok === true) return result;
 
-  const normalized = String(path).replaceAll('\\', '/');
   if (!ABSOLUTE_PATH.test(normalized)) return result;
 
   const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
@@ -480,7 +486,8 @@ class WorkspaceTextureLoader extends Loader {
  * @returns {{
  *   manager: LoadingManager,
  *   settle: (timeout?: number) => Promise<void>,
- *   onTextureLoad: (listener: (texture: Texture) => void) => () => void,
+ *   onTextureLoad: (listener: (texture?: Texture) => void) => () => void,
+ *   notifyTextureLoad: () => void,
  *   trackBlobUrl: (url: string) => void,
  *   dispose: () => void,
  * }} Asset loader controls.
@@ -530,6 +537,17 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     return () => listeners.delete(listener);
   }
 
+  function notifyTextureLoad() {
+    if (disposed) return;
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch {
+        // A render request must never break a texture load.
+      }
+    }
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -546,6 +564,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     manager,
     settle,
     onTextureLoad,
+    notifyTextureLoad,
     trackBlobUrl(url) {
       blobUrls.add(url);
     },
