@@ -72,6 +72,7 @@ assert.match(loadingHtml, /class="dsh3dv-root"/);
 assert.match(loadingHtml, /data-dsh3d-format="obj"/);
 assert.match(loadingHtml, /data-dsh3d-status="loading"/);
 assert.match(CSS, /--dsh3dv-label-size:11px/);
+assert.doesNotMatch(CSS, /\.dsh3dv-texture-image\{[^}]*border-radius/);
 assert.match(CSS, /--dsh3dv-label-weight:600/);
 assert.match(CSS, /--dsh3dv-overlay-bg:#3a3a3a/);
 assert.match(CSS, /\.dsh3dv-overlay\[data-dsh3d-status="loading"\]\{animation:dsh3dv-loading-in \.16s ease \.36s both\}/);
