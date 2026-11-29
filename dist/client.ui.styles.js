@@ -123,7 +123,7 @@ body[data-ds-dark-theme] .dsh3dv-root,.dsh3dv-root[data-dsh3d-tone="dark"]{--dsh
 .dsh3dv-speed-picker{position:relative;flex:none;width:36px;max-width:none}
 .dsh3dv-speed{display:block;box-sizing:border-box;width:36px;height:24px;padding:0;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--dsh3dv-label-size);font-weight:var(--dsh3dv-label-weight);line-height:24px;text-align:center;cursor:pointer;outline:none}
 .dsh3dv-speed:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
-.dsh3dv-speed-menu{left:auto;right:-6px;width:48px;min-width:48px;max-width:48px}
+.dsh3dv-speed-menu{margin:0;left:auto;right:-6px;width:48px;min-width:48px;max-width:48px}
 .dsh3dv-speed-menu .dsh3dv-anim-option{padding:0 3px;text-align:center}
 .dsh3dv-overlay{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:20px;box-sizing:border-box;pointer-events:none}
 .dsh3dv-overlay[data-dsh3d-status="loading"]{animation:dsh3dv-loading-in .16s ease .36s both}
