@@ -9,6 +9,7 @@ import {
 } from './texture-preview-cache.js';
 import { contextFor, drawPreviewImage, drawTexture } from './texture-canvas.js';
 import { copyCachedPreview, decodeTexturePreview, readTextureSource } from './texture-loader.js';
+import { zoomAtCenter } from './texture-zoom.js';
 export { textureImageData } from './texture-canvas.js';
 
 const h = React.createElement;
@@ -391,13 +392,7 @@ function TextureViewer(props) {
           MAX_TEXTURE_ZOOM,
           Math.max(1, current.scale * Math.exp(-delta * 0.0015)),
         );
-        if (next <= 1.0001) {
-          current.scale = 1;
-          current.x = 0;
-          current.y = 0;
-        } else {
-          current.scale = next;
-        }
+        zoomAtCenter(current, next, MAX_TEXTURE_ZOOM);
         applyView();
       }
     });
@@ -459,14 +454,7 @@ function TextureViewer(props) {
 
   const zoomBy = (factor) => {
     const current = viewRef.current;
-    const next = Math.min(MAX_TEXTURE_ZOOM, Math.max(1, current.scale * factor));
-    if (next <= 1.0001) {
-      current.scale = 1;
-      current.x = 0;
-      current.y = 0;
-    } else {
-      current.scale = next;
-    }
+    zoomAtCenter(current, current.scale * factor, MAX_TEXTURE_ZOOM);
     applyView();
   };
 
