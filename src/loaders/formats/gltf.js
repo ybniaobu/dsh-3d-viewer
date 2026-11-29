@@ -11,6 +11,7 @@ import {
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
+import { MAX_GLTF_URI_REFS, MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace.js';
 
 /**
@@ -278,6 +279,9 @@ export async function loadGltfModel(data, options = {}) {
       // A document may reference the same buffer or image from several
       // primitives; each unique URI is read exactly once.
       const entries = collectGltfUris(jsonText);
+      if (entries.length > MAX_GLTF_URI_REFS) {
+        throw new Error(`The glTF document has more than ${MAX_GLTF_URI_REFS} external resource references.`);
+      }
       let next = 0;
       const workers = Array.from({ length: Math.min(4, entries.length) }, async () => {
         while (next < entries.length) {
@@ -290,6 +294,12 @@ export async function loadGltfModel(data, options = {}) {
             });
             if (options.signal?.aborted === true) throw abortError();
             if (result?.ok === true) {
+              const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
+              if (result.value.data.byteLength > byteLimit) {
+                throw new Error(entry.kind === 'image'
+                  ? 'The glTF image exceeds the preview byte limit.'
+                  : 'The glTF buffer exceeds the preview byte limit.');
+              }
               const blob = URL.createObjectURL(new Blob([result.value.data], {
                 type: entry.kind === 'image' ? mimeOf(entry.uri) : 'application/octet-stream',
               }));

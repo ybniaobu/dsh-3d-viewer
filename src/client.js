@@ -1,4 +1,5 @@
 import { FORMAT_ENTRIES } from './core/formats.js';
+import { MAX_MODEL_BYTES, formatBytesLimit } from './core/limits.js';
 import { TEXTURE_FORMAT_ENTRIES } from './core/texture-formats.js';
 import { parseFileAddress } from './loaders/address.js';
 import { asyncChunk } from './loaders/chunk-require.js';
@@ -138,6 +139,16 @@ function changedFailure() {
 }
 
 /**
+ * @param {number} bytes Reported file size.
+ * @returns {{ ok: false, error: { code: string, message: string } }} Size failure.
+ */
+function tooLargeFailure(bytes) {
+  return failure(new Error(
+    `The model is ${formatBytesLimit(bytes)}; the preview limit is ${formatBytesLimit(MAX_MODEL_BYTES)}.`,
+  ));
+}
+
+/**
  * Read a list of windows with bounded concurrency into one preallocated
  * buffer. Each worker copies its window as soon as it arrives, so the peak
  * memory is the output plus at most one window per worker instead of a second
@@ -156,6 +167,7 @@ async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initi
   if (!Number.isInteger(totalSize) || totalSize < 0) {
     return failure(new Error('The workspace reported an invalid file size.'));
   }
+  if (totalSize > MAX_MODEL_BYTES) return tooLargeFailure(totalSize);
   const output = new Uint8Array(totalSize);
   let version = initial?.version;
   let error = null;
@@ -240,6 +252,7 @@ function readBySize(workspaceFiles, sessionId, path, size, signal) {
   if (!Number.isFinite(size) || size < 0) {
     return Promise.resolve(failure(new Error('The workspace reported an invalid file size.')));
   }
+  if (size > MAX_MODEL_BYTES) return Promise.resolve(tooLargeFailure(size));
   const ranges = [];
   for (let offset = 0; offset < size; offset += READ_CHUNK_BYTES) {
     ranges.push({
@@ -269,11 +282,13 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
   if (!(data instanceof Uint8Array)) {
     return failure(new Error('The workspace returned no byte window.'));
   }
+  if (data.byteLength > MAX_MODEL_BYTES) return tooLargeFailure(data.byteLength);
   if (value.eof) {
     return { ok: true, value: { data, version: value.version, bytes: data.byteLength } };
   }
 
   if (typeof value.bytes === 'number' && value.bytes >= data.byteLength) {
+    if (value.bytes > MAX_MODEL_BYTES) return tooLargeFailure(value.bytes);
     const ranges = [];
     for (let offset = data.byteLength; offset < value.bytes; offset += READ_CHUNK_BYTES) {
       ranges.push({
@@ -300,6 +315,9 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
     if (version === undefined) version = result.value.version;
     else if (result.value.version !== undefined && result.value.version !== version) {
       return changedFailure();
+    }
+    if (offset + next.byteLength > MAX_MODEL_BYTES) {
+      return tooLargeFailure(offset + next.byteLength);
     }
     chunks.push(next);
     if (result.value.eof) break;
@@ -352,8 +370,16 @@ async function readDocumentBytes(ctx, address, signal) {
   if (info?.version !== undefined) {
     const cached = cacheGet(key, info.version);
     if (cached !== null) {
+      if (cached.byteLength > MAX_MODEL_BYTES) {
+        cacheDelete(key);
+        return tooLargeFailure(cached.byteLength);
+      }
       return { ok: true, value: { data: cached, version: info.version, bytes: cached.byteLength } };
     }
+  }
+
+  if (typeof info?.bytes === 'number' && info.bytes > MAX_MODEL_BYTES) {
+    return tooLargeFailure(info.bytes);
   }
 
   try {

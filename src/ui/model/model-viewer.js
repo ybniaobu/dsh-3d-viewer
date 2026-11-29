@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
+import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
 import { en } from '../dictionaries.js';
 import { DEFAULT_SETTINGS } from '../options.js';
@@ -19,7 +20,7 @@ function loadingState() {
   return { status: 'loading', failure: null, stats: null, clips: [] };
 }
 
-const VIEWER_ERROR_CODES = new Set(['webgl', 'scene', 'parse']);
+const VIEWER_ERROR_CODES = new Set(['webgl', 'scene', 'parse', 'timeout']);
 
 /**
  * Scene and UI are separate bundles, so each has its own ViewerError class.
@@ -135,6 +136,7 @@ function ModelViewer(props) {
     let view = null;
     let assets = null;
     let runtime = null;
+    let watchdog = 0;
     const controller = new AbortController();
     const runtimePromise = loadViewerRuntime();
 
@@ -161,6 +163,30 @@ function ModelViewer(props) {
       assets = null;
     };
 
+    const stopWatchdog = () => {
+      if (watchdog !== 0) {
+        clearTimeout(watchdog);
+        watchdog = 0;
+      }
+    };
+
+    const failForTimeout = () => {
+      if (disposed) return;
+      disposed = true;
+      controller.abort();
+      stopWatchdog();
+      const error = new ViewerError(
+        'timeout',
+        `The model did not finish loading within ${Math.round(MODEL_LOAD_TIMEOUT_MS / 1000)} seconds.`,
+      );
+      renderer?.failed?.(error);
+      release();
+      host.replaceChildren();
+      viewRef.current = null;
+      setRuntime(errorState(error));
+    };
+
+    watchdog = setTimeout(failForTimeout, MODEL_LOAD_TIMEOUT_MS);
     setRuntime((previous) => previous.status === 'loading' ? previous : loadingState());
 
     const run = async () => {
@@ -197,6 +223,14 @@ function ModelViewer(props) {
             renderer?.loaded?.(version);
           }
 
+          const bytesSize = byteLengthOf(bytes);
+          if (bytesSize !== null && bytesSize > MAX_MODEL_BYTES) {
+            throw new ViewerError(
+              'parse',
+              `The model is ${formatBytesLimit(bytesSize)}; the preview limit is ${formatBytesLimit(MAX_MODEL_BYTES)}.`,
+            );
+          }
+
           const api = await runtimePromise;
           if (disposed || controller.signal.aborted) return;
           runtime = api;
@@ -224,8 +258,19 @@ function ModelViewer(props) {
         model = loaded.object;
         assets = loaded.assets ?? null;
 
+        try {
+          runtime.validateModelTextures(model);
+        } catch (error) {
+          throw new ViewerError(
+            'parse',
+            error instanceof Error ? error.message : String(error),
+            error,
+          );
+        }
+
         const nextStats = runtime.collectModelStats(model, { countVertices: false });
         if (nextStats.renderables === 0) {
+          stopWatchdog();
           release();
           if (!disposed) setRuntime({ status: 'empty', failure: null, stats: null, clips: [] });
           return;
@@ -250,6 +295,7 @@ function ModelViewer(props) {
             // model bytes instead of handing the stale renderer back to the pool.
             disposed = true;
             controller.abort();
+            stopWatchdog();
             setRuntime(loadingState());
             setAttempt((value) => value + 1);
           },
@@ -290,6 +336,7 @@ function ModelViewer(props) {
         }
 
         viewRef.current = view;
+        stopWatchdog();
         setRuntime({
           status: 'ready',
           failure: null,
@@ -324,6 +371,7 @@ function ModelViewer(props) {
       } catch (error) {
         if (disposed || controller.signal.aborted) return;
 
+        stopWatchdog();
         renderer?.failed?.(error);
         release();
         // createSceneView appends its canvas before it can fail; never leave a
@@ -343,6 +391,7 @@ function ModelViewer(props) {
     return () => {
       disposed = true;
       controller.abort();
+      stopWatchdog();
       release();
     };
   }, [data, attempt, format, renderer?.revision]);

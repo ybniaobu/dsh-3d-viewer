@@ -4,9 +4,12 @@ import {
   HalfFloatType,
   LinearFilter,
   NoColorSpace,
+  RedFormat,
   RGBAFormat,
+  RGFormat,
   UnsignedByteType,
 } from 'three';
+import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../core/limits.js';
 import { asyncChunk } from './chunk-require.js';
 
 const WORKER_CHUNK = './client.textures.worker.js';
@@ -285,17 +288,45 @@ function ensureWorkerPool() {
  * @returns {DataTexture} Decoded texture.
  */
 function textureFromPayload(format, payload) {
-  const ArrayType = payload.type === FloatType
+  assertTextureDimensions(payload.width, payload.height);
+  const textureFormat = payload.format ?? RGBAFormat;
+  const textureType = payload.type ?? HalfFloatType;
+  const channels = textureFormat === RGBAFormat
+    ? 4
+    : textureFormat === RGFormat
+      ? 2
+      : textureFormat === RedFormat
+        ? 1
+        : 0;
+  const bytesPerChannel = textureType === FloatType
+    ? 4
+    : textureType === HalfFloatType
+      ? 2
+      : textureType === UnsignedByteType
+        ? 1
+        : 0;
+  if (channels === 0 || bytesPerChannel === 0) {
+    throw new Error('The texture worker returned an unsupported texture format.');
+  }
+  const expectedBytes = payload.width * payload.height * channels * bytesPerChannel;
+  if (!(payload.data instanceof ArrayBuffer) || payload.data.byteLength !== expectedBytes) {
+    throw new Error('The texture worker returned an invalid pixel buffer.');
+  }
+  if (expectedBytes > MAX_TEXTURE_BYTES) {
+    throw new Error('The decoded texture exceeds the preview byte limit.');
+  }
+
+  const ArrayType = textureType === FloatType
     ? Float32Array
-    : payload.type === UnsignedByteType
+    : textureType === UnsignedByteType
       ? Uint8Array
       : Uint16Array;
   const texture = new DataTexture(
     new ArrayType(payload.data),
     payload.width,
     payload.height,
-    payload.format ?? RGBAFormat,
-    payload.type ?? HalfFloatType,
+    textureFormat,
+    textureType,
   );
   texture.colorSpace = payload.colorSpace ?? NoColorSpace;
   texture.flipY = payload.flipY ?? (format === 'hdr');

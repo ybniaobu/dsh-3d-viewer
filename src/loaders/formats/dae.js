@@ -7,6 +7,7 @@ import {
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
+import { MAX_DAE_IMAGE_REFS, MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import {
   createWorkspaceAssetLoader,
   inlineAssetOrPlaceholder,
@@ -102,6 +103,9 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
   for (const match of text.matchAll(
     /<(?:[A-Za-z_][\w.-]*:)?init_from\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?init_from>/giu,
   )) {
+    if (references.size >= MAX_DAE_IMAGE_REFS) {
+      throw new Error(`The COLLADA document has more than ${MAX_DAE_IMAGE_REFS} image references.`);
+    }
     const value = decodeXmlText(match[1].trim());
     if (value) references.add(value);
   }
@@ -128,6 +132,9 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
         );
         if (result === undefined || result.ok !== true) {
           throw new Error(result?.error?.message ?? 'The image is unavailable.');
+        }
+        if (result.value.data.byteLength > MAX_TEXTURE_BYTES) {
+          throw new Error('The DAE texture exceeds the preview byte limit.');
         }
         if (options.signal?.aborted === true) throw abortError();
         const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));

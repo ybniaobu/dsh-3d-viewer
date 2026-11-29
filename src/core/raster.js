@@ -1,4 +1,5 @@
 import { abortError, toBytes } from './bytes.js';
+import { assertTextureDimensions } from './limits.js';
 
 /**
  * Decode a browser-supported raster image into a standalone ImageBitmap.
@@ -23,6 +24,12 @@ export async function decodeRasterPreview(format, data, options = {}) {
     { type: format === 'png' ? 'image/png' : 'image/jpeg' },
   );
   const image = await createImageBitmap(blob);
+  try {
+    assertTextureDimensions(image.width, image.height);
+  } catch (error) {
+    image.close?.();
+    throw error;
+  }
   if (options.signal?.aborted === true) {
     image.close?.();
     throw abortError();

@@ -23,6 +23,10 @@ import {
 import { asyncChunk } from './chunk-require.js';
 import { parseFileAddress } from './address.js';
 import { decodeRasterPreview } from '../core/raster.js';
+import {
+  MAX_TEXTURE_BYTES,
+  assertTextureDimensions,
+} from '../core/limits.js';
 
 export { parseFileAddress } from './address.js';
 export { decodeRasterPreview };
@@ -98,7 +102,24 @@ async function decodeWorkspaceTextureOnMainThread(format, data) {
   if (typeof decode !== 'function') {
     throw new Error(`The ${format.toUpperCase()} decoder chunk is unavailable.`);
   }
-  return decode(toArrayBuffer(data));
+  const texture = decode(toArrayBuffer(data));
+  validateDecodedTexture(texture);
+  return texture;
+}
+
+/**
+ * @param {Texture} texture Decoded texture.
+ * @returns {void}
+ */
+function validateDecodedTexture(texture) {
+  const image = texture?.image;
+  const width = Number(image?.width ?? image?.naturalWidth ?? 0);
+  const height = Number(image?.height ?? image?.naturalHeight ?? 0);
+  if (width > 0 && height > 0) assertTextureDimensions(width, height);
+  const bytes = image?.data?.byteLength;
+  if (typeof bytes === 'number' && bytes > MAX_TEXTURE_BYTES) {
+    throw new Error('A decoded texture exceeds the preview byte limit.');
+  }
 }
 
 /**
@@ -370,6 +391,9 @@ class WorkspaceTextureLoader extends Loader {
         if (result === undefined || result.ok !== true) {
           throw new Error(result?.error?.message ?? `Could not read texture ${url}`);
         }
+        if (result.value.data.byteLength > MAX_TEXTURE_BYTES) {
+          throw new Error('A texture source exceeds the preview byte limit.');
+        }
         if (this.signal?.aborted === true || this.disposed?.() === true) {
           throw abortError('Texture loading was cancelled.');
         }
@@ -395,6 +419,7 @@ class WorkspaceTextureLoader extends Loader {
       if (this.signal?.aborted === true || this.disposed?.() === true) {
         throw abortError('Texture loading was cancelled.');
       }
+      validateDecodedTexture({ image });
       return { kind: 'image', image };
     } catch (error) {
       if (blobUrl !== null && this.blobUrls.has(blobUrl)) {

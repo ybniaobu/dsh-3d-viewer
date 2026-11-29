@@ -1,4 +1,9 @@
 import { Box3, Vector3 } from 'three';
+import {
+  MAX_TEXTURE_COUNT,
+  MAX_TEXTURE_BYTES,
+  assertTextureDimensions,
+} from './limits.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
@@ -140,8 +145,54 @@ function collectMaterials(material, materials) {
 }
 
 /**
- * Collect the values the HUD and the camera fit need from one parsed graph.
+ * Reject textures that exceed the decoded resource ceiling.
  *
+ * The loaders already wait for every texture, so image dimensions and raw
+ * DataTexture bytes are available here before the first frame.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @returns {void}
+ */
+export function validateModelTextures(root) {
+  const materials = new Set();
+  const textures = new Set();
+
+  root.traverse((node) => {
+    if (node.isMesh === true) collectMaterials(node.material, materials);
+  });
+
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value?.isTexture === true) {
+        textures.add(value);
+      } else if (Array.isArray(value)) {
+        for (const entry of value) {
+          if (entry?.isTexture === true) textures.add(entry);
+        }
+      }
+    }
+  }
+
+  if (textures.size > MAX_TEXTURE_COUNT) {
+    throw new Error(
+      `The model has ${textures.size} textures; the preview limit is ${MAX_TEXTURE_COUNT}.`,
+    );
+  }
+
+  for (const texture of textures) {
+    const image = texture?.image;
+    const width = Number(image?.width ?? image?.naturalWidth ?? 0);
+    const height = Number(image?.height ?? image?.naturalHeight ?? 0);
+    if (width > 0 && height > 0) assertTextureDimensions(width, height);
+    const bytes = image?.data?.byteLength;
+    if (typeof bytes === 'number' && bytes > MAX_TEXTURE_BYTES) {
+      throw new Error('A decoded texture exceeds the preview byte limit.');
+    }
+  }
+}
+
+/**
+ * Collect the values the HUD and the camera fit need from one parsed graph.
  * Vertices are measured per mesh by distinct position, then summed across
  * meshes. This keeps the count meaningful for FBX exports that split vertices
  * by normal or UV seam instead of sharing an index buffer.
