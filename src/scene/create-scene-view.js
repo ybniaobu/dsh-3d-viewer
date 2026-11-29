@@ -25,7 +25,6 @@ import { followViewportTone } from './theme-background.js';
 const AUTO_ROTATE_SECONDS = 15;
 // Positive theta moves the camera clockwise when viewed from above.
 const AUTO_ROTATE_RADIANS_PER_SECOND = (Math.PI * 2) / AUTO_ROTATE_SECONDS;
-const DRAG_RADIANS_PER_PIXEL = Math.PI / 400;
 const PERSPECTIVE_FOV = 38;
 const VIEW_UP = Object.freeze(new Vector3(0, 1, 0));
 const CAMERA_VIEWS = Object.freeze({
@@ -68,7 +67,6 @@ const CAMERA_VIEWS = Object.freeze({
  *   setMaterialPreset: (id: string) => boolean,
  *   setWireframe: (enabled: boolean) => boolean,
  *   setCameraView: (name: 'isometric' | 'front' | 'back' | 'right' | 'left' | 'top' | 'bottom') => boolean,
- *   rotateByPixels: (dx: number, dy: number) => void,
  *   reset: () => void,
  *   invalidate: () => void,
  *   paint: () => void,
@@ -197,8 +195,6 @@ export function createSceneView(host, object, stats, options = {}) {
   const autoOffset = new Vector3();
   const autoSpherical = new Spherical();
   const autoPosition = new Vector3();
-  const dragOffset = new Vector3();
-  const dragSpherical = new Spherical();
   let disposed = false;
   let contextLost = false;
   let renderEnabled = false;
@@ -428,26 +424,6 @@ export function createSceneView(host, object, stats, options = {}) {
     return true;
   }
 
-  function rotateByPixels(dx, dy) {
-    if (disposed) return;
-
-    dragOffset.copy(camera.position).sub(controls.target);
-    dragSpherical.setFromVector3(dragOffset);
-    dragSpherical.theta -= dx * DRAG_RADIANS_PER_PIXEL;
-    dragSpherical.phi = Math.min(
-      controls.maxPolarAngle,
-      Math.max(controls.minPolarAngle, dragSpherical.phi - dy * DRAG_RADIANS_PER_PIXEL),
-    );
-    camera.up.copy(VIEW_UP);
-    camera.position.copy(controls.target)
-      .add(dragOffset.setFromSpherical(dragSpherical));
-    camera.lookAt(controls.target);
-    camera.updateMatrixWorld();
-    if (autoRotate) beginAutoRotate();
-    scheduleCamera();
-    syncView();
-    loop.invalidate();
-  }
   function setEnvironment(id) {
     if (!environment.set(id)) return false;
     loop.invalidate();
@@ -640,7 +616,6 @@ export function createSceneView(host, object, stats, options = {}) {
     setMaterialPreset,
     setWireframe,
     setCameraView,
-    rotateByPixels,
     reset,
     invalidate,
     paint,

@@ -22,8 +22,6 @@ export function AxisGizmo({ view, t }) {
   const zPosDotRef = React.useRef(null);
   const zPosLabelRef = React.useRef(null);
   const zNegDotRef = React.useRef(null);
-  const dragRef = React.useRef(null);
-  const suppressClickRef = React.useRef(false);
 
   React.useEffect(() => {
     if (view === null || typeof view.subscribeCamera !== 'function') return undefined;
@@ -120,54 +118,7 @@ export function AxisGizmo({ view, t }) {
   }, [view]);
 
   const selectView = (name) => {
-    if (suppressClickRef.current) return;
     view?.setCameraView?.(name);
-  };
-
-  const onPointerDown = (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    suppressClickRef.current = false;
-    dragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      moved: false,
-    };
-  };
-
-  const onPointerMove = (event) => {
-    const drag = dragRef.current;
-    if (drag === null || drag.pointerId !== event.pointerId) return;
-    if (!drag.moved) {
-      const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-      if (moved <= 3) return;
-      drag.moved = true;
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-    }
-
-    const dx = event.clientX - drag.lastX;
-    const dy = event.clientY - drag.lastY;
-    if (dx === 0 && dy === 0) return;
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
-    view?.rotateByPixels?.(dx, dy);
-  };
-
-  const endDrag = (event) => {
-    const drag = dragRef.current;
-    if (drag === null || drag.pointerId !== event.pointerId) return;
-    if (drag.moved) {
-      suppressClickRef.current = true;
-      setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 0);
-    }
-    dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId) === true) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
   };
 
   const axis = (name, label, posView, negView, refs, initial) => h(React.Fragment, { key: name },
@@ -231,18 +182,7 @@ export function AxisGizmo({ view, t }) {
     viewBox: '0 0 88 88',
     role: 'group',
     'aria-label': t('cameraAxis'),
-    onPointerDown,
-    onPointerMove,
-    onPointerUp: endDrag,
-    onPointerCancel: endDrag,
-    onLostPointerCapture: endDrag,
   },
-  h('circle', {
-    className: 'dsh3dv-axis-drag-surface',
-    cx: 44,
-    cy: 44,
-    r: 42,
-  }),
   axis('z', 'Z', 'front', 'back', {
     line: zLineRef,
     posDot: zPosDotRef,

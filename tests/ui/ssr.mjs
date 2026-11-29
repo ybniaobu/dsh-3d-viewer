@@ -199,6 +199,7 @@ assert.match(readyHtml, />Idle</);
 assert.match(readyHtml, /class="dsh3dv-progress"/);
 assert.match(readyHtml, />0\.00s \/ 2\.50s</);
 assert.match(readyHtml, /class="dsh3dv-axis"/);
+assert.doesNotMatch(readyHtml, /axis-drag-surface/);
 
 console.log('Server-render smoke test passed:', {
   markupBytes: Buffer.byteLength(loadingHtml),

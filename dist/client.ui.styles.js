@@ -36,9 +36,7 @@ body[data-ds-dark-theme] .dsh3dv-root,.dsh3dv-root[data-dsh3d-tone="dark"]{--dsh
 .dsh3dv-badge svg{width:13px;height:13px}
 .dsh3dv-toolbar{display:flex;gap:2px;padding:3px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsh3dv-overlay-bg);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .dsh3dv-toolbar-stack{display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto}
-.dsh3dv-axis{display:block;width:88px;height:88px;overflow:visible;pointer-events:none;user-select:none;-webkit-user-select:none;touch-action:none}
-.dsh3dv-axis-drag-surface{fill:transparent;pointer-events:all;cursor:grab}
-.dsh3dv-axis:active .dsh3dv-axis-drag-surface{cursor:grabbing}
+.dsh3dv-axis{display:block;width:88px;height:88px;overflow:visible;pointer-events:none;user-select:none;-webkit-user-select:none}
 .dsh3dv-axis-end{pointer-events:auto;cursor:pointer;outline:none}
 .dsh3dv-axis-line{pointer-events:none;stroke-width:1.6;stroke-linecap:round}
 .dsh3dv-axis-line--x{stroke:#d85b5b}
