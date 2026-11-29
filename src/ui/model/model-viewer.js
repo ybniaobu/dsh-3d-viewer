@@ -204,6 +204,7 @@ function ModelViewer(props) {
 
       try {
         let bytes = data;
+        let bytesSize = null;
         let version;
 
         let loaded;
@@ -233,7 +234,7 @@ function ModelViewer(props) {
             renderer?.loaded?.(version);
           }
 
-          const bytesSize = byteLengthOf(bytes);
+          bytesSize = byteLengthOf(bytes);
           if (bytesSize !== null && bytesSize > MAX_MODEL_BYTES) {
             throw new ViewerError(
               'parse',
