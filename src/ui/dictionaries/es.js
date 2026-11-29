@@ -31,6 +31,7 @@ export const es = {
   textureErrorTitle: 'No se puede mostrar esta textura',
   textureFailed: 'No se pudo decodificar la textura. Comprueba que el archivo esté completo y el formato sea compatible.',
   parseFailed: 'No se pudo analizar el archivo del modelo. Comprueba que esté completo y use un formato compatible.',
+  loadTimeout: 'El modelo no terminó de cargar en {seconds} segundos.',
   webglUnavailable: 'Este navegador o dispositivo no puede crear un contexto WebGL 2, así que no se puede mostrar el modelo 3D.',
   renderFailed: 'No se pudo inicializar la escena 3D.',
   retry: 'Reintentar',

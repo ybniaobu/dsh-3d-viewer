@@ -31,6 +31,7 @@ export const ja = {
   textureErrorTitle: 'このテクスチャを表示できません',
   textureFailed: 'テクスチャをデコードできませんでした。ファイルが完全で、対応形式か確認してください。',
   parseFailed: 'モデルファイルを解析できませんでした。ファイルが完全で、対応形式か確認してください。',
+  loadTimeout: 'モデルは {seconds} 秒以内に読み込みを完了できませんでした。',
   webglUnavailable: 'このブラウザまたはデバイスでは WebGL 2 コンテキストを作成できないため、3D モデルを表示できません。',
   renderFailed: '3D シーンを初期化できませんでした。',
   retry: '再試行',

@@ -11,7 +11,16 @@ import {
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
-import { MAX_GLTF_URI_REFS, MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../core/limits.js';
+import {
+  MAX_GLTF_URI_REFS,
+  MAX_MODEL_BYTES,
+  MAX_TEXTURE_BYTES,
+  MAX_TOTAL_EXTERNAL_BYTES,
+} from '../../core/limits.js';
+import {
+  assertTextureHeaderDimensions,
+  textureHeaderFormat,
+} from '../../core/texture-header.js';
 import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace.js';
 
 /**
@@ -282,6 +291,7 @@ export async function loadGltfModel(data, options = {}) {
       if (entries.length > MAX_GLTF_URI_REFS) {
         throw new Error(`The glTF document has more than ${MAX_GLTF_URI_REFS} external resource references.`);
       }
+      let totalExternalBytes = 0;
       let next = 0;
       const workers = Array.from({ length: Math.min(4, entries.length) }, async () => {
         while (next < entries.length) {
@@ -300,6 +310,18 @@ export async function loadGltfModel(data, options = {}) {
                   ? 'The glTF image exceeds the preview byte limit.'
                   : 'The glTF buffer exceeds the preview byte limit.');
               }
+              totalExternalBytes += result.value.data.byteLength;
+              if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
+                const error = new Error('The glTF external bytes exceed the preview total budget.');
+                error.code = 'resource-limit';
+                throw error;
+              }
+              if (entry.kind === 'image') {
+                const headerFormat = textureHeaderFormat(entry.uri);
+                if (headerFormat !== null) {
+                  assertTextureHeaderDimensions(headerFormat, result.value.data);
+                }
+              }
               const blob = URL.createObjectURL(new Blob([result.value.data], {
                 type: entry.kind === 'image' ? mimeOf(entry.uri) : 'application/octet-stream',
               }));
@@ -312,6 +334,7 @@ export async function loadGltfModel(data, options = {}) {
               onWarn(`[dsh-3d-viewer] Could not read glTF buffer "${entry.uri}".`);
             }
           } catch (error) {
+            if (error?.code === 'resource-limit') throw error;
             if (options.signal?.aborted === true) throw abortError();
             if (entry.kind === 'image') {
               onWarn(`[dsh-3d-viewer] Could not read glTF image "${entry.uri}"; using a white texture.`);

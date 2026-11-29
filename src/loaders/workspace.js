@@ -25,8 +25,14 @@ import { parseFileAddress } from './address.js';
 import { decodeRasterPreview } from '../core/raster.js';
 import {
   MAX_TEXTURE_BYTES,
+  MAX_TEXTURE_COUNT,
+  MAX_TOTAL_TEXTURE_BYTES,
   assertTextureDimensions,
 } from '../core/limits.js';
+import {
+  assertTextureHeaderDimensions,
+  textureHeaderFormat,
+} from '../core/texture-header.js';
 
 export { parseFileAddress } from './address.js';
 export { decodeRasterPreview };
@@ -102,6 +108,7 @@ async function decodeWorkspaceTextureOnMainThread(format, data) {
   if (typeof decode !== 'function') {
     throw new Error(`The ${format.toUpperCase()} decoder chunk is unavailable.`);
   }
+  assertTextureHeaderDimensions(format, data);
   const texture = decode(toArrayBuffer(data));
   validateDecodedTexture(texture);
   return texture;
@@ -364,6 +371,11 @@ class WorkspaceTextureLoader extends Loader {
     this.blobUrls = options.blobUrls;
     this.listeners = options.listeners;
     this.disposed = options.isDisposed;
+    this.onLimit = options.onLimit;
+    this.totalSourceBytes = 0;
+    this.totalDecodedBytes = 0;
+    this.requestedKeys = new Set();
+    this.decodedKeys = new Set();
     this.cache = new Map();
     this.warned = new Set();
   }
@@ -393,6 +405,17 @@ class WorkspaceTextureLoader extends Loader {
         }
         if (result.value.data.byteLength > MAX_TEXTURE_BYTES) {
           throw new Error('A texture source exceeds the preview byte limit.');
+        }
+        this.totalSourceBytes += result.value.data.byteLength;
+        if (this.totalSourceBytes > MAX_TOTAL_TEXTURE_BYTES) {
+          const error = new Error('The texture source bytes exceed the preview total budget.');
+          error.code = 'resource-limit';
+          this.onLimit?.(error);
+          throw error;
+        }
+        const headerFormat = textureHeaderFormat(localPath);
+        if (headerFormat !== null) {
+          assertTextureHeaderDimensions(headerFormat, result.value.data);
         }
         if (this.signal?.aborted === true || this.disposed?.() === true) {
           throw abortError('Texture loading was cancelled.');
@@ -441,6 +464,16 @@ class WorkspaceTextureLoader extends Loader {
     texture.name = url;
 
     const key = localPath ?? url;
+    if (!this.requestedKeys.has(key)) {
+      this.requestedKeys.add(key);
+      if (this.requestedKeys.size > MAX_TEXTURE_COUNT) {
+        const error = new Error('The model exceeds the preview texture count limit.');
+        error.code = 'resource-limit';
+        this.onLimit?.(error);
+        onError?.(error);
+        return texture;
+      }
+    }
     let entry = this.cache.get(key);
     if (entry === undefined) {
       entry = this.prepare(url, localPath, localFormat);
@@ -461,8 +494,21 @@ class WorkspaceTextureLoader extends Loader {
           texture.image = descriptor.image;
           texture.needsUpdate = true;
         }
+        const decodedBytes = descriptor.texture?.image?.data?.byteLength
+          ?? (descriptor.image?.width ?? 0) * (descriptor.image?.height ?? 0) * 4;
+        if (!this.decodedKeys.has(key)) {
+          this.decodedKeys.add(key);
+          this.totalDecodedBytes += decodedBytes;
+          if (this.totalDecodedBytes > MAX_TOTAL_TEXTURE_BYTES) {
+            const error = new Error('The decoded texture bytes exceed the preview total budget.');
+            error.code = 'resource-limit';
+            this.onLimit?.(error);
+            throw error;
+          }
+        }
         onLoad?.(texture);
       } catch (error) {
+        if (error?.code === 'resource-limit') throw error;
         if (this.signal?.aborted !== true && this.disposed?.() !== true) {
           if (!this.warned.has(key)) {
             this.warned.add(key);
@@ -533,6 +579,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
   const blobUrls = new Set();
   const listeners = new Set();
   let disposed = false;
+  let limitError = null;
 
   const manager = new LoadingManager();
   let managerStarted = false;
@@ -564,10 +611,14 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     blobUrls,
     listeners,
     isDisposed: () => disposed,
+    onLimit: (error) => {
+      if (limitError === null) limitError = error;
+    },
   });
   manager.addHandler(WORKSPACE_TEXTURE_PATH, textureLoader);
 
   async function settle() {
+    if (limitError !== null) throw limitError;
     while (pending.size > 0 && signal?.aborted !== true) {
       let stopWaiting;
       const aborted = new Promise((resolve) => {
@@ -586,7 +637,10 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     // loads (embedded images, blocked placeholders, and Collada's own texture
     // loader) report through the LoadingManager instead. Only wait when the
     // manager actually started an item; otherwise its onLoad would never fire.
-    if (!managerStarted || signal?.aborted === true) return;
+    if (!managerStarted || signal?.aborted === true) {
+      if (limitError !== null) throw limitError;
+      return;
+    }
     let stopWaiting;
     const aborted = new Promise((resolve) => {
       stopWaiting = resolve;
@@ -598,6 +652,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     } finally {
       signal?.removeEventListener('abort', stopWaiting);
     }
+    if (limitError !== null) throw limitError;
   }
 
   function onTextureLoad(listener) {

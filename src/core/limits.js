@@ -18,6 +18,12 @@ export const MAX_TEXTURE_PIXELS = MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION;
 /** Largest decoded bytes for one texture. 4 GiB. */
 export const MAX_TEXTURE_BYTES = 4 * 1024 * 1024 * 1024;
 
+/** Aggregate decoded texture budget for one model. 16 GiB. */
+export const MAX_TOTAL_TEXTURE_BYTES = 16 * 1024 * 1024 * 1024;
+
+/** Aggregate external buffer/image source budget for one glTF/DAE document. */
+export const MAX_TOTAL_EXTERNAL_BYTES = 16 * 1024 * 1024 * 1024;
+
 /** Largest number of unique textures in one model. */
 export const MAX_TEXTURE_COUNT = 4096;
 

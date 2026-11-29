@@ -1,0 +1,261 @@
+import { toBytes } from './bytes.js';
+import { assertTextureDimensions } from './limits.js';
+
+/**
+ * Read a little-endian uint16.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Offset.
+ * @returns {number} Value.
+ */
+function u16le(bytes, offset) {
+  return bytes[offset] | (bytes[offset + 1] << 8);
+}
+
+/**
+ * Read a little-endian uint32.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Offset.
+ * @returns {number} Value.
+ */
+function u32le(bytes, offset) {
+  return (bytes[offset]
+    | (bytes[offset + 1] << 8)
+    | (bytes[offset + 2] << 16)
+    | (bytes[offset + 3] << 24)) >>> 0;
+}
+
+/**
+ * Read a signed little-endian int32.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Offset.
+ * @returns {number} Value.
+ */
+function i32le(bytes, offset) {
+  const value = u32le(bytes, offset);
+  return value > 0x7fffffff ? value - 0x100000000 : value;
+}
+
+/**
+ * Read a big-endian uint16.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Offset.
+ * @returns {number} Value.
+ */
+function u16be(bytes, offset) {
+  return ((bytes[offset] << 8) | bytes[offset + 1]) >>> 0;
+}
+
+/**
+ * Read a big-endian uint32.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Offset.
+ * @returns {number} Value.
+ */
+function u32be(bytes, offset) {
+  return ((bytes[offset] << 24)
+    | (bytes[offset + 1] << 16)
+    | (bytes[offset + 2] << 8)
+    | bytes[offset + 3]) >>> 0;
+}
+
+/**
+ * Read a null-terminated ASCII string with bounds.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Start offset.
+ * @param {number} limit End offset.
+ * @returns {{ value: string, next: number } | null} String and next offset.
+ */
+function readCString(bytes, offset, limit) {
+  let end = offset;
+  while (end < limit && bytes[end] !== 0) end += 1;
+  if (end >= limit) return null;
+  let value = '';
+  for (let index = offset; index < end; index += 1) {
+    value += String.fromCharCode(bytes[index]);
+  }
+  return { value, next: end + 1 };
+}
+
+/**
+ * Read TGA dimensions from its 18-byte header.
+ *
+ * @param {Uint8Array} bytes TGA bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function tgaDimensions(bytes) {
+  if (bytes.length < 18) return null;
+  const width = u16le(bytes, 12);
+  const height = u16le(bytes, 14);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/**
+ * Read PNG dimensions from IHDR.
+ *
+ * @param {Uint8Array} bytes PNG bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function pngDimensions(bytes) {
+  if (bytes.length < 24) return null;
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (let index = 0; index < signature.length; index += 1) {
+    if (bytes[index] !== signature[index]) return null;
+  }
+  if (u32be(bytes, 12) !== 0x49484452) return null;
+  const width = u32be(bytes, 16);
+  const height = u32be(bytes, 20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/**
+ * Read JPEG dimensions from the first SOF marker.
+ *
+ * @param {Uint8Array} bytes JPEG bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function jpegDimensions(bytes) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 9 < bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    let marker = bytes[offset + 1];
+    offset += 2;
+    while (marker === 0xff && offset < bytes.length) {
+      marker = bytes[offset];
+      offset += 1;
+    }
+    if (marker === 0xd8 || marker === 0xd9) continue;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (marker === 0xda) break;
+    if (offset + 2 > bytes.length) return null;
+    const length = u16be(bytes, offset);
+    if (length < 2 || offset + length > bytes.length) return null;
+    const isSof = (marker >= 0xc0 && marker <= 0xc3)
+      || (marker >= 0xc5 && marker <= 0xc7)
+      || (marker >= 0xc9 && marker <= 0xcb)
+      || (marker >= 0xcd && marker <= 0xcf);
+    if (isSof && length >= 7) {
+      const height = u16be(bytes, offset + 3);
+      const width = u16be(bytes, offset + 5);
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    offset += length;
+  }
+  return null;
+}
+
+/**
+ * Read Radiance HDR dimensions from its resolution line.
+ *
+ * @param {Uint8Array} bytes HDR bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function hdrDimensions(bytes) {
+  const preview = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+  const yFirst = /[-+]Y\s+(\d+)\s+[-+]X\s+(\d+)/u.exec(preview);
+  if (yFirst !== null) {
+    return { width: Number(yFirst[2]), height: Number(yFirst[1]) };
+  }
+  const xFirst = /[-+]X\s+(\d+)\s+[-+]Y\s+(\d+)/u.exec(preview);
+  if (xFirst !== null) {
+    return { width: Number(xFirst[1]), height: Number(xFirst[2]) };
+  }
+  return null;
+}
+
+/**
+ * Read OpenEXR dimensions from the dataWindow/displayWindow attributes.
+ *
+ * @param {Uint8Array} bytes EXR bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function exrDimensions(bytes) {
+  if (bytes.length < 16 || u32le(bytes, 0) !== 20000630) return null;
+  let offset = 8;
+  let display = null;
+  while (offset < bytes.length) {
+    const name = readCString(bytes, offset, bytes.length);
+    if (name === null) return null;
+    offset = name.next;
+    if (name.value === '') break;
+    const type = readCString(bytes, offset, bytes.length);
+    if (type === null || offset + 4 > bytes.length) return null;
+    offset = type.next;
+    const size = u32le(bytes, offset);
+    offset += 4;
+    if (offset + size > bytes.length) return null;
+    if (size === 16 && (name.value === 'dataWindow' || name.value === 'displayWindow')) {
+      const xMin = i32le(bytes, offset);
+      const yMin = i32le(bytes, offset + 4);
+      const xMax = i32le(bytes, offset + 8);
+      const yMax = i32le(bytes, offset + 12);
+      if (xMax >= xMin && yMax >= yMin) {
+        const dimensions = {
+          width: xMax - xMin + 1,
+          height: yMax - yMin + 1,
+        };
+        if (name.value === 'dataWindow') return dimensions;
+        display = dimensions;
+      }
+    }
+    offset += size;
+  }
+  return display;
+}
+
+/**
+ * Read dimensions from a known texture header when possible.
+ *
+ * @param {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr'} format Texture format.
+ * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
+ * @returns {{ width: number, height: number } | null} Parsed dimensions.
+ */
+export function readTextureHeaderDimensions(format, data) {
+  const bytes = toBytes(data);
+  switch (format) {
+    case 'tga': return tgaDimensions(bytes);
+    case 'png': return pngDimensions(bytes);
+    case 'jpeg': return jpegDimensions(bytes);
+    case 'exr': return exrDimensions(bytes);
+    case 'hdr': return hdrDimensions(bytes);
+    default: return null;
+  }
+}
+
+/**
+ * Reject an obviously oversized texture before invoking its decoder.
+ *
+ * @param {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr'} format Texture format.
+ * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
+ * @returns {{ width: number, height: number } | null} Parsed dimensions.
+ */
+export function assertTextureHeaderDimensions(format, data) {
+  const dimensions = readTextureHeaderDimensions(format, data);
+  if (dimensions !== null) assertTextureDimensions(dimensions.width, dimensions.height);
+  return dimensions;
+}
+
+/**
+ * Infer a texture header format from a file name.
+ *
+ * @param {string} value File name, path, or URL.
+ * @returns {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr' | null} Header format.
+ */
+export function textureHeaderFormat(value) {
+  const clean = String(value).split(/[?#]/u, 1)[0].toLowerCase();
+  if (clean.endsWith('.tga')) return 'tga';
+  if (clean.endsWith('.png')) return 'png';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'jpeg';
+  if (clean.endsWith('.exr')) return 'exr';
+  if (clean.endsWith('.hdr')) return 'hdr';
+  return null;
+}

@@ -31,6 +31,7 @@ export const zh = {
   textureErrorTitle: '无法显示这个纹理',
   textureFailed: '纹理解码失败，请确认文件完整且格式受支持。',
   parseFailed: '模型文件解析失败，请确认文件完整且格式受支持。',
+  loadTimeout: '模型未能在 {seconds} 秒内加载完成。',
   webglUnavailable: '当前浏览器或设备无法创建 WebGL 2 上下文，暂时不能显示三维模型。',
   renderFailed: '三维场景初始化失败。',
   retry: '重试',

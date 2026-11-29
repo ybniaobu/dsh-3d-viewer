@@ -7,7 +7,15 @@ import {
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
-import { MAX_DAE_IMAGE_REFS, MAX_TEXTURE_BYTES } from '../../core/limits.js';
+import {
+  MAX_DAE_IMAGE_REFS,
+  MAX_TEXTURE_BYTES,
+  MAX_TOTAL_EXTERNAL_BYTES,
+} from '../../core/limits.js';
+import {
+  assertTextureHeaderDimensions,
+  textureHeaderFormat,
+} from '../../core/texture-header.js';
 import {
   createWorkspaceAssetLoader,
   inlineAssetOrPlaceholder,
@@ -112,6 +120,7 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
 
   const urls = new Map();
   const local = [...references].filter((reference) => !REMOTE_IMAGE.test(reference));
+  let totalExternalBytes = 0;
   let next = 0;
   const worker = async () => {
     for (;;) {
@@ -136,11 +145,22 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
         if (result.value.data.byteLength > MAX_TEXTURE_BYTES) {
           throw new Error('The DAE texture exceeds the preview byte limit.');
         }
+        totalExternalBytes += result.value.data.byteLength;
+        if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
+          const error = new Error('The DAE image bytes exceed the preview total budget.');
+          error.code = 'resource-limit';
+          throw error;
+        }
+        const headerFormat = textureHeaderFormat(path);
+        if (headerFormat !== null) {
+          assertTextureHeaderDimensions(headerFormat, result.value.data);
+        }
         if (options.signal?.aborted === true) throw abortError();
         const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
         assets.trackBlobUrl(url);
         urls.set(reference, url);
       } catch (error) {
+        if (error?.code === 'resource-limit') throw error;
         onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
         urls.set(reference, WHITE_PIXEL);
       }

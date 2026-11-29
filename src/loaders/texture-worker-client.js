@@ -10,6 +10,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../core/limits.js';
+import { assertTextureHeaderDimensions } from '../core/texture-header.js';
 import { asyncChunk } from './chunk-require.js';
 
 const WORKER_CHUNK = './client.textures.worker.js';
@@ -354,6 +355,9 @@ function textureFromPayload(format, payload) {
 export async function decodeTextureInWorker(format, data, fallback, options = {}) {
   const { signal, transfer = false } = options;
   if (signal?.aborted === true) throw abortError();
+  if (format === 'exr' || format === 'hdr') {
+    assertTextureHeaderDimensions(format, data);
+  }
   if (format !== 'exr' && format !== 'hdr') {
     return fallback(format, data);
   }

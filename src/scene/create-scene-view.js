@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { disposeObject } from '../core/model.js';
+import { disposeObject, validateModelTextures } from '../core/model.js';
 import { createAnimationController } from './animation.js';
 import {
   enableReversedDepth,
@@ -80,6 +80,12 @@ const CAMERA_VIEWS = Object.freeze({
 export function createSceneView(host, object, stats, options = {}) {
   const poolEntry = rendererPool.acquire();
   const renderer = poolEntry.renderer;
+  try {
+    validateModelTextures(object, renderer.capabilities.maxTextureSize);
+  } catch (error) {
+    rendererPool.release(poolEntry);
+    throw error;
+  }
   configureViewerRenderer(renderer);
 
   const canvas = renderer.domElement;

@@ -1,5 +1,6 @@
 import { abortError, toBytes } from './bytes.js';
 import { assertTextureDimensions } from './limits.js';
+import { assertTextureHeaderDimensions } from './texture-header.js';
 
 /**
  * Decode a browser-supported raster image into a standalone ImageBitmap.
@@ -19,8 +20,10 @@ export async function decodeRasterPreview(format, data, options = {}) {
     throw new Error('This browser cannot decode PNG or JPEG textures.');
   }
 
+  const bytes = toBytes(data);
+  assertTextureHeaderDimensions(format, bytes);
   const blob = new Blob(
-    [toBytes(data)],
+    [bytes],
     { type: format === 'png' ? 'image/png' : 'image/jpeg' },
   );
   const image = await createImageBitmap(blob);

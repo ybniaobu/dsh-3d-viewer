@@ -137,6 +137,8 @@ function ModelViewer(props) {
     let assets = null;
     let runtime = null;
     let watchdog = 0;
+    const startedAt = performance.now();
+    const timeoutSeconds = Math.round(MODEL_LOAD_TIMEOUT_MS / 1000);
     const controller = new AbortController();
     const runtimePromise = loadViewerRuntime();
 
@@ -170,15 +172,23 @@ function ModelViewer(props) {
       }
     };
 
+    const timeoutError = () => new ViewerError(
+      'timeout',
+      tRef.current('loadTimeout', { seconds: timeoutSeconds }),
+    );
+
+    const assertWithinDeadline = () => {
+      if (performance.now() - startedAt > MODEL_LOAD_TIMEOUT_MS) {
+        throw timeoutError();
+      }
+    };
+
     const failForTimeout = () => {
       if (disposed) return;
       disposed = true;
       controller.abort();
       stopWatchdog();
-      const error = new ViewerError(
-        'timeout',
-        `The model did not finish loading within ${Math.round(MODEL_LOAD_TIMEOUT_MS / 1000)} seconds.`,
-      );
+      const error = timeoutError();
       renderer?.failed?.(error);
       release();
       host.replaceChildren();
@@ -255,20 +265,16 @@ function ModelViewer(props) {
           return;
         }
 
+        // Keep only the parsed graph from this point on. The source bytes are
+        // no longer needed and may be hundreds of MiB; the read cache already
+        // retains small files, while large files are intentionally not cached.
+        bytes = null;
         model = loaded.object;
         assets = loaded.assets ?? null;
-
-        try {
-          runtime.validateModelTextures(model);
-        } catch (error) {
-          throw new ViewerError(
-            'parse',
-            error instanceof Error ? error.message : String(error),
-            error,
-          );
-        }
+        assertWithinDeadline();
 
         const nextStats = runtime.collectModelStats(model, { countVertices: false });
+        assertWithinDeadline();
         if (nextStats.renderables === 0) {
           stopWatchdog();
           release();
@@ -302,6 +308,7 @@ function ModelViewer(props) {
         });
         // The view owns the model from here on; disposing the view disposes it.
         model = null;
+        assertWithinDeadline();
         if (textureDirty) view.invalidate();
         applyViewSettings(view, current);
 
@@ -315,6 +322,7 @@ function ModelViewer(props) {
         // arrives makes the first frame look unlit. A failed fetch resolves
         // this promise through onError, so the key light is still available.
         await view.environmentReady;
+        assertWithinDeadline();
 
         if (disposed) {
           release();
@@ -322,6 +330,7 @@ function ModelViewer(props) {
         }
 
         await view.warmup();
+        assertWithinDeadline();
         if (disposed) {
           release();
           return;
@@ -342,7 +351,7 @@ function ModelViewer(props) {
           failure: null,
           stats: nextStats,
           clips: view.animations,
-          fileSize: byteLengthOf(bytes),
+          fileSize: bytesSize,
         });
 
         // Deduplicated vertex counts are only for the HUD. The first frame
