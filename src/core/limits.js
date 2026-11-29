@@ -19,13 +19,13 @@ export const MAX_TEXTURE_PIXELS = MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION;
 export const MAX_TEXTURE_BYTES = 4 * 1024 * 1024 * 1024;
 
 /** Largest number of unique textures in one model. */
-export const MAX_TEXTURE_COUNT = 16384;
+export const MAX_TEXTURE_COUNT = 4096;
 
 /** Largest number of image references discovered in one COLLADA file. */
-export const MAX_DAE_IMAGE_REFS = 16384;
+export const MAX_DAE_IMAGE_REFS = 4096;
 
 /** Largest number of external URI references discovered in one glTF file. */
-export const MAX_GLTF_URI_REFS = 16384;
+export const MAX_GLTF_URI_REFS = 4096;
 
 /** Overall model/preview loading budget: 15 minutes. */
 export const MODEL_LOAD_TIMEOUT_MS = 15 * 60 * 1000;
