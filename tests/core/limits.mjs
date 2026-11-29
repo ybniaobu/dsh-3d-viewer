@@ -8,12 +8,9 @@ import {
 import { validateModelTextures } from '../../src/core/model.js';
 
 assert.doesNotThrow(() => assertTextureDimensions(1024, 1024));
+assert.doesNotThrow(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION, MAX_TEXTURE_DIMENSION));
 assert.throws(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION + 1, 1), /edge limit/);
-const tallHeight = Math.ceil(MAX_TEXTURE_PIXELS / MAX_TEXTURE_DIMENSION) + 1;
-assert.throws(
-  () => assertTextureDimensions(MAX_TEXTURE_DIMENSION, tallHeight),
-  /pixel limit/,
-);
+assert.equal(MAX_TEXTURE_PIXELS, MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION);
 
 const texture = new Texture();
 texture.image = { width: MAX_TEXTURE_DIMENSION + 1, height: 1 };

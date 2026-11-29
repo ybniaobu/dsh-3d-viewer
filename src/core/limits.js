@@ -6,29 +6,29 @@
  * malformed file cannot exhaust the process without bound.
  */
 
-/** Largest root model file read into memory. 512 MiB. */
-export const MAX_MODEL_BYTES = 512 * 1024 * 1024;
+/** Largest root model file read into memory. 2 GiB. */
+export const MAX_MODEL_BYTES = 2 * 1024 * 1024 * 1024;
 
 /** Largest texture edge. */
 export const MAX_TEXTURE_DIMENSION = 16384;
 
-/** Largest number of pixels in one texture (64 MiB at RGBA8). */
-export const MAX_TEXTURE_PIXELS = 64 * 1024 * 1024;
+/** Largest number of pixels in one texture (a full 16K square). */
+export const MAX_TEXTURE_PIXELS = MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION;
 
-/** Largest decoded bytes for one texture. 512 MiB. */
-export const MAX_TEXTURE_BYTES = 512 * 1024 * 1024;
+/** Largest decoded bytes for one texture. 4 GiB. */
+export const MAX_TEXTURE_BYTES = 4 * 1024 * 1024 * 1024;
 
 /** Largest number of unique textures in one model. */
-export const MAX_TEXTURE_COUNT = 4096;
+export const MAX_TEXTURE_COUNT = 16384;
 
 /** Largest number of image references discovered in one COLLADA file. */
-export const MAX_DAE_IMAGE_REFS = 4096;
+export const MAX_DAE_IMAGE_REFS = 16384;
 
 /** Largest number of external URI references discovered in one glTF file. */
-export const MAX_GLTF_URI_REFS = 4096;
+export const MAX_GLTF_URI_REFS = 16384;
 
-/** Overall model/preview loading budget. */
-export const MODEL_LOAD_TIMEOUT_MS = 180000;
+/** Overall model/preview loading budget: 15 minutes. */
+export const MODEL_LOAD_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
  * Format a byte count for diagnostics.
