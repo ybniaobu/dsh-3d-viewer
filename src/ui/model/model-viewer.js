@@ -44,6 +44,7 @@ function errorState(error) {
       code: viewerErrorCode(error),
       message: error instanceof Error ? error.message : String(error),
       detail: error instanceof Error ? (error.stack ?? error.message) : String(error),
+      params: error !== null && typeof error === 'object' ? error.params : undefined,
     },
     stats: null,
     clips: [],
@@ -172,10 +173,14 @@ function ModelViewer(props) {
       }
     };
 
-    const timeoutError = () => new ViewerError(
-      'timeout',
-      tRef.current('loadTimeout', { seconds: timeoutSeconds }),
-    );
+    const timeoutError = () => {
+      const error = new ViewerError(
+        'timeout',
+        tRef.current('loadTimeout', { seconds: timeoutSeconds }),
+      );
+      error.params = { seconds: timeoutSeconds };
+      return error;
+    };
 
     const assertWithinDeadline = () => {
       if (performance.now() - startedAt > MODEL_LOAD_TIMEOUT_MS) {

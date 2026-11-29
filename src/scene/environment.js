@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { toArrayBuffer } from '../core/bytes.js';
-import { decodeTextureInWorker } from '../loaders/texture-worker-client.js';
+import { decodeTextureInWorker } from '../core/workers/texture-worker-client.js';
 
 /** Environment used when an unknown id is requested. */
 export const DEFAULT_ENVIRONMENT = 'nature';

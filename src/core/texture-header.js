@@ -1,6 +1,5 @@
 import { toBytes } from './bytes.js';
 import { assertTextureDimensions } from './limits.js';
-import { textureFormatFromPath } from './texture-formats.js';
 
 /**
  * Read a little-endian uint16.
@@ -220,8 +219,7 @@ function exrDimensions(bytes) {
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */
-export function readTextureHeaderDimensions(format, data) {
-  const bytes = toBytes(data);
+export function readTextureHeaderDimensions(format, data) {  const bytes = toBytes(data);
   switch (format) {
     case 'tga': return tgaDimensions(bytes);
     case 'png': return pngDimensions(bytes);
@@ -243,14 +241,4 @@ export function assertTextureHeaderDimensions(format, data) {
   const dimensions = readTextureHeaderDimensions(format, data);
   if (dimensions !== null) assertTextureDimensions(dimensions.width, dimensions.height);
   return dimensions;
-}
-
-/**
- * Infer a texture header format from a file name.
- *
- * @param {string} value File name, path, or URL.
- * @returns {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr' | null} Header format.
- */
-export function textureHeaderFormat(value) {
-  return textureFormatFromPath(value);
 }

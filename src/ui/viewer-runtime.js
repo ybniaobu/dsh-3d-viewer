@@ -1,4 +1,4 @@
-import { asyncChunk } from '../loaders/chunk-require.js';
+import { asyncChunk } from '../core/chunk-require.js';
 
 let runtimePromise = null;
 

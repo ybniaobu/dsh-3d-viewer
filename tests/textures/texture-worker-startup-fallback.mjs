@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { decodeTextureInWorker } from '../../src/loaders/texture-worker-client.js';
+import { decodeTextureInWorker } from '../../src/core/workers/texture-worker-client.js';
 
 const originalWorker = globalThis.Worker;
 const originalCreateObjectURL = URL.createObjectURL;

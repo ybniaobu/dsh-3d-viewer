@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { decodeTextureInWorker, textureWorkerCount } from '../../src/loaders/texture-worker-client.js';
+import { decodeTextureInWorker, textureWorkerCount } from '../../src/core/workers/texture-worker-client.js';
 
 assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 8 }), 2);
 assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 4 }), 1);

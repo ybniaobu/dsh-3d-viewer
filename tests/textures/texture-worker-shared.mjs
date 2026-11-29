@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-const firstModule = await import('../../src/loaders/texture-worker-client.js?shared=a');
-const secondModule = await import('../../src/loaders/texture-worker-client.js?shared=b');
+const firstModule = await import('../../src/core/workers/texture-worker-client.js?shared=a');
+const secondModule = await import('../../src/core/workers/texture-worker-client.js?shared=b');
 
 const originalWorker = globalThis.Worker;
 const originalCreateObjectURL = URL.createObjectURL;

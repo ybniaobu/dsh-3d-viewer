@@ -19,8 +19,8 @@ import {
 } from '../../core/limits.js';
 import {
   assertTextureHeaderDimensions,
-  textureHeaderFormat,
 } from '../../core/texture-header.js';
+import { textureFormatFromPath } from '../../core/texture-formats.js';
 import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace.js';
 
 /**
@@ -317,7 +317,7 @@ export async function loadGltfModel(data, options = {}) {
                 throw error;
               }
               if (entry.kind === 'image') {
-                const headerFormat = textureHeaderFormat(entry.uri);
+                const headerFormat = textureFormatFromPath(entry.uri);
                 if (headerFormat !== null) {
                   assertTextureHeaderDimensions(headerFormat, result.value.data);
                 }

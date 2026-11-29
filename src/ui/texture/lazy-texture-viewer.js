@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { asyncChunk } from '../../loaders/chunk-require.js';
+import { asyncChunk } from '../../core/chunk-require.js';
 
 const h = React.createElement;
 let componentsPromise = null;

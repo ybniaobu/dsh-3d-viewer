@@ -15,8 +15,8 @@ import {
 } from '../../core/limits.js';
 import {
   assertTextureHeaderDimensions,
-  textureHeaderFormat,
 } from '../../core/texture-header.js';
+import { textureFormatFromPath } from '../../core/texture-formats.js';
 import {
   createWorkspaceAssetLoader,
   inlineAssetOrPlaceholder,
@@ -150,7 +150,7 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
           error.code = 'resource-limit';
           throw error;
         }
-        const headerFormat = textureHeaderFormat(path);
+        const headerFormat = textureFormatFromPath(path);
         if (headerFormat !== null) {
           assertTextureHeaderDimensions(headerFormat, result.value.data);
         }

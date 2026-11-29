@@ -9,9 +9,9 @@ import {
   RGFormat,
   UnsignedByteType,
 } from 'three';
-import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../core/limits.js';
-import { assertTextureHeaderDimensions } from '../core/texture-header.js';
-import { asyncChunk } from './chunk-require.js';
+import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../limits.js';
+import { assertTextureHeaderDimensions } from '../texture-header.js';
+import { asyncChunk } from '../chunk-require.js';
 
 const WORKER_CHUNK = './client.textures.worker.js';
 const MAX_WORKER_COUNT = 2;
