@@ -279,7 +279,9 @@ function ModelViewer(props) {
         assets = loaded.assets ?? null;
         assertWithinDeadline();
 
-        const nextStats = runtime.collectModelStats(model, { countVertices: false });
+        // Count unique positions before the ready state is committed. A
+        // deferred exact pass would make the HUD change after the first frame.
+        const nextStats = runtime.collectModelStats(model);
         assertWithinDeadline();
         if (nextStats.renderables === 0) {
           stopWatchdog();
@@ -289,7 +291,6 @@ function ModelViewer(props) {
         }
 
         const current = settingsRef.current;
-        const vertexObject = model;
         let textureDirty = false;
         assets?.onTextureLoad(() => {
           if (disposed) return;
@@ -359,30 +360,6 @@ function ModelViewer(props) {
           clips: view.animations,
           fileSize: bytesSize,
         });
-
-        // Deduplicated vertex counts are only for the HUD. The first frame
-        // already has an approximate count; fill in the exact one while idle.
-        if (typeof runtime.collectModelVertices === 'function') {
-          const updateVertices = () => {
-            if (disposed || viewRef.current !== view) return;
-            let vertices;
-            try {
-              vertices = runtime.collectModelVertices(vertexObject);
-            } catch {
-              return;
-            }
-            if (disposed || viewRef.current !== view) return;
-            setRuntime((previous) => {
-              if (previous.status !== 'ready' || previous.stats !== nextStats) return previous;
-              return { ...previous, stats: { ...previous.stats, vertices } };
-            });
-          };
-          if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(updateVertices, { timeout: 2000 });
-          } else {
-            setTimeout(updateVertices, 0);
-          }
-        }
       } catch (error) {
         if (disposed || controller.signal.aborted) return;
 

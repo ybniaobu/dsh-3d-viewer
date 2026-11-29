@@ -29,6 +29,7 @@ const runtimeState = { fail: null };
 let createdView = 0;
 let disposedView = 0;
 let painted = 0;
+let deferredVertexCalls = 0;
 
 const fakeView = {
   animations: [],
@@ -74,7 +75,10 @@ const fakeRuntime = {
     createdView += 1;
     return fakeView;
   },
-  collectModelVertices: () => 3,
+  collectModelVertices: () => {
+    deferredVertexCalls += 1;
+    return 3;
+  },
   disposeObject: () => {},
 };
 
@@ -117,6 +121,7 @@ await flush();
 
 assert.equal(createdView, 1, 'the effect should create exactly one scene view');
 assert.equal(painted, 1, 'the first frame should be painted once');
+assert.equal(deferredVertexCalls, 0, 'the HUD must not change vertices after the first frame');
 assert.ok(container.querySelector('[data-dsh3d-viewer]'), 'the viewer root must render');
 assert.ok(container.querySelector('.dsh3dv-stats'), 'the ready HUD must render');
 
