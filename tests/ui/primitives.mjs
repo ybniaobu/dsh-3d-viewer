@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { errorText } from '../../src/ui/primitives.js';
+import { errorText, formatBytes } from '../../src/ui/primitives.js';
 
 const t = (key, params) => {
   if (key === 'loadTimeout') return `timeout:${params?.seconds ?? 'missing'}`;
@@ -13,4 +13,11 @@ assert.equal(errorText({ code: 'timeout', params: { seconds: 900 } }, t), 'timeo
 assert.equal(errorText({ code: 'scene' }, t), 'renderFailed');
 assert.equal(errorText(null, t), 'renderFailed');
 
-console.log('Viewer error localization verified.');
+assert.equal(formatBytes(0), '0 B');
+assert.equal(formatBytes(1024), '1.00 KB');
+assert.equal(formatBytes(1536), '1.50 KB');
+assert.equal(formatBytes(1024 * 1024 * 2.5), '2.50 MB');
+assert.equal(formatBytes(-1), '—');
+assert.equal(formatBytes(Number.NaN), '—');
+
+console.log('Viewer primitives verified.');
