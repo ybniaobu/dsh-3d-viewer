@@ -2,7 +2,7 @@ import * as React from 'react';
 import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
 import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
-import { en } from '../dictionaries.js';
+import { en } from '../dictionaries/en.js';
 import { DEFAULT_SETTINGS } from '../options.js';
 import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../viewer-runtime.js';

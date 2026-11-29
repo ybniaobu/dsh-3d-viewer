@@ -63,6 +63,27 @@ export const TEXTURE_FORMATS = Object.freeze({
 /** Registration order in the sidebar preview list. */
 const TEXTURE_FORMAT_IDS = Object.freeze(Object.keys(TEXTURE_FORMATS));
 
+/** Extension-to-format index shared by loaders and header validation. */
+const TEXTURE_FORMAT_BY_EXTENSION = new Map();
+for (const entry of Object.values(TEXTURE_FORMATS)) {
+  for (const extension of entry.extensions) {
+    TEXTURE_FORMAT_BY_EXTENSION.set(extension, entry.format);
+  }
+}
+
+/**
+ * Resolve a known texture format from a file name, path, or URL.
+ *
+ * @param {unknown} value Path-like value.
+ * @returns {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | null} Texture format.
+ */
+export function textureFormatFromPath(value) {
+  if (typeof value !== 'string') return null;
+  const clean = value.split(/[?#]/u, 1)[0].toLowerCase();
+  const extension = clean.slice(clean.lastIndexOf('.') + 1);
+  return TEXTURE_FORMAT_BY_EXTENSION.get(extension) ?? null;
+}
+
 /** @type {readonly TextureFormatDefinition[]} */
 export const TEXTURE_FORMAT_ENTRIES = Object.freeze(
   TEXTURE_FORMAT_IDS.map((id) => TEXTURE_FORMATS[id]),

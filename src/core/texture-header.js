@@ -1,5 +1,6 @@
 import { toBytes } from './bytes.js';
 import { assertTextureDimensions } from './limits.js';
+import { textureFormatFromPath } from './texture-formats.js';
 
 /**
  * Read a little-endian uint16.
@@ -251,11 +252,5 @@ export function assertTextureHeaderDimensions(format, data) {
  * @returns {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr' | null} Header format.
  */
 export function textureHeaderFormat(value) {
-  const clean = String(value).split(/[?#]/u, 1)[0].toLowerCase();
-  if (clean.endsWith('.tga')) return 'tga';
-  if (clean.endsWith('.png')) return 'png';
-  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'jpeg';
-  if (clean.endsWith('.exr')) return 'exr';
-  if (clean.endsWith('.hdr')) return 'hdr';
-  return null;
+  return textureFormatFromPath(value);
 }

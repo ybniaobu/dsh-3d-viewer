@@ -6,9 +6,6 @@
  * drifted apart over time. One module keeps their edge cases consistent.
  */
 
-/** URLs Three.js resolves itself instead of the DSH workspace. */
-export const REMOTE_URL = /^(?:data:|blob:|https?:|file:|\/\/)/iu;
-
 /** Local paths anchored at a drive letter or a POSIX root. */
 export const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\/)/u;
 
@@ -132,7 +129,10 @@ export function decodeLocalPath(value) {
  * @returns {boolean} True for relative or absolute local paths.
  */
 export function isLocalPath(value) {
-  return typeof value === 'string' && value !== '' && REMOTE_URL.test(value) === false;
+  return typeof value === 'string'
+    && value !== ''
+    && isExternalAssetUrl(value) === false
+    && isInlineAssetUrl(value) === false;
 }
 
 /**

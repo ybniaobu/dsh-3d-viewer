@@ -455,10 +455,6 @@ function TextureViewer(props) {
     applyView();
   };
 
-  loadBytesRef.current = typeof props.loadBytes === 'function' ? props.loadBytes : null;
-  addressRef.current = typeof props.resourceAddress === 'string' ? props.resourceAddress : null;
-  rendererRef.current = renderer;
-
   React.useEffect(() => {
     flipYRef.current = flipY;
   }, [flipY]);

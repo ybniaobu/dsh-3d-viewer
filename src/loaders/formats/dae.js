@@ -3,6 +3,7 @@ import {
   abortError,
   decodeLocalPath,
   decodeText,
+  isLocalPath,
   mimeOf,
   warn,
 } from '../../core/bytes.js';
@@ -24,8 +25,6 @@ import {
 } from '../workspace.js';
 import { parseFileAddress } from '../address.js';
 
-const REMOTE_IMAGE = /^(?:data:|blob:|https?:|file:|\/\/)/iu;
-
 /**
  * Normalize a COLLADA image reference and resolve it against the document path.
  *
@@ -35,7 +34,7 @@ const REMOTE_IMAGE = /^(?:data:|blob:|https?:|file:|\/\/)/iu;
  */
 function resolveDaeImagePath(reference, resourceAddress) {
   const value = String(reference).trim();
-  if (value === '' || REMOTE_IMAGE.test(value) || value.startsWith('#')) return null;
+  if (value === '' || isLocalPath(value) === false || value.startsWith('#')) return null;
 
   const normalized = decodeLocalPath(value);
   if (/^(?:[A-Za-z]:\/|\/)/u.test(normalized)) return normalized;
@@ -119,7 +118,7 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
   }
 
   const urls = new Map();
-  const local = [...references].filter((reference) => !REMOTE_IMAGE.test(reference));
+  const local = [...references].filter((reference) => isLocalPath(reference));
   let totalExternalBytes = 0;
   let next = 0;
   const worker = async () => {

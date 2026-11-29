@@ -31,8 +31,8 @@ import {
 } from '../core/limits.js';
 import {
   assertTextureHeaderDimensions,
-  textureHeaderFormat,
 } from '../core/texture-header.js';
+import { textureFormatFromPath } from '../core/texture-formats.js';
 
 export { parseFileAddress } from './address.js';
 export { decodeRasterPreview };
@@ -72,11 +72,8 @@ const textureChunkPromises = new Map();
  * @returns {'tga' | 'exr' | 'hdr' | null} Specialized decoder, if any.
  */
 function textureFormatOf(path) {
-  const clean = String(path).split(/[?#]/, 1)[0].toLowerCase();
-  if (clean.endsWith('.tga')) return 'tga';
-  if (clean.endsWith('.exr')) return 'exr';
-  if (clean.endsWith('.hdr')) return 'hdr';
-  return null;
+  const format = textureFormatFromPath(path);
+  return format === 'tga' || format === 'exr' || format === 'hdr' ? format : null;
 }
 
 /**
@@ -413,7 +410,7 @@ class WorkspaceTextureLoader extends Loader {
           this.onLimit?.(error);
           throw error;
         }
-        const headerFormat = textureHeaderFormat(localPath);
+        const headerFormat = textureFormatFromPath(localPath);
         if (headerFormat !== null) {
           assertTextureHeaderDimensions(headerFormat, result.value.data);
         }

@@ -1,7 +1,7 @@
 import * as THREE_BRIDGE from './loaders/three-bridge.js';
-import { collectModelStats, collectModelVertices, disposeObject, validateModelTextures } from './core/model.js';
+import { collectModelStats, collectModelVertices, disposeObject } from './core/model.js';
 import { decodeTextureInWorker } from './loaders/texture-worker-client.js';
-import { decodeRasterPreview, decodeWorkspaceTexture, readWorkspaceFile } from './loaders/workspace.js';
+import { decodeWorkspaceTexture, readWorkspaceFile } from './loaders/workspace.js';
 import { loadModelBytes, preloadModelFormat } from './loaders/model-loader.js';
 import { createSceneView } from './scene/create-scene-view.js';
 import { prefetchEnvironment } from './scene/environment.js';
@@ -17,7 +17,6 @@ export {
   collectModelVertices,
   createSceneView,
   createWebGlPreview,
-  decodeRasterPreview,
   decodeTextureInWorker,
   decodeWorkspaceTexture,
   disposeObject,
@@ -25,5 +24,4 @@ export {
   prefetchEnvironment,
   preloadModelFormat,
   readWorkspaceFile,
-  validateModelTextures,
 };
