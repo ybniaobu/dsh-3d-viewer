@@ -61,8 +61,6 @@ Large files and the first environment switch may take a few seconds. If no previ
 | **DAE** | COLLADA meshes, materials, external textures, and animations |
 | **STL** | ASCII and binary, neutral PBR material, binary vertex colors |
 
-Notes:
-
 - Embedded lights, cameras, and audio are ignored.
 - External textures are read from the workspace.
 - Missing FBX textures only warn.
