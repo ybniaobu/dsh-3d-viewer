@@ -45,7 +45,7 @@ Open the right sidebar, choose **Files** (`Mod+P`), and click a supported file.
 
 **Model previews:** drag to orbit, scroll to zoom, and right-drag to pan. The toolbar resets the view, starts auto-rotation, and toggles the grid and wireframe. Click an orientation axis (or focus it and press Enter/Space) to change the camera view; the gizmo is click-only and does not rotate by dragging. Material and environment pickers are in the top-right controls. When the model has animation clips, the animation bar appears above the bottom hint: use play/pause, pick a clip by name, drag the progress slider to seek, and choose a playback speed from `0.5×` to `2×`. Switching clips resets to that clip's first frame while preserving the current play/pause state.
 
-**Texture previews:** scroll to zoom around the current browsing-area center, and drag to pan when zoomed. Use **Fit** or double-click to reset; **Flip Y** handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
+**Texture previews:** scroll to zoom around the current browsing-area center, and drag to pan when zoomed. Use Fit or double-click to reset; Flip Y handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
 
 Large files and the first environment switch may take a few seconds. If no preview appears, refresh the page and then restart DSH.
 
