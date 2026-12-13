@@ -343,7 +343,8 @@ export class WorkspaceTextureLoader extends Loader {
   }
 
   load(url, onLoad, onProgress, onError) {
-    const localPath = isLocalPath(url) ? decodeLocalPath(url) : null;
+    const resolvedUrl = this.manager.resolveURL(url);
+    const localPath = isLocalPath(resolvedUrl) ? decodeLocalPath(resolvedUrl) : null;
     const localFormat = localPath === null ? null : textureFormatOf(localPath);
     // TGA/EXR/HDR decode to raw pixel data; the uploader only takes the
     // DataTexture path for those, so the placeholder must be one from the start.
@@ -352,7 +353,7 @@ export class WorkspaceTextureLoader extends Loader {
       : new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, RGBAFormat, UnsignedByteType);
     texture.name = url;
 
-    const key = localPath ?? url;
+    const key = localPath ?? resolvedUrl;
     if (!this.requestedKeys.has(key)) {
       this.requestedKeys.add(key);
       if (this.requestedKeys.size > MAX_TEXTURE_COUNT) {
@@ -365,7 +366,7 @@ export class WorkspaceTextureLoader extends Loader {
     }
     let entry = this.cache.get(key);
     if (entry === undefined) {
-      entry = this.prepare(url, localPath, localFormat);
+      entry = this.prepare(resolvedUrl, localPath, localFormat);
       this.cache.set(key, entry);
       entry.catch(() => {
         if (this.cache.get(key) === entry) this.cache.delete(key);

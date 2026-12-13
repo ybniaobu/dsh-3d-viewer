@@ -29,6 +29,12 @@ function hdr(width, height) {
   );
 }
 
+function hdrWithComment() {
+  return new TextEncoder().encode(
+    '#?RADIANCE\n# -Y 1 +X 1\nFORMAT=32-bit_rle_rgbe\n\n-Y 20000 +X 20000\n',
+  );
+}
+
 function exr(width, height) {
   const parts = [];
   const pushString = (value) => {
@@ -55,10 +61,19 @@ assert.deepEqual(readTextureHeaderDimensions('tga', tga(1024, 512)), { width: 10
 assert.deepEqual(readTextureHeaderDimensions('png', png(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('hdr', hdr(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('exr', exr(1024, 512)), { width: 1024, height: 512 });
+assert.deepEqual(readTextureHeaderDimensions('hdr', hdrWithComment()), {
+  width: 20000,
+  height: 20000,
+});
 
 assert.throws(
   () => assertTextureHeaderDimensions('tga', tga(MAX_TEXTURE_DIMENSION + 1, 1)),
   /edge limit/,
+);
+assert.throws(
+  () => assertTextureHeaderDimensions('hdr', hdrWithComment()),
+  /edge limit/,
+  'comments must not spoof a smaller HDR resolution',
 );
 
 console.log('Texture header limits verified:', {

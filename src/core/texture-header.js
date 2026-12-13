@@ -161,13 +161,27 @@ function jpegDimensions(bytes) {
  */
 function hdrDimensions(bytes) {
   const preview = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
-  const yFirst = /[-+]Y\s+(\d+)\s+[-+]X\s+(\d+)/u.exec(preview);
-  if (yFirst !== null) {
-    return { width: Number(yFirst[2]), height: Number(yFirst[1]) };
+  const lines = preview.split(/\r?\n/u);
+  const separator = lines.findIndex((line, index) => index > 0 && line.trim() === '');
+  if (separator < 0) return null;
+
+  let resolutionIndex = separator + 1;
+  while (resolutionIndex < lines.length && lines[resolutionIndex].trim() === '') {
+    resolutionIndex += 1;
   }
-  const xFirst = /[-+]X\s+(\d+)\s+[-+]Y\s+(\d+)/u.exec(preview);
+  const resolution = lines[resolutionIndex]?.trim() ?? '';
+
+  const yFirst = /^[-+]Y\s+(\d+)\s+[-+]X\s+(\d+)$/u.exec(resolution);
+  if (yFirst !== null) {
+    const width = Number(yFirst[2]);
+    const height = Number(yFirst[1]);
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+  const xFirst = /^[-+]X\s+(\d+)\s+[-+]Y\s+(\d+)$/u.exec(resolution);
   if (xFirst !== null) {
-    return { width: Number(xFirst[1]), height: Number(xFirst[2]) };
+    const width = Number(xFirst[1]);
+    const height = Number(xFirst[2]);
+    return width > 0 && height > 0 ? { width, height } : null;
   }
   return null;
 }

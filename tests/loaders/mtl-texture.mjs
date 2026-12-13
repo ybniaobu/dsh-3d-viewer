@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { loadModelBytes } from '../../src/loaders/model-loader.js';
 import { loadObjModel } from '../../src/loaders/formats/obj.js';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader, WHITE_PIXEL } from '../../src/loaders/workspace.js';
 import { disposeObject } from '../../src/core/model.js';
 
 globalThis.__DSH3DV_REQUIRE__ = {
@@ -102,6 +102,25 @@ assert.equal(dedupeReads.length, 1, 'the same path must be read only once');
 assert.notEqual(first, second, 'each material gets its own Texture object');
 assert.ok(first.image && second.image);
 dedupeAssets.dispose();
+
+const externalReads = [];
+const externalAssets = createWorkspaceAssetLoader({
+  readFile: async (path) => {
+    externalReads.push(path);
+    return { ok: true, value: { data: textureBytes } };
+  },
+  onWarn: () => {},
+});
+const externalLoader = externalAssets.manager.getHandler('texture.png');
+const externalTexture = externalLoader.load('https://example.com/remote.png');
+await externalAssets.settle();
+assert.equal(externalReads.length, 0, 'external image URLs must not be read from the workspace');
+assert.equal(
+  externalTexture.image.src,
+  WHITE_PIXEL,
+  'external image URLs must resolve to the inline placeholder before ImageLoader',
+);
+externalAssets.dispose();
 
 console.log('OBJ MTL texture verified:', {
   reads,

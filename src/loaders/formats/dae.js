@@ -87,6 +87,45 @@ function decodeXmlText(value) {
 }
 
 /**
+ * Extract the text content of one COLLADA `init_from` element.
+ *
+ * The scan is intentionally lighter than a full XML parse, but it still has
+ * to honor CDATA and comments so an image reference is not turned into a
+ * filename containing XML markup.
+ *
+ * @param {string} value Raw element content.
+ * @returns {string} Decoded image reference.
+ */
+export function decodeDaeElementText(value) {
+  const source = String(value);
+  let text = '';
+  let offset = 0;
+  while (offset < source.length) {
+    const cdataStart = source.indexOf('<![CDATA[', offset);
+    const commentStart = source.indexOf('<!--', offset);
+    const nextMarkup = cdataStart === -1
+      ? commentStart
+      : commentStart === -1
+        ? cdataStart
+        : Math.min(cdataStart, commentStart);
+    if (nextMarkup === -1) {
+      text += decodeXmlText(source.slice(offset));
+      break;
+    }
+    text += decodeXmlText(source.slice(offset, nextMarkup));
+    if (nextMarkup === cdataStart) {
+      const end = source.indexOf(']]>', cdataStart + 9);
+      text += source.slice(cdataStart + 9, end === -1 ? source.length : end);
+      offset = end === -1 ? source.length : end + 3;
+    } else {
+      const end = source.indexOf('-->', commentStart + 4);
+      offset = end === -1 ? source.length : end + 3;
+    }
+  }
+  return text.trim();
+}
+
+/**
  * Read every local image referenced by a COLLADA document into blob URLs.
  *
  * ColladaLoader's internal TextureLoader bypasses LoadingManager handlers, so
@@ -113,7 +152,7 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
     if (references.size >= MAX_DAE_IMAGE_REFS) {
       throw new Error(`The COLLADA document has more than ${MAX_DAE_IMAGE_REFS} image references.`);
     }
-    const value = decodeXmlText(match[1].trim());
+    const value = decodeDaeElementText(match[1]);
     if (value) references.add(value);
   }
 
