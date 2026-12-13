@@ -13,7 +13,7 @@
 
 ## 安装
 
-插件通过 npm 包 `dsh-3d-viewer` 分发。Three.js 运行时与格式解码器只在打开预览时加载。
+插件通过 npm 包 `dsh-3d-viewer` 分发。
 
 ### 从 npm 安装（推荐）
 

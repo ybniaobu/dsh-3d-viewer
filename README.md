@@ -13,7 +13,7 @@ Preview 3D models and textures from the session workspace in DSH's right sidebar
 
 ## Installation
 
-The plugin is distributed as the npm package `dsh-3d-viewer`. The Three.js runtime and format decoders load only when a preview is opened.
+The plugin is distributed as the npm package `dsh-3d-viewer`.
 
 ### Install from npm (recommended)
 
