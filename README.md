@@ -19,7 +19,7 @@ The plugin is distributed as the npm package `dsh-3d-viewer`. The Three.js runti
 
 1. Open DSH Desktop and choose **Plugins** in the sidebar.
 2. Click **Add plugin** → **Install a third-party plugin**.
-3. Enter `dsh-3d-viewer` (or `dsh-3d-viewer@0.3.0` to pin a version).
+3. Enter `dsh-3d-viewer` (or `dsh-3d-viewer@0.3.1` to pin a version).
 4. Set **Registry** to the official npm registry (npmmirror also works in mainland China).
 5. Click **Install**, then confirm **3D Viewer** is **On** under **Installed plugins**.
 
@@ -35,7 +35,7 @@ Plugins run inside the DSH process; install only trusted sources.
 
 ### Requirements
 
-- DSH Desktop 0.2.2-rc.3 or newer.
+- DSH Desktop 0.3.0-rc.1 or newer in the 0.3.x line.
 - WebGL 2.
 - The model or texture must be in the session workspace.
 
@@ -43,11 +43,22 @@ Plugins run inside the DSH process; install only trusted sources.
 
 Open the right sidebar, choose **Files** (`Mod+P`), and click a supported file.
 
-**Model previews:** drag to orbit, scroll to zoom, and right-drag to pan. The toolbar resets the view, starts auto-rotation, and toggles the grid and wireframe. Click or drag the orientation axes to change the camera view. Material and environment pickers are in the top-right controls. When the model has animation clips, the animation bar appears above the bottom hint: use play/pause, pick a clip by name, drag the progress slider to seek, and choose a playback speed from `0.5×` to `2×`. Switching clips resets to that clip's first frame while preserving the current play/pause state.
+**Model previews:** drag to orbit, scroll to zoom, and right-drag to pan. The toolbar resets the view, starts auto-rotation, and toggles the grid and wireframe. Click an orientation axis (or focus it and press Enter/Space) to change the camera view; the gizmo is click-only and does not rotate by dragging. Material and environment pickers are in the top-right controls. When the model has animation clips, the animation bar appears above the bottom hint: use play/pause, pick a clip by name, drag the progress slider to seek, and choose a playback speed from `0.5×` to `2×`. Switching clips resets to that clip's first frame while preserving the current play/pause state.
 
-**Texture previews:** scroll to zoom, drag to pan when zoomed, and use **Fit** or double-click to reset. **Flip Y** handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
+**Texture previews:** scroll to zoom around the current browsing-area center, drag to pan when zoomed, and use **Fit** or double-click to reset. **Flip Y** handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
 
 Large files and the first environment switch may take a few seconds. If no preview appears, refresh the page and then restart DSH.
+
+### Limits and loading
+
+- The root model file is limited to 2 GiB.
+- A texture is limited to a 16384 px edge and 4 GiB of decoded bytes.
+- Decoded textures are limited to 16 GiB per model; external glTF/DAE resources are limited to 16 GiB in aggregate.
+- A model may reference at most 4096 unique textures and 4096 external glTF/DAE references.
+- Texture dimensions must also fit the active GPU's maximum texture size.
+- Loading is aborted after 15 minutes and reports a localized timeout error.
+- Only workspace files and inline `data:`/`blob:` resources are loaded. External `http(s):`, `file:`, protocol-relative, and unknown URL schemes are blocked.
+- The first visible frame waits for model textures, the environment IBL, and shader compilation. A partially textured or unlit first frame is not shown.
 
 ## Supported formats
 
@@ -92,17 +103,17 @@ Notes:
 | Area | Main files |
 | --- | --- |
 | Host and package | `index.js`, `cordis.patch.yml`, `package.json` |
-| Core | `src/core/`: byte helpers, formats, model statistics |
-| Client registration | `src/client.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
-| Lazy runtime | `src/runtime.js`, `src/ui/viewer-runtime.js`, `src/loaders/address.js` |
+| Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, workers |
+| Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
+| Lazy runtime | `src/runtime.js`, `src/ui/viewer-runtime.js`, `src/core/chunk-require.js` |
 | Lazy UI chunks | `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
-| UI | `src/ui/`: chrome, controls, preferences; `ui/model/` and `ui/texture/` for the two viewers |
+| UI | `src/ui/`: chrome, axis gizmo, controls, preferences; `ui/model/` and `ui/texture/` for the two viewers |
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |
-| Loaders | `src/loaders/`: dispatch, workspace reads, texture workers, `formats/` loaders |
+| Loaders | `src/loaders/`: model dispatch, `workspace/` reads and texture loading, `formats/` loaders |
 | Vendored code | `src/vendor/`: modified FBX loader |
 | Build and tests | `build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
-`src/client.js` only registers previews; `src/runtime.js` owns Three.js, scene setup, and lazy format dispatch. The UI shell does not import Three.js directly; scene code and the texture WebGL preview load with the lazy runtime. Styles, non-baseline locale dictionaries, and the texture viewer are also package-local UI chunks; English and Chinese dictionaries stay in the entry bundle as the DSH fallbacks.
+`src/client.js` only registers previews and the client-side byte reader; `src/runtime.js` owns Three.js, scene setup, and lazy format dispatch. The UI shell does not import Three.js directly; scene code and the texture WebGL preview load with the lazy runtime. Styles, non-baseline locale dictionaries, and the texture viewer are also package-local UI chunks; English and Chinese dictionaries stay in the entry bundle as the DSH fallbacks.
 
 ## Development
 
@@ -112,7 +123,7 @@ npm test
 npm run build
 ```
 
-CI uses Node.js 24. `npm test` runs each `tests/**/*.mjs` file in its own process.
+Development and CI use Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or newer. `npm test` runs each `tests/**/*.mjs` file in its own process. React 19 is provided by DSH at runtime; the local React dependency is only for tests and build resolution.
 
 `npm run build` writes the UI entry, lazy runtime, format/texture chunks, UI style/locale/texture chunks, and the EXR/HDR worker to `dist/`. Commit the rebuilt `dist/` files when source changes.
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-3d-viewer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Preview 3D models and textures from the session workspace in DSH's right sidebar. Supported formats include FBX, OBJ, glTF, GLB, DAE, and STL models, plus PNG, JPEG, TGA, EXR, and HDR textures.",
   "keywords": [
     "dsh",
@@ -84,7 +84,7 @@
     "three": "^0.187.0"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.3"
+    "dsh": "^0.3.0-rc.1"
   },
   "license": "MIT"
 }

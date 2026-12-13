@@ -19,7 +19,7 @@
 
 1. 打开 DSH Desktop，点击侧边栏的 **Plugins（插件）**。
 2. 点击 **Add plugin（添加插件）** → **Install a third-party plugin（安装第三方插件）**。
-3. 输入 `dsh-3d-viewer`，需要固定版本时写 `dsh-3d-viewer@0.3.0`。
+3. 输入 `dsh-3d-viewer`，需要固定版本时写 `dsh-3d-viewer@0.3.1`。
 4. **Registry** 选择 npm 官方源（国内也可用 npmmirror）。
 5. 点击 **Install**，在 **Installed plugins（已安装插件）** 中确认 **3D Viewer** 为 **On**。
 
@@ -35,7 +35,7 @@
 
 ### 运行要求
 
-- DSH Desktop 0.2.2-rc.3 或更高版本。
+- DSH Desktop 0.3.0-rc.1 或更高的 0.3.x 版本。
 - 支持 WebGL 2。
 - 模型或纹理位于会话工作区。
 
@@ -43,11 +43,22 @@
 
 打开右侧边栏，进入 **Files**（`Mod+P`），点击支持的文件。
 
-**模型预览**：拖拽旋转，滚轮缩放，右键拖拽平移。工具栏可复位视角、自动旋转，以及切换网格和线框；点击或拖动坐标轴切换视角；材质和环境选择器位于右上角。模型包含动画片段时，底部提示上方会显示动画栏：可播放/暂停、按名称选择片段、拖动进度条跳转，并选择 `0.5×` 到 `2×` 的播放速度。切换片段会回到该片段第一帧，同时保持当前播放/暂停状态。
+**模型预览**：拖拽旋转，滚轮缩放，右键拖拽平移。工具栏可复位视角、自动旋转，以及切换网格和线框；点击坐标轴（或聚焦后按 Enter/Space）切换视角；坐标轴仅支持点击，不支持拖拽旋转；材质和环境选择器位于右上角。模型包含动画片段时，底部提示上方会显示动画栏：可播放/暂停、按名称选择片段、拖动进度条跳转，并选择 `0.5×` 到 `2×` 的播放速度。切换片段会回到该片段第一帧，同时保持当前播放/暂停状态。
 
-**纹理预览**：滚轮缩放，放大后拖拽平移；使用 **适应窗口** 或双击复位；**垂直翻转** 用于处理上下颠倒的源图。元信息显示尺寸、位深和缩放比例。
+**纹理预览**：滚轮以当前浏览区域中心缩放，放大后拖拽平移；使用 **适应窗口** 或双击复位；**垂直翻转** 用于处理上下颠倒的源图。元信息显示尺寸、位深和缩放比例。
 
 大文件和首次切换环境可能需要几秒。没有预览时先刷新页面，再重启 DSH。
+
+### 资源限制与加载
+
+- 根模型文件上限为 2 GiB。
+- 单张纹理边长上限为 16384 px，解码后上限为 4 GiB。
+- 单个模型的纹理解码总量上限为 16 GiB；glTF/DAE 外部资源总量上限为 16 GiB。
+- 单个模型最多引用 4096 张唯一纹理，glTF/DAE 外部引用最多 4096 个。
+- 纹理尺寸还必须满足当前 GPU 的最大纹理尺寸。
+- 加载超过 15 分钟会中止，并显示本地化的超时错误。
+- 只加载工作区文件和内联 `data:`/`blob:` 资源；外部 `http(s):`、`file:`、协议相对地址以及未知 URL scheme 会被阻止。
+- 首帧显示前会等待模型纹理、环境 IBL 和着色器编译完成，不会显示缺纹理或未打光的中间帧。
 
 ## 支持格式
 
@@ -92,17 +103,17 @@
 | 区域 | 主要文件 |
 | --- | --- |
 | 宿主与打包 | `index.js`、`cordis.patch.yml`、`package.json` |
-| 核心 | `src/core/`：字节工具、格式注册、模型统计 |
-| 客户端注册 | `src/client.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
-| 懒加载运行时 | `src/runtime.js`、`src/ui/viewer-runtime.js`、`src/loaders/address.js` |
+| 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、Worker |
+| 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
+| 懒加载运行时 | `src/runtime.js`、`src/ui/viewer-runtime.js`、`src/core/chunk-require.js` |
 | 懒加载 UI chunk | `client.ui.styles.js`、`client.ui.texture.js`、`client.locales.*.js` |
-| UI | `src/ui/`：框架、控件、偏好；`ui/model/` 与 `ui/texture/` 分别为两个查看器 |
+| UI | `src/ui/`：框架、坐标轴、控件、偏好；`ui/model/` 与 `ui/texture/` 分别为两个查看器 |
 | 场景 | `src/scene/`：渲染器、相机、材质、环境、网格、后处理 |
-| 加载器 | `src/loaders/`：格式分派、工作区读取、纹理 Worker，`formats/` 为格式加载器 |
+| 加载器 | `src/loaders/`：模型分派、`workspace/` 工作区读取与纹理加载、`formats/` 格式加载器 |
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
 | 构建与测试 | `build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
-`src/client.js` 只负责注册预览；`src/runtime.js` 持有 Three.js、场景初始化和格式懒加载分派。UI 入口不直接导入 Three.js；场景代码和纹理 WebGL 预览随懒加载运行时加载。样式、非中英文语言字典和纹理查看器同样是包内 UI chunk；中英文字典保留在入口中，作为 DSH 的回退语言。
+`src/client.js` 只负责注册预览和客户端字节读取；`src/runtime.js` 持有 Three.js、场景初始化和格式懒加载分派。UI 入口不直接导入 Three.js；场景代码和纹理 WebGL 预览随懒加载运行时加载。样式、非中英文语言字典和纹理查看器同样是包内 UI chunk；中英文字典保留在入口中，作为 DSH 的回退语言。
 
 ## 开发
 
@@ -112,7 +123,7 @@ npm test
 npm run build
 ```
 
-CI 使用 Node.js 24。`npm test` 会让每个 `tests/**/*.mjs` 在独立进程中运行。
+开发和 CI 使用 Node.js 24.22.3 或更高的 24.x 版本，或 Node.js 26.13.1 或更高版本。`npm test` 会让每个 `tests/**/*.mjs` 在独立进程中运行。运行时 React 19 由 DSH 提供；本地 React 依赖仅用于测试和构建解析。
 
 `npm run build` 会写出 UI 入口、懒加载运行时、格式/纹理 chunk、UI 样式/语言/纹理 chunk 和 EXR/HDR Worker 到 `dist/`。修改源码后需提交重建的 `dist/` 文件。
 
