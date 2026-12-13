@@ -69,7 +69,6 @@
 - glTF 的 Draco、Meshopt、KTX2 扩展不支持。
 - DDS、KTX2、PVR 等无内置解码器的格式不支持。
 - MTL 的 `map_Ks` / `map_Ns` 尚未完整映射到 PBR。
-- STL 没有材质和动画。
 
 ### 纹理预览
 

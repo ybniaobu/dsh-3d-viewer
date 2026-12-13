@@ -69,7 +69,6 @@ Large files and the first environment switch may take a few seconds. If no previ
 - glTF Draco, Meshopt, and KTX2 extensions are not supported.
 - DDS, KTX2, PVR, and other formats without a bundled decoder are not supported.
 - MTL `map_Ks` / `map_Ns` are not fully mapped to PBR.
-- STL has no materials or animations.
 
 ### Texture previews
 
