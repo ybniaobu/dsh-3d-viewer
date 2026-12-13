@@ -49,17 +49,6 @@ Open the right sidebar, choose **Files** (`Mod+P`), and click a supported file.
 
 Large files and the first environment switch may take a few seconds. If no preview appears, refresh the page and then restart DSH.
 
-### Limits and loading
-
-- The root model file is limited to 2 GiB.
-- A texture is limited to a 16384 px edge and 4 GiB of decoded bytes.
-- Decoded textures are limited to 16 GiB per model; external glTF/DAE resources are limited to 16 GiB in aggregate.
-- A model may reference at most 4096 unique textures and 4096 external glTF/DAE references.
-- Texture dimensions must also fit the active GPU's maximum texture size.
-- Loading is aborted after 15 minutes and reports a localized timeout error.
-- Only workspace files and inline `data:`/`blob:` resources are loaded. External `http(s):`, `file:`, protocol-relative, and unknown URL schemes are blocked.
-- The first visible frame waits for model textures, the environment IBL, and shader compilation. A partially textured or unlit first frame is not shown.
-
 ## Supported formats
 
 ### Model previews
