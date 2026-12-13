@@ -49,7 +49,7 @@ npm publish
 ## 4. Verify
 
 - CI is green, including the `dist/client.js` and chunk drift checks.
-- The supported client is DSH Desktop 0.3.0-rc.1 or newer in the 0.3.x line; verify the install
+- The supported client is DSH Desktop 0.3.0-rc.1 or any later 0.3.x release; verify the install
   there.
 - `npm pack --dry-run --json` lists `dist/client.js`, `dist/client.*.js`,
   `index.js`, `cordis.patch.yml`, `locale/*.json`, the docs, `icon.svg`, and

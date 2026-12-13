@@ -35,7 +35,7 @@ Plugins run inside the DSH process; install only trusted sources.
 
 ### Requirements
 
-- DSH Desktop 0.3.0-rc.1 or newer in the 0.3.x line.
+- DSH Desktop 0.3.0-rc.1 or any later 0.3.x release (for example 0.3.0 or 0.3.1).
 - WebGL 2.
 - The model or texture must be in the session workspace.
 
