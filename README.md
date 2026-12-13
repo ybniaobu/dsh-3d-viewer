@@ -41,7 +41,7 @@ Plugins run inside the DSH process. Install only trusted sources.
 
 ## Usage
 
-Open the right sidebar, choose **Files** (`Cmd+P` on macOS or `Ctrl+P` on Windows/Linux), and click a supported file.
+Open the right sidebar, choose **Files** (`Cmd + P` on macOS or `Ctrl + P` on Windows/Linux), and click a supported file.
 
 **Model previews:** drag to orbit, scroll to zoom, and right-drag to pan. The toolbar resets the view, starts auto-rotation, and toggles the grid and wireframe. Click an orientation axis (or focus it and press Enter/Space) to change the camera view. The gizmo is click-only and does not rotate by dragging. Material and environment pickers are in the top-right controls. When the model has animation clips, the animation bar appears above the bottom hint: use play/pause, pick a clip by name, drag the progress slider to seek, and choose a playback speed from `0.5×` to `2×`. Switching clips resets to that clip's first frame while preserving the current play/pause state.
 
