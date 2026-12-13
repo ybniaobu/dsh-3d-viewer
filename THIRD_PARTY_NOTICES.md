@@ -58,7 +58,7 @@ included in this package.
 The README preview GIF features **CATWALK WALKING ON X BOT** from
 [Mixamo](https://www.mixamo.com/). The character and animation are used only
 for the preview image and are not part of the plugin runtime. The preview GIF
-is a rendered image; the source character and animation files are not included
+is a rendered image. The source character and animation files are not included
 in this package.
 
 **License:** Mixamo characters and animations are royalty-free for personal,
