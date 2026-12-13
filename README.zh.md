@@ -114,7 +114,7 @@ npm test
 npm run build
 ```
 
-每个测试文件在独立进程中运行，不需要启动 DSH 或真实 GPU。`npm run build` 会更新 `dist/`，需与源码、版本变更一起提交。CI 使用 Node.js 24.22.3，并检查 dist 是否过期。React 19 由 DSH 运行时提供，本地 React 依赖仅用于测试和构建解析。
+每个测试文件在独立进程中运行。`npm run build` 会更新 `dist/`，需与源码、版本变更一起提交。CI 使用 Node.js 24.22.3，并检查 dist 是否过期。React 19 由 DSH 运行时提供，本地 React 依赖仅用于测试和构建解析。
 
 ## 许可证
 

@@ -114,7 +114,7 @@ npm test
 npm run build
 ```
 
-Each test file runs in its own process and needs no running DSH or GPU. `npm run build` updates `dist/`; commit it with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime; the local React dependency is only for tests and build resolution.
+Each test file runs in its own process. `npm run build` updates `dist/`; commit it with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime; the local React dependency is only for tests and build resolution.
 
 ## License
 
