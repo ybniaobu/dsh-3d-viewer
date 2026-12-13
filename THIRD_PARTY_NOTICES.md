@@ -52,3 +52,9 @@ plugin's Host route (`/dsh-3d-viewer/hdri/`). They are not embedded in
 The viewer source imports React, but the production bundle externalizes it
 (`--external:react`). React is supplied by the DSH host at runtime and is not
 included in this package.
+
+## Preview asset
+
+The README preview GIF features **CATWALK WALKING ON X BOT** from
+[Mixamo](https://www.mixamo.com/). The character and animation are used only
+for the preview image and are not part of the plugin runtime.

@@ -11,6 +11,8 @@ Preview 3D models and textures from the session workspace in DSH's right sidebar
 
 ![3D Viewer preview](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
+The character and animation in the preview GIF are **CATWALK WALKING ON X BOT** from [Mixamo](https://www.mixamo.com/).
+
 ## Installation
 
 The plugin is distributed as the npm package `dsh-3d-viewer`.

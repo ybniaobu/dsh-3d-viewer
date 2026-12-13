@@ -11,6 +11,8 @@
 
 ![3D Viewer 预览](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
+预览 GIF 中的角色与动画来自 [Mixamo](https://www.mixamo.com/) 的 **CATWALK WALKING ON X BOT**。
+
 ## 安装
 
 插件通过 npm 包 `dsh-3d-viewer` 分发。
