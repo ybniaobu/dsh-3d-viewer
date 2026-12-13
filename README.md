@@ -104,7 +104,7 @@ Notes:
 | Vendored code | `src/vendor/`: modified FBX loader |
 | Build and tests | `build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
-`src/client.js` only registers previews and the client-side byte reader; `src/runtime.js` owns Three.js, scene setup, and lazy format dispatch. The UI shell does not import Three.js directly; scene code and the texture WebGL preview load with the lazy runtime. Styles, non-baseline locale dictionaries, and the texture viewer are also package-local UI chunks; English and Chinese dictionaries stay in the entry bundle as the DSH fallbacks.
+`src/client.js` only registers previews and reads client-side document bytes. `src/runtime.js` owns Three.js, scene setup, and lazy format dispatch. The UI entry does not import Three.js directly. Scene code and the texture WebGL preview load with the lazy runtime. Styles, non-baseline locale dictionaries, and the texture viewer are also package-local UI chunks. English and Chinese dictionaries stay in the entry bundle as DSH fallbacks.
 
 ### Test and build
 
