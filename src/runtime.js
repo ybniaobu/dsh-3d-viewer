@@ -1,7 +1,7 @@
 import * as THREE_BRIDGE from './loaders/three-bridge.js';
-import { collectModelStats, disposeObject } from './core/model.js';
-import { decodeTextureInWorker } from './loaders/texture-worker-client.js';
-import { decodeRasterPreview, decodeWorkspaceTexture, readWorkspaceFile } from './loaders/workspace.js';
+import { collectModelStats, collectModelVertices, disposeObject } from './core/model.js';
+import { decodeTextureInWorker } from './core/workers/texture-worker-client.js';
+import { decodeWorkspaceTexture, readWorkspaceFile } from './loaders/workspace.js';
 import { loadModelBytes, preloadModelFormat } from './loaders/model-loader.js';
 import { createSceneView } from './scene/create-scene-view.js';
 import { prefetchEnvironment } from './scene/environment.js';
@@ -14,10 +14,9 @@ globalThis.__DSH3DV_TEXTURE_WORKER__ = { decodeTextureInWorker };
 
 export {
   collectModelStats,
+  collectModelVertices,
   createSceneView,
   createWebGlPreview,
-  decodeRasterPreview,
-  decodeTextureInWorker,
   decodeWorkspaceTexture,
   disposeObject,
   loadModelBytes,

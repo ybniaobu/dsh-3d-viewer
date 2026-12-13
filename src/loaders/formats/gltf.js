@@ -11,7 +11,17 @@ import {
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
-import { WHITE_PIXEL } from '../workspace.js';
+import {
+  MAX_GLTF_URI_REFS,
+  MAX_MODEL_BYTES,
+  MAX_TEXTURE_BYTES,
+  MAX_TOTAL_EXTERNAL_BYTES,
+} from '../../core/limits.js';
+import {
+  assertTextureHeaderDimensions,
+} from '../../core/texture-header.js';
+import { textureFormatFromPath } from '../../core/texture-formats.js';
+import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace.js';
 
 /**
  * Extract the JSON chunk of a binary GLB container.
@@ -39,34 +49,52 @@ const IMAGE_URI = /\.(?:avif|bmp|dds|exr|gif|hdr|jpe?g|ktx2|png|tga|webp)(?:[?#]
 const WHITESPACE = /\s/u;
 
 /**
- * Read one JSON string literal starting at `start`.
+ * Find the end of a JSON string without decoding it.
  *
  * @param {string} text JSON text.
  * @param {number} start Index of the opening quote.
- * @returns {{ value: string, end: number } | null} Decoded string and the index after it.
+ * @returns {{ start: number, end: number, next: number, raw: string } | null} Span and raw contents.
  */
-function readJsonString(text, start) {
+function scanJsonString(text, start) {
   if (text[start] !== '"') return null;
-
-  let index = start + 1;
   let escaped = false;
-  while (index < text.length) {
+  for (let index = start + 1; index < text.length; index += 1) {
     const character = text[index];
     if (escaped) {
       escaped = false;
-    } else if (character === '\\') {
-      escaped = true;
-    } else if (character === '"') {
-      index += 1;
-      try {
-        return { value: JSON.parse(text.slice(start, index)), end: index };
-      } catch {
-        return null;
-      }
+      continue;
     }
-    index += 1;
+    if (character === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (character === '"') {
+      return {
+        start,
+        end: index,
+        next: index + 1,
+        raw: text.slice(start + 1, index),
+      };
+    }
   }
   return null;
+}
+
+/**
+ * Decode one JSON string literal.
+ *
+ * @param {string} text JSON text.
+ * @param {number} start Index of the opening quote.
+ * @returns {{ value: string, end: number } | null} Decoded string and the index after the closing quote.
+ */
+function readJsonString(text, start) {
+  const scan = scanJsonString(text, start);
+  if (scan === null) return null;
+  try {
+    return { value: JSON.parse(text.slice(scan.start, scan.next)), end: scan.next };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -102,14 +130,22 @@ function collectGltfUris(jsonText) {
 
   for (let index = 0; index < jsonText.length; index += 1) {
     if (jsonText[index] !== '"') continue;
-    const key = readJsonString(jsonText, index);
-    if (key === null) continue;
-    index = key.end - 1;
-    if (key.value !== 'uri') continue;
+    const keyScan = scanJsonString(jsonText, index);
+    if (keyScan === null) break;
+    index = keyScan.end;
 
-    let cursor = key.end;
+    let cursor = keyScan.next;
     while (WHITESPACE.test(jsonText[cursor] ?? '')) cursor += 1;
     if (jsonText[cursor] !== ':') continue;
+
+    let key = keyScan.raw;
+    if (key.includes('\\')) {
+      const decoded = readJsonString(jsonText, keyScan.start);
+      if (decoded === null) continue;
+      key = decoded.value;
+    }
+    if (key !== 'uri') continue;
+
     cursor += 1;
     while (WHITESPACE.test(jsonText[cursor] ?? '')) cursor += 1;
     const value = readJsonString(jsonText, cursor);
@@ -252,6 +288,10 @@ export async function loadGltfModel(data, options = {}) {
       // A document may reference the same buffer or image from several
       // primitives; each unique URI is read exactly once.
       const entries = collectGltfUris(jsonText);
+      if (entries.length > MAX_GLTF_URI_REFS) {
+        throw new Error(`The glTF document has more than ${MAX_GLTF_URI_REFS} external resource references.`);
+      }
+      let totalExternalBytes = 0;
       let next = 0;
       const workers = Array.from({ length: Math.min(4, entries.length) }, async () => {
         while (next < entries.length) {
@@ -264,6 +304,24 @@ export async function loadGltfModel(data, options = {}) {
             });
             if (options.signal?.aborted === true) throw abortError();
             if (result?.ok === true) {
+              const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
+              if (result.value.data.byteLength > byteLimit) {
+                throw new Error(entry.kind === 'image'
+                  ? 'The glTF image exceeds the preview byte limit.'
+                  : 'The glTF buffer exceeds the preview byte limit.');
+              }
+              totalExternalBytes += result.value.data.byteLength;
+              if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
+                const error = new Error('The glTF external bytes exceed the preview total budget.');
+                error.code = 'resource-limit';
+                throw error;
+              }
+              if (entry.kind === 'image') {
+                const headerFormat = textureFormatFromPath(entry.uri);
+                if (headerFormat !== null) {
+                  assertTextureHeaderDimensions(headerFormat, result.value.data);
+                }
+              }
               const blob = URL.createObjectURL(new Blob([result.value.data], {
                 type: entry.kind === 'image' ? mimeOf(entry.uri) : 'application/octet-stream',
               }));
@@ -276,6 +334,7 @@ export async function loadGltfModel(data, options = {}) {
               onWarn(`[dsh-3d-viewer] Could not read glTF buffer "${entry.uri}".`);
             }
           } catch (error) {
+            if (error?.code === 'resource-limit') throw error;
             if (options.signal?.aborted === true) throw abortError();
             if (entry.kind === 'image') {
               onWarn(`[dsh-3d-viewer] Could not read glTF image "${entry.uri}"; using a white texture.`);
@@ -290,7 +349,13 @@ export async function loadGltfModel(data, options = {}) {
     }
 
     const manager = new LoadingManager();
-    manager.setURLModifier((url) => blobs.get(url) ?? url);
+    manager.setURLModifier((url) => {
+      const blob = blobs.get(url);
+      if (blob !== undefined) return blob;
+      // Anything that was not resolved from the workspace or embedded inline
+      // must not fall through to a page-relative or remote HTTP request.
+      return inlineAssetOrPlaceholder(url);
+    });
 
     const gltf = await new Promise((resolve, reject) => {
       const loader = new GLTFLoader(manager);

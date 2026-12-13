@@ -1,14 +1,14 @@
 import * as React from 'react';
 import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
+import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
-import { en } from '../dictionaries.js';
+import { en } from '../dictionaries/en.js';
 import { DEFAULT_SETTINGS } from '../options.js';
 import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../viewer-runtime.js';
 import { loadViewerPreferences, saveViewerPreferences } from '../viewer-preferences.js';
 
 const h = React.createElement;
-const ENVIRONMENT_WAIT_MS = 3000;
 
 function fallbackTranslate(key, params) {
   const template = en[key] ?? key;
@@ -20,7 +20,7 @@ function loadingState() {
   return { status: 'loading', failure: null, stats: null, clips: [] };
 }
 
-const VIEWER_ERROR_CODES = new Set(['webgl', 'scene', 'parse']);
+const VIEWER_ERROR_CODES = new Set(['webgl', 'scene', 'parse', 'timeout']);
 
 /**
  * Scene and UI are separate bundles, so each has its own ViewerError class.
@@ -44,6 +44,7 @@ function errorState(error) {
       code: viewerErrorCode(error),
       message: error instanceof Error ? error.message : String(error),
       detail: error instanceof Error ? (error.stack ?? error.message) : String(error),
+      params: error !== null && typeof error === 'object' ? error.params : undefined,
     },
     stats: null,
     clips: [],
@@ -136,6 +137,9 @@ function ModelViewer(props) {
     let view = null;
     let assets = null;
     let runtime = null;
+    let watchdog = 0;
+    const startedAt = performance.now();
+    const timeoutSeconds = Math.round(MODEL_LOAD_TIMEOUT_MS / 1000);
     const controller = new AbortController();
     const runtimePromise = loadViewerRuntime();
 
@@ -162,6 +166,42 @@ function ModelViewer(props) {
       assets = null;
     };
 
+    const stopWatchdog = () => {
+      if (watchdog !== 0) {
+        clearTimeout(watchdog);
+        watchdog = 0;
+      }
+    };
+
+    const timeoutError = () => {
+      const error = new ViewerError(
+        'timeout',
+        tRef.current('loadTimeout', { seconds: timeoutSeconds }),
+      );
+      error.params = { seconds: timeoutSeconds };
+      return error;
+    };
+
+    const assertWithinDeadline = () => {
+      if (performance.now() - startedAt > MODEL_LOAD_TIMEOUT_MS) {
+        throw timeoutError();
+      }
+    };
+
+    const failForTimeout = () => {
+      if (disposed) return;
+      disposed = true;
+      controller.abort();
+      stopWatchdog();
+      const error = timeoutError();
+      renderer?.failed?.(error);
+      release();
+      host.replaceChildren();
+      viewRef.current = null;
+      setRuntime(errorState(error));
+    };
+
+    watchdog = setTimeout(failForTimeout, MODEL_LOAD_TIMEOUT_MS);
     setRuntime((previous) => previous.status === 'loading' ? previous : loadingState());
 
     const run = async () => {
@@ -169,6 +209,7 @@ function ModelViewer(props) {
 
       try {
         let bytes = data;
+        let bytesSize = null;
         let version;
 
         let loaded;
@@ -198,6 +239,14 @@ function ModelViewer(props) {
             renderer?.loaded?.(version);
           }
 
+          bytesSize = byteLengthOf(bytes);
+          if (bytesSize !== null && bytesSize > MAX_MODEL_BYTES) {
+            throw new ViewerError(
+              'parse',
+              `The model is ${formatBytesLimit(bytesSize)}; the preview limit is ${formatBytesLimit(MAX_MODEL_BYTES)}.`,
+            );
+          }
+
           const api = await runtimePromise;
           if (disposed || controller.signal.aborted) return;
           runtime = api;
@@ -222,26 +271,52 @@ function ModelViewer(props) {
           return;
         }
 
+        // Keep only the parsed graph from this point on. The source bytes are
+        // no longer needed and may be hundreds of MiB; the read cache already
+        // retains small files, while large files are intentionally not cached.
+        bytes = null;
         model = loaded.object;
         assets = loaded.assets ?? null;
+        assertWithinDeadline();
 
+        // Count unique positions before the ready state is committed. A
+        // deferred exact pass would make the HUD change after the first frame.
         const nextStats = runtime.collectModelStats(model);
+        assertWithinDeadline();
         if (nextStats.renderables === 0) {
+          stopWatchdog();
           release();
           if (!disposed) setRuntime({ status: 'empty', failure: null, stats: null, clips: [] });
           return;
         }
 
         const current = settingsRef.current;
+        let textureDirty = false;
         assets?.onTextureLoad(() => {
-          if (!disposed) view?.invalidate();
+          if (disposed) return;
+          textureDirty = true;
+          view?.invalidate();
         });
         view = runtime.createSceneView(host, model, nextStats, {
           ariaLabel: tRef.current('canvasLabel'),
           environment: current.environment,
+          onContextLost: () => {
+            if (disposed) return;
+            // A lost context is not repairable in place: its renderer,
+            // post-processing targets, and PMREM cache all belong to that GPU
+            // context. Re-run this effect to build a fresh view from the cached
+            // model bytes instead of handing the stale renderer back to the pool.
+            disposed = true;
+            controller.abort();
+            stopWatchdog();
+            setRuntime(loadingState());
+            setAttempt((value) => value + 1);
+          },
         });
         // The view owns the model from here on; disposing the view disposes it.
         model = null;
+        assertWithinDeadline();
+        if (textureDirty) view.invalidate();
         applyViewSettings(view, current);
 
         if (disposed) {
@@ -249,20 +324,12 @@ function ModelViewer(props) {
           return;
         }
 
-        // Wait for the IBL, then compile the scene and post-processing with the
-        // environment already present. Painting before the environment applies
-        // would compile a second program variant after the switch.
-        let timer;
-        try {
-          await Promise.race([
-            view.environmentReady,
-            new Promise((resolve) => {
-              timer = setTimeout(resolve, ENVIRONMENT_WAIT_MS);
-            }),
-          ]);
-        } finally {
-          clearTimeout(timer);
-        }
+        // Wait for the IBL before the first visible frame. The environment is
+        // the dominant light source for PBR materials; painting before it
+        // arrives makes the first frame look unlit. A failed fetch resolves
+        // this promise through onError, so the key light is still available.
+        await view.environmentReady;
+        assertWithinDeadline();
 
         if (disposed) {
           release();
@@ -270,6 +337,7 @@ function ModelViewer(props) {
         }
 
         await view.warmup();
+        assertWithinDeadline();
         if (disposed) {
           release();
           return;
@@ -278,17 +346,25 @@ function ModelViewer(props) {
         // Paint the first visible frame from warm programs, with IBL in place.
         view.paint();
 
+        if (disposed) {
+          release();
+          return;
+        }
+
         viewRef.current = view;
+        stopWatchdog();
         setRuntime({
           status: 'ready',
           failure: null,
           stats: nextStats,
           clips: view.animations,
-          fileSize: byteLengthOf(bytes),
+          fileSize: bytesSize,
         });
       } catch (error) {
         if (disposed || controller.signal.aborted) return;
 
+        stopWatchdog();
+        renderer?.failed?.(error);
         release();
         // createSceneView appends its canvas before it can fail; never leave a
         // half-initialized stage behind. A superseded effect must not clear the
@@ -307,6 +383,7 @@ function ModelViewer(props) {
     return () => {
       disposed = true;
       controller.abort();
+      stopWatchdog();
       release();
     };
   }, [data, attempt, format, renderer?.revision]);

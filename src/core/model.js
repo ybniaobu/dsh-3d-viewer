@@ -1,4 +1,11 @@
 import { Box3, Vector3 } from 'three';
+import {
+  MAX_TEXTURE_DIMENSION,
+  MAX_TEXTURE_COUNT,
+  MAX_TEXTURE_BYTES,
+  MAX_TOTAL_TEXTURE_BYTES,
+  assertTextureDimensions,
+} from './limits.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
@@ -140,8 +147,69 @@ function collectMaterials(material, materials) {
 }
 
 /**
- * Collect the values the HUD and the camera fit need from one parsed graph.
+ * Reject textures that exceed the decoded resource ceiling.
  *
+ * The loaders already wait for every texture, so image dimensions and raw
+ * DataTexture bytes are available here before the first frame.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @param {number} [maxTextureDimension] Hardware texture edge limit.
+ * @returns {void}
+ */
+export function validateModelTextures(root, maxTextureDimension = MAX_TEXTURE_DIMENSION) {
+  const materials = new Set();
+  const textures = new Set();
+
+  root.traverse((node) => {
+    if (node.isMesh === true) collectMaterials(node.material, materials);
+  });
+
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value?.isTexture === true) {
+        textures.add(value);
+      } else if (Array.isArray(value)) {
+        for (const entry of value) {
+          if (entry?.isTexture === true) textures.add(entry);
+        }
+      }
+    }
+  }
+
+  if (textures.size > MAX_TEXTURE_COUNT) {
+    throw new Error(
+      `The model has ${textures.size} textures; the preview limit is ${MAX_TEXTURE_COUNT}.`,
+    );
+  }
+
+  const edgeLimit = Number.isFinite(maxTextureDimension) && maxTextureDimension > 0
+    ? Math.min(MAX_TEXTURE_DIMENSION, maxTextureDimension)
+    : MAX_TEXTURE_DIMENSION;
+  let totalBytes = 0;
+  for (const texture of textures) {
+    const image = texture?.image;
+    const width = Number(image?.width ?? image?.naturalWidth ?? 0);
+    const height = Number(image?.height ?? image?.naturalHeight ?? 0);
+    if (width > edgeLimit || height > edgeLimit) {
+      throw new Error(`A texture exceeds the renderer's ${edgeLimit}px edge limit.`);
+    }
+    if (width > 0 && height > 0) assertTextureDimensions(width, height);
+    const bytes = image?.data?.byteLength
+      ?? (width > 0 && height > 0 ? width * height * 4 : 0);
+    if (typeof bytes === 'number') {
+      if (bytes > MAX_TEXTURE_BYTES) {
+        throw new Error('A decoded texture exceeds the preview byte limit.');
+      }
+      totalBytes += bytes;
+      if (totalBytes > MAX_TOTAL_TEXTURE_BYTES) {
+        throw new Error('The decoded textures exceed the preview total budget.');
+      }
+    }
+  }
+}
+
+/**
+ * Collect the values the HUD and the camera fit need from one parsed graph.
  * Vertices are measured per mesh by distinct position, then summed across
  * meshes. This keeps the count meaningful for FBX exports that split vertices
  * by normal or UV seam instead of sharing an index buffer.
@@ -150,6 +218,9 @@ function collectMaterials(material, materials) {
  * branch costs one check instead of one ancestor scan per descendant.
  *
  * @param {import('three').Object3D} object Parsed model graph.
+ * @param {{ countVertices?: boolean }} [options] Set `countVertices` false for a
+ *   fast first pass; unique positions can be filled in later by
+ *   `collectModelVertices`.
  * @returns {{
  *   meshes: number,
  *   renderables: number,
@@ -162,7 +233,7 @@ function collectMaterials(material, materials) {
  *   maxDimension: number,
  * }} Mesh counts and a world-space bounding volume.
  */
-export function collectModelStats(object) {
+export function collectModelStats(object, { countVertices = true } = {}) {
   object.updateMatrixWorld(true);
   const box = new Box3();
   const size = new Vector3();
@@ -197,7 +268,9 @@ export function collectModelStats(object) {
           meshes += 1;
           const position = geometry.getAttribute('position');
           if (position !== undefined && position.count > 0) {
-            vertices += countUniquePositions(position, vertexScratch);
+            vertices += countVertices
+              ? countUniquePositions(position, vertexScratch)
+              : position.count;
             const index = geometry.getIndex();
             triangles += Math.floor((index === null ? position.count : index.count) / 3);
           }
@@ -226,6 +299,39 @@ export function collectModelStats(object) {
     center,
     maxDimension: Math.max(size.x, size.y, size.z),
   };
+}
+
+/**
+ * Count exact distinct positions for the meshes visible in one graph.
+ *
+ * This is separated from `collectModelStats` so the viewer can paint its first
+ * frame with approximate counts and fill in the expensive deduplicated value
+ * while the page is idle.
+ *
+ * @param {import('three').Object3D} object Parsed model graph.
+ * @returns {number} Distinct positions across visible meshes.
+ */
+export function collectModelVertices(object) {
+  const scratch = { slots: null };
+  let vertices = 0;
+
+  /** @param {import('three').Object3D} node */
+  const visit = (node) => {
+    if (node.visible === false) return;
+
+    if (node.isMesh === true && node.geometry !== undefined && node.geometry !== null) {
+      const position = node.geometry.getAttribute('position');
+      if (position !== undefined && position.count > 0) {
+        vertices += countUniquePositions(position, scratch);
+      }
+    }
+
+    const children = node.children;
+    for (let index = 0; index < children.length; index += 1) visit(children[index]);
+  };
+
+  visit(object);
+  return vertices;
 }
 
 /**

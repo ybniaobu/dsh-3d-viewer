@@ -67,6 +67,13 @@ for (const [name, definition] of Object.entries(loaders)) {
 for (const [name, definition] of Object.entries(textureLoaders)) {
   textures[name] = await loadChunk(definition.chunk, definition.export);
 }
+const runtimeExports = await loadChunk('runtime', 'readWorkspaceFile');
+assert.equal(
+  typeof runtimeExports.readWorkspaceFile,
+  'function',
+  'the runtime must expose readWorkspaceFile for client-injected readers',
+);
+assert.equal(typeof runtimeExports.decodeWorkspaceTexture, 'function');
 
 const stlPath = fileURLToPath(new URL('../../samples/TestCube.stl', import.meta.url));
 if (existsSync(stlPath)) {

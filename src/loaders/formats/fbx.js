@@ -1,7 +1,7 @@
 import { abortError, toArrayBuffer, warn } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
 import { FBXLoader } from '../../vendor/fbx-loader-pbr.js';
-import { createWorkspaceAssetLoader } from '../workspace.js';
+import { createWorkspaceAssetLoader, inlineAssetOrPlaceholder } from '../workspace.js';
 
 /**
  * Parse one complete FBX file with Three.js.
@@ -16,6 +16,7 @@ import { createWorkspaceAssetLoader } from '../workspace.js';
  */
 export function parseFbxBytes(data) {
   const loader = new FBXLoader();
+  loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   loader.manager.onError = (url) => {
     // Deliberately non-fatal: embedded materials and geometry still render.
     warn(`[dsh-3d-viewer] Could not load a referenced FBX texture: ${url}`);

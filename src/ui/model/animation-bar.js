@@ -5,6 +5,11 @@ import { formatSeconds } from '../primitives.js';
 const h = React.createElement;
 export const SPEEDS = Object.freeze([0.5, 0.75, 1, 1.5, 2]);
 
+/** Layout effects are client-only; SSR has no measurable menu geometry. */
+const useIsomorphicLayoutEffect = typeof window === 'undefined'
+  ? React.useEffect
+  : React.useLayoutEffect;
+
 /**
  * Animation transport bar.
  *
@@ -36,6 +41,7 @@ export function AnimationBar({ view, clips, t }) {
   const optionRefs = React.useRef([]);
   const speedPickerRef = React.useRef(null);
   const speedButtonRef = React.useRef(null);
+  const speedMenuRef = React.useRef(null);
   const lastSecondsRef = React.useRef(0);
   const lastDurationRef = React.useRef(Number.NaN);
   const durationLabelRef = React.useRef('0.00');
@@ -95,6 +101,67 @@ export function AnimationBar({ view, clips, t }) {
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [speedOpen]);
+
+  // Pin the speed menu in the top layer. The animation bar is centered with a
+  // transform and its time label changes while playing, so an absolutely
+  // positioned child can visibly drift or be clipped by ancestor transforms.
+  useIsomorphicLayoutEffect(() => {
+    if (!speedOpen) return undefined;
+
+    const button = speedButtonRef.current;
+    const menu = speedMenuRef.current;
+    if (button === null || menu === null) return undefined;
+
+    const place = () => {
+      const rect = button.getBoundingClientRect();
+      const width = menu.offsetWidth || 48;
+      const height = menu.offsetHeight || 128;
+      const gap = 6;
+      const margin = 8;
+      const left = Math.min(
+        Math.max(margin, rect.right + gap - width),
+        Math.max(margin, window.innerWidth - width - margin),
+      );
+      const above = rect.top - height - gap;
+      const top = above >= margin ? above : rect.bottom + gap;
+
+      menu.style.position = 'fixed';
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.right = 'auto';
+      menu.style.bottom = 'auto';
+    };
+
+    menu.setAttribute('popover', 'manual');
+    let pinned = false;
+    if (typeof menu.showPopover === 'function') {
+      try {
+        menu.showPopover();
+        pinned = true;
+      } catch {
+        // Fall back to normal rendering when the top layer is unavailable.
+        menu.removeAttribute('popover');
+      }
+    } else {
+      menu.removeAttribute('popover');
+    }
+    if (!pinned) return undefined;
+
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      if (typeof menu.hidePopover === 'function' && menu.isConnected) {
+        try {
+          menu.hidePopover();
+        } catch {
+          // Already hidden or removed from the top layer.
+        }
+      }
     };
   }, [speedOpen]);
 
@@ -237,6 +304,7 @@ export function AnimationBar({ view, clips, t }) {
         className: 'dsh3dv-anim-menu dsh3dv-speed-menu',
         role: 'listbox',
         'aria-label': t('animationSpeed'),
+        ref: speedMenuRef,
       }, SPEEDS.map((rate) => h('button', {
         key: rate,
         type: 'button',

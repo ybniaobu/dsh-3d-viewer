@@ -31,6 +31,7 @@ export const fr = {
   textureErrorTitle: 'Impossible d’afficher cette texture',
   textureFailed: 'La texture n’a pas pu être décodée. Vérifiez que le fichier est complet et que le format est pris en charge.',
   parseFailed: 'Le fichier du modèle n’a pas pu être analysé. Vérifiez qu’il est complet et utilise un format pris en charge.',
+  loadTimeout: 'Le modèle n’a pas fini de charger en {seconds} secondes.',
   webglUnavailable: 'Ce navigateur ou cet appareil ne peut pas créer de contexte WebGL 2 ; le modèle 3D ne peut pas être affiché.',
   renderFailed: 'La scène 3D n’a pas pu être initialisée.',
   retry: 'Réessayer',

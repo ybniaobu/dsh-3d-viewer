@@ -31,6 +31,7 @@ export const de = {
   textureErrorTitle: 'Diese Textur kann nicht angezeigt werden',
   textureFailed: 'Die Textur konnte nicht dekodiert werden. Prüfen Sie, ob die Datei vollständig und das Format unterstützt ist.',
   parseFailed: 'Die Modelldatei konnte nicht analysiert werden. Prüfen Sie, ob sie vollständig ist und ein unterstütztes Format verwendet.',
+  loadTimeout: 'Das Modell wurde nicht innerhalb von {seconds} Sekunden geladen.',
   webglUnavailable: 'Dieser Browser oder dieses Gerät kann keinen WebGL-2-Kontext erstellen; das 3D-Modell kann nicht angezeigt werden.',
   renderFailed: 'Die 3D-Szene konnte nicht initialisiert werden.',
   retry: 'Erneut versuchen',

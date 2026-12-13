@@ -3,18 +3,27 @@ import {
   abortError,
   decodeLocalPath,
   decodeText,
+  isLocalPath,
   mimeOf,
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
 import {
+  MAX_DAE_IMAGE_REFS,
+  MAX_TEXTURE_BYTES,
+  MAX_TOTAL_EXTERNAL_BYTES,
+} from '../../core/limits.js';
+import {
+  assertTextureHeaderDimensions,
+} from '../../core/texture-header.js';
+import { textureFormatFromPath } from '../../core/texture-formats.js';
+import {
   createWorkspaceAssetLoader,
+  inlineAssetOrPlaceholder,
   readWithBasenameFallback,
   WHITE_PIXEL,
 } from '../workspace.js';
 import { parseFileAddress } from '../address.js';
-
-const REMOTE_IMAGE = /^(?:data:|blob:|https?:|file:|\/\/)/iu;
 
 /**
  * Normalize a COLLADA image reference and resolve it against the document path.
@@ -25,7 +34,7 @@ const REMOTE_IMAGE = /^(?:data:|blob:|https?:|file:|\/\/)/iu;
  */
 function resolveDaeImagePath(reference, resourceAddress) {
   const value = String(reference).trim();
-  if (value === '' || REMOTE_IMAGE.test(value) || value.startsWith('#')) return null;
+  if (value === '' || isLocalPath(value) === false || value.startsWith('#')) return null;
 
   const normalized = decodeLocalPath(value);
   if (/^(?:[A-Za-z]:\/|\/)/u.test(normalized)) return normalized;
@@ -43,11 +52,87 @@ function resolveDaeImagePath(reference, resourceAddress) {
 }
 
 /**
+ * Decode the small XML entity set that can appear in an image path.
+ *
+ * @param {string} value Raw element text.
+ * @returns {string} Decoded text.
+ */
+function decodeXmlText(value) {
+  return value.replace(/&(?:amp|lt|gt|quot|apos|#(\d+)|#x([0-9a-f]+));/giu, (match, decimal, hexadecimal) => {
+    if (decimal !== undefined) {
+      const codePoint = Number(decimal);
+      try {
+        return String.fromCodePoint(codePoint);
+      } catch {
+        return match;
+      }
+    }
+    if (hexadecimal !== undefined) {
+      const codePoint = Number.parseInt(hexadecimal, 16);
+      try {
+        return String.fromCodePoint(codePoint);
+      } catch {
+        return match;
+      }
+    }
+    switch (match.toLowerCase()) {
+      case '&amp;': return '&';
+      case '&lt;': return '<';
+      case '&gt;': return '>';
+      case '&quot;': return '"';
+      case '&apos;': return '\'';
+      default: return match;
+    }
+  });
+}
+
+/**
+ * Extract the text content of one COLLADA `init_from` element.
+ *
+ * The scan is intentionally lighter than a full XML parse, but it still has
+ * to honor CDATA and comments so an image reference is not turned into a
+ * filename containing XML markup.
+ *
+ * @param {string} value Raw element content.
+ * @returns {string} Decoded image reference.
+ */
+export function decodeDaeElementText(value) {
+  const source = String(value);
+  let text = '';
+  let offset = 0;
+  while (offset < source.length) {
+    const cdataStart = source.indexOf('<![CDATA[', offset);
+    const commentStart = source.indexOf('<!--', offset);
+    const nextMarkup = cdataStart === -1
+      ? commentStart
+      : commentStart === -1
+        ? cdataStart
+        : Math.min(cdataStart, commentStart);
+    if (nextMarkup === -1) {
+      text += decodeXmlText(source.slice(offset));
+      break;
+    }
+    text += decodeXmlText(source.slice(offset, nextMarkup));
+    if (nextMarkup === cdataStart) {
+      const end = source.indexOf(']]>', cdataStart + 9);
+      text += source.slice(cdataStart + 9, end === -1 ? source.length : end);
+      offset = end === -1 ? source.length : end + 3;
+    } else {
+      const end = source.indexOf('-->', commentStart + 4);
+      offset = end === -1 ? source.length : end + 3;
+    }
+  }
+  return text.trim();
+}
+
+/**
  * Read every local image referenced by a COLLADA document into blob URLs.
  *
  * ColladaLoader's internal TextureLoader bypasses LoadingManager handlers, so
  * routing the references through a URL modifier is the only way to keep
- * workspace textures out of page-relative HTTP requests.
+ * workspace textures out of page-relative HTTP requests. A single regex pass
+ * discovers references; parsing the XML here as well would duplicate the
+ * ColladaLoader parse, so the reference scan intentionally stays textual.
  *
  * @param {string} text COLLADA document text.
  * @param {object} assets Workspace asset loader.
@@ -56,71 +141,92 @@ function resolveDaeImagePath(reference, resourceAddress) {
  * @returns {Promise<Map<string, string>>} Reference-to-URL mapping.
  */
 async function collectDaeImageUrls(text, assets, options, onWarn) {
-  // Most DAE files have no external image library. Avoid parsing the complete
-  // XML document twice just to discover an empty reference set.
-  if (!/<init_from\b/iu.test(text)) return new Map();
+  // Most DAE files have no external image library. Avoid scanning the complete
+  // document just to discover an empty reference set.
+  if (!/<(?:[A-Za-z_][\w.-]*:)?init_from\b/iu.test(text)) return new Map();
 
   const references = new Set();
-  if (typeof DOMParser === 'function') {
-    const document = new DOMParser().parseFromString(text, 'text/xml');
-    for (const node of document.getElementsByTagName('init_from')) {
-      const value = node.textContent?.trim();
-      if (value) references.add(value);
+  for (const match of text.matchAll(
+    /<(?:[A-Za-z_][\w.-]*:)?init_from\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?init_from>/giu,
+  )) {
+    if (references.size >= MAX_DAE_IMAGE_REFS) {
+      throw new Error(`The COLLADA document has more than ${MAX_DAE_IMAGE_REFS} image references.`);
     }
-  } else {
-    for (const match of text.matchAll(/<init_from\b[^>]*>([\s\S]*?)<\/init_from>/giu)) {
-      const value = match[1].trim();
-      if (value) references.add(value);
-    }
+    const value = decodeDaeElementText(match[1]);
+    if (value) references.add(value);
   }
 
   const urls = new Map();
-  await Promise.all([...references].map(async (reference) => {
-    if (REMOTE_IMAGE.test(reference)) return;
-    const path = resolveDaeImagePath(reference, options.resourceAddress);
-    if (path === null) return;
-    try {
-      if (options.signal?.aborted === true) throw abortError();
-      const result = await readWithBasenameFallback(
-        (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
-          signal: options.signal,
-        }),
-        path,
-      );
-      if (result === undefined || result.ok !== true) {
-        throw new Error(result?.error?.message ?? 'The image is unavailable.');
+  const local = [...references].filter((reference) => isLocalPath(reference));
+  let totalExternalBytes = 0;
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= local.length) return;
+
+      const reference = local[index];
+      const path = resolveDaeImagePath(reference, options.resourceAddress);
+      if (path === null) continue;
+      try {
+        if (options.signal?.aborted === true) throw abortError();
+        const result = await readWithBasenameFallback(
+          (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
+            signal: options.signal,
+          }),
+          path,
+        );
+        if (result === undefined || result.ok !== true) {
+          throw new Error(result?.error?.message ?? 'The image is unavailable.');
+        }
+        if (result.value.data.byteLength > MAX_TEXTURE_BYTES) {
+          throw new Error('The DAE texture exceeds the preview byte limit.');
+        }
+        totalExternalBytes += result.value.data.byteLength;
+        if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
+          const error = new Error('The DAE image bytes exceed the preview total budget.');
+          error.code = 'resource-limit';
+          throw error;
+        }
+        const headerFormat = textureFormatFromPath(path);
+        if (headerFormat !== null) {
+          assertTextureHeaderDimensions(headerFormat, result.value.data);
+        }
+        if (options.signal?.aborted === true) throw abortError();
+        const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
+        assets.trackBlobUrl(url);
+        urls.set(reference, url);
+      } catch (error) {
+        if (error?.code === 'resource-limit') throw error;
+        onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
+        urls.set(reference, WHITE_PIXEL);
       }
-      if (options.signal?.aborted === true) throw abortError();
-      const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
-      assets.trackBlobUrl(url);
-      urls.set(reference, url);
-    } catch (error) {
-      onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
-      urls.set(reference, WHITE_PIXEL);
     }
-  }));
+  };
+  await Promise.all(Array.from({ length: Math.min(4, local.length) }, worker));
   return urls;
 }
 
 /**
- * Track ColladaLoader's own TextureLoader/TGALoader items.
+ * Wait for ColladaLoader's own ImageLoader/TextureLoader items.
  *
- * LoadingManager keeps its item counters private, so observe onStart/onLoad
- * around parse instead of consulting a non-existent `itemsTotal` field.
+ * The loader starts these outside the workspace asset loader, so its
+ * LoadingManager is the only signal that every referenced visual resource is
+ * ready. The wait has no artificial timeout: the first frame must not appear
+ * with missing textures. Disposal aborts the wait.
  *
- * @param {import('three').LoadingManager} manager Collada loading manager.
- * @returns {{
- *   wait: (timeout?: number) => Promise<void>,
- *   restore: () => void,
- * }} Start-gated waiter and handler restore.
+ * @param {{ manager: import('three').LoadingManager, notifyTextureLoad: () => void }} assets Workspace assets.
+ * @returns {{ wait: (signal?: AbortSignal) => Promise<void> }} Start-gated waiter.
  */
-function trackColladaTextures(manager) {
+function trackColladaTextures(assets) {
+  const manager = assets.manager;
   const previousOnStart = manager.onStart;
   const previousOnLoad = manager.onLoad;
   let started = false;
-  let resolveDone;
-  const done = new Promise((resolve) => {
-    resolveDone = resolve;
+  let resolveLoad;
+  const loaded = new Promise((resolve) => {
+    resolveLoad = resolve;
   });
 
   manager.onStart = (...args) => {
@@ -128,28 +234,28 @@ function trackColladaTextures(manager) {
     previousOnStart?.(...args);
   };
   manager.onLoad = (...args) => {
-    previousOnLoad?.(...args);
-    resolveDone();
+    try {
+      previousOnLoad?.(...args);
+    } finally {
+      assets.notifyTextureLoad();
+      resolveLoad();
+    }
   };
 
   return {
-    async wait(timeout = 5000) {
-      if (!started) return;
-      let timer;
+    async wait(signal) {
+      if (!started || signal?.aborted === true) return;
+      let stopWaiting;
+      const aborted = new Promise((resolve) => {
+        stopWaiting = resolve;
+        signal?.addEventListener('abort', resolve, { once: true });
+        if (signal?.aborted === true) resolve();
+      });
       try {
-        await Promise.race([
-          done,
-          new Promise((resolve) => {
-            timer = setTimeout(resolve, timeout);
-          }),
-        ]);
+        await Promise.race([loaded, aborted]);
       } finally {
-        clearTimeout(timer);
+        signal?.removeEventListener('abort', stopWaiting);
       }
-    },
-    restore() {
-      manager.onStart = previousOnStart;
-      manager.onLoad = previousOnLoad;
     },
   };
 }
@@ -162,6 +268,7 @@ function trackColladaTextures(manager) {
  */
 export function parseDaeBytes(data) {
   const loader = new ColladaLoader();
+  loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   loader.manager.onError = (url) => {
     warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
@@ -197,11 +304,14 @@ export async function loadDaeModel(data, options = {}) {
     })
     : null;
   const loader = new ColladaLoader(assets?.manager);
+  if (assets === null) {
+    loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
+  }
   loader.manager.onError = (url) => {
     onWarn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
+  const textureTracker = assets === null ? null : trackColladaTextures(assets);
 
-  const textureTracker = assets === null ? null : trackColladaTextures(assets.manager);
   try {
     const text = decodeText(data);
     if (assets !== null) {
@@ -211,16 +321,21 @@ export async function loadDaeModel(data, options = {}) {
         signal: options.signal,
       }, onWarn);
       if (options.signal?.aborted === true) throw abortError();
-      assets.manager.setURLModifier((url) => imageUrls.get(url) ?? url);
+      assets.manager.setURLModifier((url) => (
+        imageUrls.get(url) ?? inlineAssetOrPlaceholder(url)
+      ));
     }
 
     const result = loader.parse(text, '');
     if (result === null || result.scene === undefined) {
       throw new Error('The COLLADA document contains no scene.');
     }
+    // The first frame must include every referenced texture. ColladaLoader
+    // starts those loads asynchronously; wait for its manager to finish before
+    // handing the scene to the viewer.
     await Promise.all([
       assets?.settle(),
-      textureTracker === null ? Promise.resolve() : textureTracker.wait(),
+      textureTracker === null ? Promise.resolve() : textureTracker.wait(options.signal),
     ]);
     if (options.signal?.aborted === true) {
       assets?.dispose();
@@ -231,7 +346,5 @@ export async function loadDaeModel(data, options = {}) {
   } catch (error) {
     assets?.dispose();
     throw error;
-  } finally {
-    textureTracker?.restore();
   }
 }

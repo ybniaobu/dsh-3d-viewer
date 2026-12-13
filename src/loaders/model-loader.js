@@ -1,5 +1,5 @@
 import { stripEmbeddedSceneNodes } from '../core/model.js';
-import { asyncChunk } from './chunk-require.js';
+import { asyncChunk } from '../core/chunk-require.js';
 
 /**
  * Package-local chunks and the export each one provides.

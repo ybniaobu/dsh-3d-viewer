@@ -6,11 +6,37 @@
  * drifted apart over time. One module keeps their edge cases consistent.
  */
 
-/** URLs Three.js resolves itself instead of the DSH workspace. */
-export const REMOTE_URL = /^(?:data:|blob:|https?:|file:|\/\/)/iu;
-
 /** Local paths anchored at a drive letter or a POSIX root. */
 export const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\/)/u;
+
+/**
+ * Whether a model-supplied resource URL would leave the workspace.
+ *
+ * Local paths and inline data/blob URLs stay inside the renderer. Every other
+ * scheme is rejected, including protocol-relative URLs and `file:`. Windows
+ * drive paths are still local and are not treated as a URL scheme.
+ *
+ * @param {unknown} value Resource URL or workspace path.
+ * @returns {boolean} True when the value must not be fetched by the browser.
+ */
+export function isExternalAssetUrl(value) {
+  if (typeof value !== 'string') return false;
+  const normalized = value.trim().replaceAll('\\', '/');
+  if (normalized === '') return false;
+  if (/^(?:data:|blob:)/iu.test(normalized)) return false;
+  if (/^[A-Za-z]:\//u.test(normalized)) return false;
+  return /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/u.test(normalized);
+}
+
+/**
+ * Whether a resource URL is inline (data or blob) rather than external.
+ *
+ * @param {unknown} value Resource URL.
+ * @returns {boolean} True for `data:` and `blob:` URLs.
+ */
+export function isInlineAssetUrl(value) {
+  return typeof value === 'string' && /^(?:data:|blob:)/iu.test(value.trim());
+}
 
 const MIME_TYPES = new Map([
   ['bin', 'application/octet-stream'],
@@ -103,7 +129,10 @@ export function decodeLocalPath(value) {
  * @returns {boolean} True for relative or absolute local paths.
  */
 export function isLocalPath(value) {
-  return typeof value === 'string' && value !== '' && REMOTE_URL.test(value) === false;
+  return typeof value === 'string'
+    && value !== ''
+    && isExternalAssetUrl(value) === false
+    && isInlineAssetUrl(value) === false;
 }
 
 /**

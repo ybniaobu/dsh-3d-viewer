@@ -67,6 +67,7 @@ export function errorText(failure, t) {
   if (failure.code === 'webgl') return t('webglUnavailable');
   if (failure.code === 'parse') return t('parseFailed');
   if (failure.code === 'texture') return t('textureFailed');
+  if (failure.code === 'timeout') return t('loadTimeout', failure.params);
   return t('renderFailed');
 }
 

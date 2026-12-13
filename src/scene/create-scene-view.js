@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { disposeObject } from '../core/model.js';
+import { disposeObject, validateModelTextures } from '../core/model.js';
 import { createAnimationController } from './animation.js';
 import {
   enableReversedDepth,
@@ -25,7 +25,6 @@ import { followViewportTone } from './theme-background.js';
 const AUTO_ROTATE_SECONDS = 15;
 // Positive theta moves the camera clockwise when viewed from above.
 const AUTO_ROTATE_RADIANS_PER_SECOND = (Math.PI * 2) / AUTO_ROTATE_SECONDS;
-const DRAG_RADIANS_PER_PIXEL = Math.PI / 400;
 const PERSPECTIVE_FOV = 38;
 const VIEW_UP = Object.freeze(new Vector3(0, 1, 0));
 const CAMERA_VIEWS = Object.freeze({
@@ -51,7 +50,7 @@ const CAMERA_VIEWS = Object.freeze({
  * @param {HTMLElement} host Element that will own the canvas.
  * @param {import('three').Object3D} object Parsed FBX graph.
  * @param {ReturnType<import('../core/model.js').collectModelStats>} stats Model bounds and counts.
- * @param {{ ariaLabel?: string, environment?: string }} [options] Localized accessibility text and initial IBL environment.
+ * @param {{ ariaLabel?: string, environment?: string, onContextLost?: () => void }} [options] Localized accessibility text, initial IBL environment, and context-loss callback.
  * Animation listeners receive a reused state object; read it synchronously.
  * Camera listeners likewise receive a reused quaternion object.
  * @returns {{
@@ -68,7 +67,6 @@ const CAMERA_VIEWS = Object.freeze({
  *   setMaterialPreset: (id: string) => boolean,
  *   setWireframe: (enabled: boolean) => boolean,
  *   setCameraView: (name: 'isometric' | 'front' | 'back' | 'right' | 'left' | 'top' | 'bottom') => boolean,
- *   rotateByPixels: (dx: number, dy: number) => void,
  *   reset: () => void,
  *   invalidate: () => void,
  *   paint: () => void,
@@ -80,11 +78,21 @@ const CAMERA_VIEWS = Object.freeze({
 export function createSceneView(host, object, stats, options = {}) {
   const poolEntry = rendererPool.acquire();
   const renderer = poolEntry.renderer;
+  try {
+    validateModelTextures(object, renderer.capabilities.maxTextureSize);
+  } catch (error) {
+    rendererPool.release(poolEntry);
+    throw error;
+  }
   configureViewerRenderer(renderer);
 
   const canvas = renderer.domElement;
   canvas.className = 'dsh3dv-canvas';
   canvas.dataset.dsh3dCanvas = '';
+  // A pooled renderer's canvas may still contain the previous model's last
+  // composited frame. Keep it hidden until this view's first paint, then expose
+  // the freshly rendered frame.
+  canvas.style.visibility = 'hidden';
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', options.ariaLabel ?? '3D model');
@@ -187,9 +195,9 @@ export function createSceneView(host, object, stats, options = {}) {
   const autoOffset = new Vector3();
   const autoSpherical = new Spherical();
   const autoPosition = new Vector3();
-  const dragOffset = new Vector3();
-  const dragSpherical = new Spherical();
   let disposed = false;
+  let contextLost = false;
+  let renderEnabled = false;
   let onScreen = true;
   let cameraFrame = 0;
   let lastWidth = 0;
@@ -240,6 +248,10 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   loop = createRenderLoop((delta, timestamp) => {
+    // The loading surface owns the panel until the first explicit paint, once
+    // the environment and compiled programs are ready. In particular, the
+    // environment-ready invalidation must not paint an early frame.
+    if (!renderEnabled) return;
     animation.update(delta, timestamp);
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
     post.render(delta);
@@ -412,26 +424,6 @@ export function createSceneView(host, object, stats, options = {}) {
     return true;
   }
 
-  function rotateByPixels(dx, dy) {
-    if (disposed) return;
-
-    dragOffset.copy(camera.position).sub(controls.target);
-    dragSpherical.setFromVector3(dragOffset);
-    dragSpherical.theta -= dx * DRAG_RADIANS_PER_PIXEL;
-    dragSpherical.phi = Math.min(
-      controls.maxPolarAngle,
-      Math.max(controls.minPolarAngle, dragSpherical.phi - dy * DRAG_RADIANS_PER_PIXEL),
-    );
-    camera.up.copy(VIEW_UP);
-    camera.position.copy(controls.target)
-      .add(dragOffset.setFromSpherical(dragSpherical));
-    camera.lookAt(controls.target);
-    camera.updateMatrixWorld();
-    if (autoRotate) beginAutoRotate();
-    scheduleCamera();
-    syncView();
-    loop.invalidate();
-  }
   function setEnvironment(id) {
     if (!environment.set(id)) return false;
     loop.invalidate();
@@ -508,20 +500,36 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   function paint() {
-    if (disposed) return;
+    if (disposed || contextLost) return;
+    renderEnabled = true;
     animation.update(0, performance.now());
     animation.prewarm();
     post.render(0);
+    canvas.style.visibility = 'visible';
   }
 
   async function warmup() {
-    if (disposed) return;
+    if (disposed || contextLost) return;
 
     // Compile the scene materials and the post-processing pass before the
-    // first visible frame. A synchronous compile is faster than polling
-    // compileAsync for these few programs; the loading overlay covers it.
-    renderer.compile(scene, camera);
+    // first visible frame. compileAsync keeps the loading surface responsive
+    // while the driver links programs; the post pass is one small program.
+    if (typeof renderer.compileAsync === 'function') {
+      await renderer.compileAsync(scene, camera);
+      if (disposed || contextLost) return;
+    } else {
+      renderer.compile(scene, camera);
+    }
     post.warmup(renderer);
+  }
+
+  function handleContextLost() {
+    if (disposed || contextLost) return;
+
+    contextLost = true;
+    canvas.style.visibility = 'hidden';
+    loop?.stop();
+    options.onContextLost?.();
   }
 
   function dispose() {
@@ -544,6 +552,7 @@ export function createSceneView(host, object, stats, options = {}) {
     controls.removeEventListener('end', onControlsEnd);
     canvas.removeEventListener('keydown', onKeyDown);
     canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('webglcontextlost', handleContextLost);
     animationListeners.clear();
     cameraListeners.clear();
 
@@ -556,7 +565,10 @@ export function createSceneView(host, object, stats, options = {}) {
     post.dispose();
     disposeObject(scene);
     scene.clear();
-    rendererPool.release(poolEntry);
+    // A context-lost renderer must never return to the idle pool: its GPU
+    // resources are gone and the replacement view will acquire a fresh one.
+    if (contextLost) rendererPool.disposeEntry(poolEntry);
+    else rendererPool.release(poolEntry);
   }
 
   controls.addEventListener('change', onControlsChange);
@@ -564,6 +576,7 @@ export function createSceneView(host, object, stats, options = {}) {
   controls.addEventListener('end', onControlsEnd);
   canvas.addEventListener('keydown', onKeyDown);
   canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('webglcontextlost', handleContextLost);
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -603,7 +616,6 @@ export function createSceneView(host, object, stats, options = {}) {
     setMaterialPreset,
     setWireframe,
     setCameraView,
-    rotateByPixels,
     reset,
     invalidate,
     paint,

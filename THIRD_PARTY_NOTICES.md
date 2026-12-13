@@ -1,6 +1,6 @@
 # Third-party notices
 
-This project's own source code is licensed under the MIT License; see
+This project's own source code is licensed under the MIT License. See
 [LICENSE](LICENSE). The following third-party components are included in or
 used by this package.
 
@@ -41,10 +41,10 @@ THE SOFTWARE.
 
 `assets/hdri/*.hdr` are Poly Haven assets released under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). CC0 requires no
-attribution; the source links and license note are kept in
+attribution. The source links and license note are kept in
 [assets/hdri/LICENSE.md](assets/hdri/LICENSE.md) for provenance.
 The HDRIs ship as files in the package and are served at runtime by the
-plugin's Host route (`/dsh-3d-viewer/hdri/`); they are not embedded in
+plugin's Host route (`/dsh-3d-viewer/hdri/`). They are not embedded in
 `client.js` or `client.runtime.js`.
 
 ## React
@@ -52,3 +52,15 @@ plugin's Host route (`/dsh-3d-viewer/hdri/`); they are not embedded in
 The viewer source imports React, but the production bundle externalizes it
 (`--external:react`). React is supplied by the DSH host at runtime and is not
 included in this package.
+
+## Preview asset
+
+The README preview GIF features **CATWALK WALKING ON X BOT** from
+[Mixamo](https://www.mixamo.com/). The character and animation are used only
+for the preview image and are not part of the plugin runtime. The preview GIF
+is a rendered image. The source character and animation files are not included
+in this package.
+
+**License:** Mixamo characters and animations are royalty-free for personal,
+commercial, and non-profit projects under
+[Adobe's Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html).
