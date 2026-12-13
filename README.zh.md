@@ -104,7 +104,7 @@
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
 | 构建与测试 | `build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
-`src/client.js` 只负责注册预览和读取客户端文档字节。`src/runtime.js` 负责 Three.js、场景初始化以及格式模块的懒加载分派。UI 入口不直接导入 Three.js。场景代码和纹理 WebGL 预览随运行时按需加载。样式表、非中英文语言字典和纹理查看器同样拆成包内 UI chunk。中英文字典保留在入口中，作为 DSH 的回退语言。
+`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。`src/runtime.js` 负责 Three.js、场景初始化和格式加载器的懒加载分派，因此 UI 入口不直接依赖 Three.js。场景代码和纹理 WebGL 预览按需加载。样式表、非中英文语言字典和纹理查看器拆成独立的包内 UI chunk。入口只保留中英文字典，作为 DSH 的回退语言。
 
 ### 测试与构建
 
