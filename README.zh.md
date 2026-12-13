@@ -82,7 +82,7 @@
 | **HDR** | Radiance RGBE，默认 16-bit half | 色调映射到 SDR |
 
 - EXR、HDR 使用曝光 1 和 Reinhard 色调映射后输出 sRGB。
-- HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
+- EXR 和 HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
 - 预览按资源地址、版本和格式缓存（普通 160 MiB，低内存 64 MiB）。
 
 ## 开发

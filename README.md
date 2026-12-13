@@ -82,7 +82,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 | **HDR** | Radiance RGBE, 16-bit half by default | Tone-mapped to SDR |
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
-- HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
+- EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
 - Previews are cached by resource address, version, and format (160 MiB, or 64 MiB on low-memory devices).
 
 ## Development
