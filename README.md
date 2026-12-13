@@ -87,7 +87,9 @@ Notes:
 - HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
 - Previews are cached by resource address, version, and format (160 MiB; 64 MiB on low-memory devices).
 
-## Code structure
+## Development
+
+### Code structure
 
 | Area | Main files |
 | --- | --- |
@@ -104,7 +106,7 @@ Notes:
 
 `src/client.js` only registers previews and the client-side byte reader; `src/runtime.js` owns Three.js, scene setup, and lazy format dispatch. The UI shell does not import Three.js directly; scene code and the texture WebGL preview load with the lazy runtime. Styles, non-baseline locale dictionaries, and the texture viewer are also package-local UI chunks; English and Chinese dictionaries stay in the entry bundle as the DSH fallbacks.
 
-## Development
+### Test and build
 
 Requires Node.js 24.22.3+ (24.x) or 26.13.1+.
 
