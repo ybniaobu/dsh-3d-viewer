@@ -63,7 +63,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 
 - Embedded lights, cameras, and audio are ignored.
 - External textures are read from the workspace.
-- Missing FBX textures only warn.
+- Missing FBX external textures fall back to white placeholders.
 - OBJ missing MTL uses default materials. Missing textures use white placeholders.
 - glTF/GLB external `.bin` files and textures must exist in the workspace. Missing resources can prevent loading.
 - glTF Draco, Meshopt, and KTX2 extensions are not supported.
