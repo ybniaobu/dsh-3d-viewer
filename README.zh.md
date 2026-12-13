@@ -106,43 +106,15 @@
 
 ## 开发
 
-### 环境要求
-
-- Node.js 24.22.3 或更高的 24.x 版本，或 Node.js 26.13.1 或更高版本。
-- npm，并使用仓库中的 `package-lock.json`。
-
-在仓库根目录安装依赖：
+需要 Node.js 24.22.3+（24.x）或 26.13.1+。
 
 ```sh
 npm ci
-```
-
-### 测试
-
-```sh
 npm test
-```
-
-每个 `tests/**/*.mjs` 文件都在独立的 Node.js 进程中运行，浏览器 shim 和 Worker mock 不会在测试之间串扰。测试覆盖格式加载、工作区读取、渲染器池、SSR、纹理解码和 model-viewer effect 生命周期，不需要启动 DSH，也不需要真实 GPU。
-
-### 构建
-
-```sh
 npm run build
 ```
 
-构建会写出 `dist/client.js`、懒加载运行时、格式与纹理 chunk、UI 样式/语言/纹理 chunk，以及 EXR/HDR Worker。插件版本号会嵌入运行时 HDRI URL，因此修改 `package.json` 后必须重新构建，并把更新后的 `dist/` 与源码一起提交。
-
-### 工作流
-
-1. 修改 `src/` 下的源码。
-2. 运行 `npm run build`。
-3. 运行 `npm test`。
-4. 将 `src/`、重新生成的 `dist/` 以及版本或 lockfile 变更一起提交。
-
-如果使用本地目录链接安装，重建后需要重新加载 DSH，以载入新的客户端 bundle。
-
-CI 使用 Node.js 24.22.3，并在重新构建产生的 `dist/client.js` 或懒加载 chunk 与仓库不一致时失败。运行时 React 19 由 DSH 提供；本地 React 依赖只用于测试和构建解析，生产 bundle 保持 React external。
+每个测试文件在独立进程中运行，不需要启动 DSH 或真实 GPU。`npm run build` 会更新 `dist/`，需与源码、版本变更一起提交。CI 使用 Node.js 24.22.3，并检查 dist 是否过期。React 19 由 DSH 运行时提供，本地 React 依赖仅用于测试和构建解析。
 
 ## 许可证
 

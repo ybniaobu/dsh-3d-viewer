@@ -106,43 +106,15 @@ Notes:
 
 ## Development
 
-### Prerequisites
-
-- Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or newer.
-- npm, using the committed `package-lock.json`.
-
-Install dependencies from the repository root:
+Requires Node.js 24.22.3+ (24.x) or 26.13.1+.
 
 ```sh
 npm ci
-```
-
-### Test
-
-```sh
 npm test
-```
-
-Each `tests/**/*.mjs` file runs in its own Node.js process, so browser shims and worker mocks cannot leak between tests. The suite covers format loading, workspace reads, renderer pooling, SSR, texture decoding, and the model-viewer effect lifecycle. It does not need a running DSH instance or a physical GPU.
-
-### Build
-
-```sh
 npm run build
 ```
 
-The build writes `dist/client.js`, the lazy runtime, format and texture chunks, UI style/locale/texture chunks, and the EXR/HDR worker. The plugin version is embedded in the runtime HDRI URL, so rebuild after changing `package.json` and commit the updated `dist/` files with the source.
-
-### Workflow
-
-1. Edit source under `src/`.
-2. Run `npm run build`.
-3. Run `npm test`.
-4. Commit `src/`, the rebuilt `dist/`, and any version or lockfile changes together.
-
-For a linked local installation, reload DSH after rebuilding so the new client bundle is loaded.
-
-CI uses Node.js 24.22.3 and fails when a fresh build differs from the committed `dist/client.js` or lazy chunks. React 19 is supplied by DSH at runtime; the local React dependency is used only by tests and build resolution, and the production bundle keeps React external.
+Each test file runs in its own process and needs no running DSH or GPU. `npm run build` updates `dist/`; commit it with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime; the local React dependency is only for tests and build resolution.
 
 ## License
 
