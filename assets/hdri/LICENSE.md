@@ -2,7 +2,7 @@
 
 All four 1k HDRIs are downloaded from [Poly Haven](https://polyhaven.com/) and
 are licensed under [CC0](https://polyhaven.com/license). They can be used
-commercially without attribution; the source links below are recorded for
+commercially without attribution. The source links below are recorded for
 provenance.
 
 | File | Source | Download |

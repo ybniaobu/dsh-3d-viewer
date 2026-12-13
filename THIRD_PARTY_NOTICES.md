@@ -1,6 +1,6 @@
 # Third-party notices
 
-This project's own source code is licensed under the MIT License; see
+This project's own source code is licensed under the MIT License. See
 [LICENSE](LICENSE). The following third-party components are included in or
 used by this package.
 
@@ -41,10 +41,10 @@ THE SOFTWARE.
 
 `assets/hdri/*.hdr` are Poly Haven assets released under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). CC0 requires no
-attribution; the source links and license note are kept in
+attribution. The source links and license note are kept in
 [assets/hdri/LICENSE.md](assets/hdri/LICENSE.md) for provenance.
 The HDRIs ship as files in the package and are served at runtime by the
-plugin's Host route (`/dsh-3d-viewer/hdri/`); they are not embedded in
+plugin's Host route (`/dsh-3d-viewer/hdri/`). They are not embedded in
 `client.js` or `client.runtime.js`.
 
 ## React

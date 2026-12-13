@@ -31,7 +31,7 @@ The plugin is distributed as the npm package `dsh-3d-viewer`. The Three.js runti
 4. Enter the directory's absolute path (for example `F:\plugins\dsh-3d-viewer`) and click **Install**.
 5. Confirm **3D Viewer** is **On** under **Installed plugins**.
 
-Plugins run inside the DSH process; install only trusted sources.
+Plugins run inside the DSH process. Install only trusted sources.
 
 ### Requirements
 
@@ -43,9 +43,9 @@ Plugins run inside the DSH process; install only trusted sources.
 
 Open the right sidebar, choose **Files** (`Mod+P`), and click a supported file.
 
-**Model previews:** drag to orbit, scroll to zoom, and right-drag to pan. The toolbar resets the view, starts auto-rotation, and toggles the grid and wireframe. Click an orientation axis (or focus it and press Enter/Space) to change the camera view; the gizmo is click-only and does not rotate by dragging. Material and environment pickers are in the top-right controls. When the model has animation clips, the animation bar appears above the bottom hint: use play/pause, pick a clip by name, drag the progress slider to seek, and choose a playback speed from `0.5×` to `2×`. Switching clips resets to that clip's first frame while preserving the current play/pause state.
+**Model previews:** drag to orbit, scroll to zoom, and right-drag to pan. The toolbar resets the view, starts auto-rotation, and toggles the grid and wireframe. Click an orientation axis (or focus it and press Enter/Space) to change the camera view. The gizmo is click-only and does not rotate by dragging. Material and environment pickers are in the top-right controls. When the model has animation clips, the animation bar appears above the bottom hint: use play/pause, pick a clip by name, drag the progress slider to seek, and choose a playback speed from `0.5×` to `2×`. Switching clips resets to that clip's first frame while preserving the current play/pause state.
 
-**Texture previews:** scroll to zoom around the current browsing-area center, and drag to pan when zoomed. Use Fit or double-click to reset; Flip Y handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
+**Texture previews:** scroll to zoom around the current browsing-area center, and drag to pan when zoomed. Use Fit or double-click to reset. Flip Y handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
 
 Large files and the first environment switch may take a few seconds. If no preview appears, refresh the page and then restart DSH.
 
@@ -66,8 +66,8 @@ Notes:
 - Embedded lights, cameras, and audio are ignored.
 - External textures are read from the workspace.
 - Missing FBX textures only warn.
-- OBJ missing MTL uses default materials; missing textures use white placeholders.
-- glTF/GLB external `.bin` files and textures must exist in the workspace; missing resources can prevent loading.
+- OBJ missing MTL uses default materials. Missing textures use white placeholders.
+- glTF/GLB external `.bin` files and textures must exist in the workspace. Missing resources can prevent loading.
 - glTF Draco, Meshopt, and KTX2 extensions are not supported.
 - DDS, KTX2, PVR, and other formats without a bundled decoder are not supported.
 - MTL `map_Ks` / `map_Ns` are not fully mapped to PBR.
@@ -85,7 +85,7 @@ Notes:
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
-- Previews are cached by resource address, version, and format (160 MiB; 64 MiB on low-memory devices).
+- Previews are cached by resource address, version, and format (160 MiB, or 64 MiB on low-memory devices).
 
 ## Development
 
@@ -98,7 +98,7 @@ Notes:
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
 | Lazy runtime | `src/runtime.js`, `src/ui/viewer-runtime.js`, `src/core/chunk-require.js` |
 | Lazy UI chunks | `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
-| UI | `src/ui/`: chrome, axis gizmo, controls, preferences; `ui/model/` and `ui/texture/` for the two viewers |
+| UI | `src/ui/`: chrome, axis gizmo, controls, preferences, `ui/model/` and `ui/texture/` for the two viewers |
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |
 | Loaders | `src/loaders/`: model dispatch, `workspace/` reads and texture loading, `formats/` loaders |
 | Vendored code | `src/vendor/`: modified FBX loader |
@@ -116,7 +116,7 @@ npm test
 npm run build
 ```
 
-Each test file runs in its own process. `npm run build` updates `dist/`; commit it with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime; the local React dependency is only for tests and build resolution.
+Each test file runs in its own process. `npm run build` updates `dist/`. Commit it with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime. The local React dependency is only for tests and build resolution.
 
 ## License
 
