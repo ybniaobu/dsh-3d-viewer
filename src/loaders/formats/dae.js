@@ -140,7 +140,7 @@ export function decodeDaeElementText(value) {
  * @param {(message: string) => void} onWarn Diagnostics.
  * @returns {Promise<Map<string, string>>} Reference-to-URL mapping.
  */
-async function collectDaeImageUrls(text, assets, options, onWarn) {
+export async function collectDaeImageUrls(text, assets, options, onWarn) {
   // Most DAE files have no external image library. Avoid scanning the complete
   // document just to discover an empty reference set.
   if (!/<(?:[A-Za-z_][\w.-]*:)?init_from\b/iu.test(text)) return new Map();
@@ -174,6 +174,10 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
         const result = await readWithBasenameFallback(
           (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
             signal: options.signal,
+            maxBytes: MAX_TEXTURE_BYTES,
+            // The resolved path already begins at the workspace root. Only
+            // the basename fallback is relative to the DAE document.
+            ...(candidate === path ? { baseFile: null } : {}),
           }),
           path,
         );
@@ -298,6 +302,7 @@ export async function loadDaeModel(data, options = {}) {
     ? createWorkspaceAssetLoader({
       readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
         signal: options.signal,
+        maxBytes: MAX_TEXTURE_BYTES,
       }),
       signal: options.signal,
       onWarn,

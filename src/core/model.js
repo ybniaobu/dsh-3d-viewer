@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three';
+import { Box3, Group, Vector3 } from 'three';
 import {
   MAX_TEXTURE_DIMENSION,
   MAX_TEXTURE_COUNT,
@@ -354,6 +354,39 @@ export function stripEmbeddedSceneNodes(root) {
   });
 
   for (const node of embedded) {
+    const parent = node.parent;
+    if (parent === null) {
+      // The root is normally the scene container. If a malformed file makes
+      // the root itself a light or camera, leaving it in place preserves its
+      // children rather than dropping the only scene object.
+      continue;
+    }
+
+    if (node.children.length > 0) {
+      // A light or camera node can carry geometry children (notably in glTF
+      // and FBX). Replace the removed node with an empty transform carrier so
+      // the children keep both their hierarchy and their world transform.
+      const carrier = new Group();
+      carrier.name = node.name;
+      carrier.position.copy(node.position);
+      carrier.quaternion.copy(node.quaternion);
+      carrier.scale.copy(node.scale);
+      carrier.matrixAutoUpdate = node.matrixAutoUpdate;
+      carrier.matrix.copy(node.matrix);
+      carrier.visible = node.visible;
+      carrier.userData = { ...node.userData };
+      delete carrier.userData.dsh3dEmbeddedSceneNode;
+
+      const index = parent.children.indexOf(node);
+      for (const child of [...node.children]) carrier.add(child);
+      parent.add(carrier);
+      const addedIndex = parent.children.indexOf(carrier);
+      if (index !== -1 && addedIndex !== -1) {
+        parent.children.splice(addedIndex, 1);
+        parent.children.splice(index, 0, carrier);
+      }
+    }
+
     node.removeFromParent();
     node.dispose?.();
   }

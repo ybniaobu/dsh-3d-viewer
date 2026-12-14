@@ -1,4 +1,5 @@
 import { abortError, toArrayBuffer, warn } from '../../core/bytes.js';
+import { MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
 import { FBXLoader } from '../../vendor/fbx-loader-pbr.js';
 import { createWorkspaceAssetLoader, inlineAssetOrPlaceholder } from '../workspace.js';
@@ -47,6 +48,7 @@ export async function loadFbxModel(data, options = {}) {
   const assets = createWorkspaceAssetLoader({
     readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
       signal: options.signal,
+      maxBytes: MAX_TEXTURE_BYTES,
     }),
     signal: options.signal,
     onWarn,

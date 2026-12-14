@@ -27,6 +27,26 @@ assert.equal(stripEmbeddedSceneNodes(root), 3);
 assert.equal(root.children.length, 1);
 assert.equal(root.children[0], mesh, 'only model geometry should remain');
 
+// A light or camera node may own geometry children. Removing the node must
+// preserve the children and their hierarchy.
+const parent = new Group();
+const lightWithChild = new DirectionalLight();
+const childMesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+lightWithChild.name = 'Embedded lamp';
+lightWithChild.position.set(1, 2, 3);
+childMesh.position.set(4, 0, 0);
+lightWithChild.add(childMesh);
+parent.add(lightWithChild);
+
+assert.equal(stripEmbeddedSceneNodes(parent), 1);
+assert.equal(parent.children.length, 1);
+assert.equal(parent.children[0].isLight, undefined, 'the light node itself must be removed');
+assert.equal(parent.children[0].name, 'Embedded lamp');
+assert.equal(parent.children[0].position.x, 1);
+assert.equal(parent.children[0].position.y, 2);
+assert.equal(parent.children[0].position.z, 3);
+assert.equal(parent.children[0].children[0], childMesh, 'geometry children must survive');
+
 // A glTF scene with KHR_lights_punctual must lose its light before preview.
 const gltf = {
   asset: { version: '2.0' },

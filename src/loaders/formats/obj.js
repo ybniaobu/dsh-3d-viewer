@@ -1,6 +1,7 @@
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { abortError, decodeText, warn } from '../../core/bytes.js';
+import { MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
 import { createWorkspaceAssetLoader, readWithBasenameFallback } from '../workspace.js';
 
@@ -43,6 +44,7 @@ async function loadObjMaterials(text, options) {
 
   const readLibrary = (path) => options.readWorkspaceFile(options.resourceAddress, path, {
     signal: options.signal,
+    maxBytes: MAX_MODEL_BYTES,
   });
 
   for (const library of libraries) {
@@ -68,6 +70,7 @@ async function loadObjMaterials(text, options) {
         readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
           baseFile: result.value.absolutePath,
           signal: options.signal,
+          maxBytes: MAX_TEXTURE_BYTES,
         }),
         signal: options.signal,
         onWarn: options.onWarn,

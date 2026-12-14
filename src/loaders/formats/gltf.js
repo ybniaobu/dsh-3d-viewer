@@ -299,12 +299,13 @@ export async function loadGltfModel(data, options = {}) {
           next += 1;
           if (options.signal?.aborted === true) throw abortError();
           try {
+            const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
             const result = await options.readWorkspaceFile(options.resourceAddress, decodeLocalPath(entry.uri), {
               signal: options.signal,
+              maxBytes: byteLimit,
             });
             if (options.signal?.aborted === true) throw abortError();
             if (result?.ok === true) {
-              const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
               if (result.value.data.byteLength > byteLimit) {
                 throw new Error(entry.kind === 'image'
                   ? 'The glTF image exceeds the preview byte limit.'
