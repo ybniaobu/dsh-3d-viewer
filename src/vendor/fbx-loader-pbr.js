@@ -2606,22 +2606,32 @@ class AnimationParser {
 
 				const animationCurveID = relationships.parents[ 0 ].ID;
 				const animationCurveRelationship = relationships.parents[ 0 ].relationship;
+				const curveNode = curveNodesMap.get( animationCurveID );
+
+				// Some exporters leave orphaned curves connected to a node that
+				// is not an S/R/T transform curve node. Ignore them instead of
+				// crashing while attaching their x/y/z curves.
+				if ( curveNode === undefined ) {
+
+					continue;
+
+				}
 
 				if ( animationCurveRelationship.match( /X/ ) ) {
 
-					curveNodesMap.get( animationCurveID ).curves[ 'x' ] = animationCurve;
+					curveNode.curves[ 'x' ] = animationCurve;
 
 				} else if ( animationCurveRelationship.match( /Y/ ) ) {
 
-					curveNodesMap.get( animationCurveID ).curves[ 'y' ] = animationCurve;
+					curveNode.curves[ 'y' ] = animationCurve;
 
 				} else if ( animationCurveRelationship.match( /Z/ ) ) {
 
-					curveNodesMap.get( animationCurveID ).curves[ 'z' ] = animationCurve;
+					curveNode.curves[ 'z' ] = animationCurve;
 
-				} else if ( animationCurveRelationship.match( /DeformPercent/ ) && curveNodesMap.has( animationCurveID ) ) {
+				} else if ( animationCurveRelationship.match( /DeformPercent/ ) ) {
 
-					curveNodesMap.get( animationCurveID ).curves[ 'morph' ] = animationCurve;
+					curveNode.curves[ 'morph' ] = animationCurve;
 
 				}
 
