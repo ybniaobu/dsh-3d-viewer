@@ -2604,8 +2604,11 @@ class AnimationParser {
 
 			if ( relationships !== undefined ) {
 
-				const animationCurveID = relationships.parents[ 0 ].ID;
-				const animationCurveRelationship = relationships.parents[ 0 ].relationship;
+				const parent = relationships.parents[ 0 ];
+				if ( parent === undefined || typeof parent.relationship !== 'string' ) continue;
+
+				const animationCurveID = parent.ID;
+				const animationCurveRelationship = parent.relationship;
 				const curveNode = curveNodesMap.get( animationCurveID );
 
 				// Some exporters leave orphaned curves connected to a node that
