@@ -7,6 +7,37 @@ export { parseFileAddress };
 // workspace-files caps a single byte window at 2 MiB. Sidecar files must be
 // read in windows because the whole-file path is capped at 32 MiB by DSH.
 const READ_CHUNK_BYTES = 2 * 1024 * 1024;
+const MAX_FILE_WINDOWS = 4;
+const MAX_GLOBAL_WINDOWS = 8;
+
+let activeWindows = 0;
+const windowWaiters = [];
+
+/**
+ * Acquire one slot in the process-wide window-read pool.
+ *
+ * A file uses up to four windows in parallel. The global cap keeps four
+ * concurrent sidecar files from multiplying into sixteen simultaneous
+ * requests.
+ *
+ * @returns {Promise<void>} Resolves when a window slot is available.
+ */
+async function acquireWindowSlot() {
+  if (activeWindows < MAX_GLOBAL_WINDOWS) {
+    activeWindows += 1;
+    return;
+  }
+  await new Promise((resolve) => {
+    windowWaiters.push(resolve);
+  });
+}
+
+/** @returns {void} */
+function releaseWindowSlot() {
+  const next = windowWaiters.shift();
+  if (next === undefined) activeWindows -= 1;
+  else next();
+}
 
 // 1x1 opaque white PNG, used when a texture exists in the MTL/OBJ but its
 // bytes cannot be read. White keeps the material color visible instead of
@@ -98,14 +129,22 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
     if (requestBase !== '') request.baseFile = requestBase;
     return request;
   };
+  const readWindow = async (offset, length) => {
+    await acquireWindowSlot();
+    try {
+      return await workspaceFiles.readBytes(
+        parsed.sessionId,
+        normalizedPath,
+        requestFor(offset, length),
+        options.signal,
+      );
+    } finally {
+      releaseWindowSlot();
+    }
+  };
 
   try {
-    const first = await workspaceFiles.readBytes(
-      parsed.sessionId,
-      normalizedPath,
-      requestFor(0, READ_CHUNK_BYTES),
-      options.signal,
-    );
+    const first = await readWindow(0, READ_CHUNK_BYTES);
     if (first?.ok !== true) return first ?? failure(new Error('The workspace returned no byte window.'));
 
     const firstValue = first.value;
@@ -141,19 +180,105 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
       return failure(new Error('The workspace returned an empty byte window.'));
     }
 
+    if (declaredBytes !== undefined) {
+      if (firstData.byteLength > declaredBytes) {
+        return failure(new Error('The workspace returned an oversized byte window.'));
+      }
+      if (firstData.byteLength === declaredBytes) {
+        return {
+          ...first,
+          value: {
+            ...firstValue,
+            data: firstData,
+            bytes: declaredBytes,
+            offset: 0,
+            eof: true,
+          },
+        };
+      }
+
+      const output = new Uint8Array(declaredBytes);
+      output.set(firstData, 0);
+      const ranges = [];
+      for (let offset = firstData.byteLength; offset < declaredBytes; offset += READ_CHUNK_BYTES) {
+        ranges.push({
+          offset,
+          length: Math.min(READ_CHUNK_BYTES, declaredBytes - offset),
+        });
+      }
+
+      let version = firstValue?.version;
+      let error = null;
+      let next = 0;
+      const worker = async () => {
+        while (error === null) {
+          const index = next;
+          next += 1;
+          if (index >= ranges.length) return;
+          const range = ranges[index];
+          let result;
+          try {
+            result = await readWindow(range.offset, range.length);
+          } catch (cause) {
+            if (error === null) error = failure(cause);
+            return;
+          }
+          if (error !== null) return;
+          if (result?.ok !== true) {
+            error = result ?? failure(new Error('The workspace returned no byte window.'));
+            return;
+          }
+
+          const value = result.value;
+          if (!Number.isSafeInteger(value?.offset) || value.offset !== range.offset) {
+            error = failure(new Error('The workspace returned a byte window at the wrong offset.'));
+            return;
+          }
+          if (version === undefined) version = value.version;
+          else if (value.version !== undefined && value.version !== version) {
+            error = failure(new Error('The file changed while it was being read.'));
+            return;
+          }
+          if (value.bytes !== undefined && value.bytes !== declaredBytes) {
+            error = failure(new Error('The file changed while it was being read.'));
+            return;
+          }
+          const data = byteView(value.data);
+          if (data === null) {
+            error = failure(new Error('The workspace returned no byte window.'));
+            return;
+          }
+          if (data.byteLength !== range.length) {
+            error = failure(new Error('The workspace returned a short byte window.'));
+            return;
+          }
+          output.set(data, range.offset);
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(MAX_FILE_WINDOWS, ranges.length) }, () => worker()),
+      );
+      if (error !== null) return error;
+      return {
+        ...first,
+        value: {
+          ...firstValue,
+          ...(version === undefined ? {} : { version }),
+          data: output,
+          bytes: declaredBytes,
+          offset: 0,
+          eof: true,
+        },
+      };
+    }
+
+    // A backend that omits the total size has to be read sequentially because
+    // there is no fixed end offset to preallocate or split into ranges.
     const parts = [firstData];
     let offset = firstData.byteLength;
     let version = firstValue?.version;
-    while (declaredBytes === undefined || offset < declaredBytes) {
-      const length = declaredBytes === undefined
-        ? READ_CHUNK_BYTES
-        : Math.min(READ_CHUNK_BYTES, declaredBytes - offset);
-      const result = await workspaceFiles.readBytes(
-        parsed.sessionId,
-        normalizedPath,
-        requestFor(offset, length),
-        options.signal,
-      );
+    for (;;) {
+      const result = await readWindow(offset, READ_CHUNK_BYTES);
       if (result?.ok !== true) return result ?? failure(new Error('The workspace returned no byte window.'));
 
       const value = result.value;
@@ -162,9 +287,6 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
       }
       if (version === undefined) version = value.version;
       else if (value.version !== undefined && value.version !== version) {
-        return failure(new Error('The file changed while it was being read.'));
-      }
-      if (declaredBytes !== undefined && value.bytes !== undefined && value.bytes !== declaredBytes) {
         return failure(new Error('The file changed while it was being read.'));
       }
       const data = byteView(value.data);
@@ -178,21 +300,11 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
           `The workspace asset exceeds the ${formatBytesLimit(maxBytes)} preview limit.`,
         ));
       }
-      if (declaredBytes !== undefined && offset > declaredBytes) {
-        return failure(new Error('The workspace returned an oversized byte window.'));
-      }
       parts.push(data);
       if (value.eof === true) {
-        if (declaredBytes !== undefined && offset !== declaredBytes) {
-          return failure(new Error('The workspace returned a short byte window.'));
-        }
         break;
       }
     }
-    if (declaredBytes !== undefined && offset !== declaredBytes) {
-      return failure(new Error('The workspace returned a short byte window.'));
-    }
-
     let data = parts[0];
     if (parts.length > 1) {
       data = new Uint8Array(offset);
