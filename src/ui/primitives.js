@@ -3,6 +3,8 @@ import * as React from 'react';
 const h = React.createElement;
 
 let formatLocale;
+const decimalFormatters = new Map();
+const BYTE_UNITS = ['KB', 'MB', 'GB', 'TB'];
 
 function createCountFormatter(locale) {
   try {
@@ -23,6 +25,7 @@ let countFormatter = createCountFormatter(undefined);
 export function setFormatLocale(locale) {
   formatLocale = typeof locale === 'string' && locale !== '' ? locale : undefined;
   countFormatter = createCountFormatter(formatLocale);
+  decimalFormatters.clear();
 }
 
 /**
@@ -31,14 +34,22 @@ export function setFormatLocale(locale) {
  * @returns {string} Locale-aware decimal.
  */
 function formatDecimal(value, digits) {
-  try {
-    return new Intl.NumberFormat(formatLocale, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(value);
-  } catch {
-    return value.toFixed(digits);
+  let formatter = decimalFormatters.get(digits);
+  if (formatter === undefined) {
+    try {
+      formatter = new Intl.NumberFormat(formatLocale, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+    } catch {
+      formatter = null;
+    }
+    decimalFormatters.set(digits, formatter);
   }
+  if (formatter !== null) {
+    return formatter.format(value);
+  }
+  return value.toFixed(digits);
 }
 
 /**
@@ -62,16 +73,15 @@ export function formatBytes(bytes) {
   if (!Number.isFinite(value) || value < 0) return '—';
   if (value < 1024) return `${formatCount(Math.round(value))} B`;
 
-  const units = ['KB', 'MB', 'GB', 'TB'];
   let scaled = value;
   let unit = -1;
   do {
     scaled /= 1024;
     unit += 1;
-  } while (scaled >= 1024 && unit < units.length - 1);
+  } while (scaled >= 1024 && unit < BYTE_UNITS.length - 1);
 
   const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-  return `${formatDecimal(scaled, digits)} ${units[unit]}`;
+  return `${formatDecimal(scaled, digits)} ${BYTE_UNITS[unit]}`;
 }
 
 /**

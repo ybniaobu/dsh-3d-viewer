@@ -134,25 +134,25 @@ export function createAnimationController(object, { onTick } = {}) {
     prewarmScheduled = true;
     prewarmIdle = typeof requestIdleCallback === 'function';
 
-    const run = (deadline) => {
-      prewarmScheduled = false;
-      prewarmHandle = 0;
-      if (disposed || mixer === null) return;
-
-      let created = 0;
-      while (prewarmIndex < clips.length
-        && created < 2
-        && (!prewarmIdle || deadline === undefined || deadline.timeRemaining() > 2)) {
-        if (actions[prewarmIndex] === null) getAction(prewarmIndex);
-        prewarmIndex += 1;
-        created += 1;
-      }
-      schedulePrewarm();
-    };
-
     prewarmHandle = prewarmIdle
-      ? requestIdleCallback(run, { timeout: 500 })
-      : setTimeout(run, 32);
+      ? requestIdleCallback(runPrewarm, { timeout: 500 })
+      : setTimeout(runPrewarm, 32);
+  }
+
+  function runPrewarm(deadline) {
+    prewarmScheduled = false;
+    prewarmHandle = 0;
+    if (disposed || mixer === null) return;
+
+    let created = 0;
+    while (prewarmIndex < clips.length
+      && created < 2
+      && (!prewarmIdle || deadline === undefined || deadline.timeRemaining() > 2)) {
+      if (actions[prewarmIndex] === null) getAction(prewarmIndex);
+      prewarmIndex += 1;
+      created += 1;
+    }
+    schedulePrewarm();
   }
 
   function prewarm() {

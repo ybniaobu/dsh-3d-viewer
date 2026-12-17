@@ -9,6 +9,8 @@ import {
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
+const hashFloats = new Float64Array(3);
+const hashWords = new Uint32Array(hashFloats.buffer);
 
 /**
  * Hash three IEEE-754 float bit patterns into one 32-bit bucket key.
@@ -103,11 +105,110 @@ function countUniqueFloat32(array, count, scratch) {
 }
 
 /**
+ * Compare three position components with the same semantics as the fast
+ * float32 path: signed zero collapses and every NaN is one value.
+ *
+ * @param {number} ax First X.
+ * @param {number} ay First Y.
+ * @param {number} az First Z.
+ * @param {number} bx Second X.
+ * @param {number} by Second Y.
+ * @param {number} bz Second Z.
+ * @returns {boolean} Whether both positions are identical.
+ */
+function samePositionNumbers(ax, ay, az, bx, by, bz) {
+  return (ax === bx || (ax !== ax && bx !== bx))
+    && (ay === by || (ay !== ay && by !== by))
+    && (az === bz || (az !== az && bz !== bz));
+}
+
+/**
+ * Hash one numeric position without converting it to a string.
+ *
+ * Float64 storage preserves the original value for both float32 interleaved
+ * attributes and wider custom attributes. The equality check below remains
+ * exact even when two distinct values happen to share a hash bucket.
+ *
+ * @param {number} x X component.
+ * @param {number} y Y component.
+ * @param {number} z Z component.
+ * @returns {number} Unsigned 32-bit hash.
+ */
+function hashNumberPosition(x, y, z) {
+  hashFloats[0] = x;
+  hashFloats[1] = y;
+  hashFloats[2] = z;
+  const xBits = x === 0 ? 0 : x !== x ? NAN_BITS : hashWords[0];
+  const yBits = y === 0 ? 0 : y !== y ? NAN_BITS : hashWords[2];
+  const zBits = z === 0 ? 0 : z !== z ? NAN_BITS : hashWords[4];
+  const xHigh = x === 0 || x !== x ? 0 : hashWords[1];
+  const yHigh = y === 0 || y !== y ? 0 : hashWords[3];
+  const zHigh = z === 0 || z !== z ? 0 : hashWords[5];
+  return hashPosition(xBits ^ xHigh, yBits ^ yHigh, zBits ^ zHigh) >>> 0;
+}
+
+/**
+ * Count distinct positions for an interleaved or non-float attribute without
+ * materializing one string per vertex.
+ *
+ * @param {import('three').BufferAttribute | import('three').InterleavedBufferAttribute} position Position attribute.
+ * @param {number} count Position count.
+ * @param {{ slots: Uint32Array | null }} scratch Reusable hash table.
+ * @returns {number} Distinct position count.
+ */
+function countUniqueGeneric(position, count, scratch) {
+  let capacity = 16;
+  while (capacity < count * 2) capacity *= 2;
+  const mask = capacity - 1;
+  let slots = scratch.slots;
+  if (slots === null || slots.length < capacity) {
+    slots = new Uint32Array(capacity);
+    scratch.slots = slots;
+  } else {
+    slots.fill(0, 0, capacity);
+  }
+  let unique = 0;
+
+  for (let index = 0; index < count; index += 1) {
+    const x = position.getX(index);
+    const y = position.getY(index);
+    const z = position.getZ(index);
+    const key = hashNumberPosition(x, y, z);
+    let slot = key & mask;
+    let owner = slots[slot];
+    let duplicate = false;
+
+    while (owner !== 0) {
+      const candidate = owner - 1;
+      if (samePositionNumbers(
+        x,
+        y,
+        z,
+        position.getX(candidate),
+        position.getY(candidate),
+        position.getZ(candidate),
+      )) {
+        duplicate = true;
+        break;
+      }
+      slot = (slot + 1) & mask;
+      owner = slots[slot];
+    }
+
+    if (!duplicate) {
+      slots[slot] = index + 1;
+      unique += 1;
+    }
+  }
+
+  return unique;
+}
+
+/**
  * Count distinct positions for any BufferAttribute.
  *
- * The fast path avoids string allocation for the common non-interleaved
- * Float32 position attribute; interleaved or non-float attributes fall back
- * to exact key strings.
+ * Both the common non-interleaved Float32 path and the interleaved/wider
+ * fallback avoid one string allocation per vertex.
  *
  * @param {import('three').BufferAttribute | import('three').InterleavedBufferAttribute} position Position attribute.
  * @param {{ slots: Uint32Array | null }} scratch Reusable hash table.
@@ -123,11 +224,7 @@ function countUniquePositions(position, scratch) {
     return countUniqueFloat32(position.array, count, scratch);
   }
 
-  const seen = new Set();
-  for (let index = 0; index < count; index += 1) {
-    seen.add(`${position.getX(index)},${position.getY(index)},${position.getZ(index)}`);
-  }
-  return seen.size;
+  return countUniqueGeneric(position, count, scratch);
 }
 
 /**

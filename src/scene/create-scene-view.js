@@ -181,15 +181,25 @@ export function createSceneView(host, object, stats, options = {}) {
   const animationListeners = new Set();
   const cameraListeners = new Set();
   const cameraState = { x: 0, y: 0, z: 0, w: 1 };
+  let animationTickState = null;
+  const notifyAnimationListener = (listener) => {
+    try {
+      listener(animationTickState);
+    } catch (error) {
+      console.error('[dsh-3d-viewer] Animation listener failed.', error);
+    }
+  };
+  const notifyCameraListener = (listener) => {
+    try {
+      listener(cameraState);
+    } catch (error) {
+      console.error('[dsh-3d-viewer] Camera listener failed.', error);
+    }
+  };
   const animation = createAnimationController(object, {
     onTick(state) {
-      for (const listener of animationListeners) {
-        try {
-          listener(state);
-        } catch (error) {
-          console.error('[dsh-3d-viewer] Animation listener failed.', error);
-        }
-      }
+      animationTickState = state;
+      animationListeners.forEach(notifyAnimationListener);
     },
   });
   cleanups.push(() => animation.dispose());
@@ -259,21 +269,17 @@ export function createSceneView(host, object, stats, options = {}) {
     cameraState.y = quaternion.y;
     cameraState.z = quaternion.z;
     cameraState.w = quaternion.w;
-    for (const listener of cameraListeners) {
-      try {
-        listener(cameraState);
-      } catch (error) {
-        console.error('[dsh-3d-viewer] Camera listener failed.', error);
-      }
-    }
+    cameraListeners.forEach(notifyCameraListener);
   }
 
   function scheduleCamera() {
     if (disposed || cameraFrame !== 0) return;
-    cameraFrame = requestAnimationFrame(() => {
-      cameraFrame = 0;
-      if (!disposed) emitCamera();
-    });
+    cameraFrame = requestAnimationFrame(flushCamera);
+  }
+
+  function flushCamera() {
+    cameraFrame = 0;
+    if (!disposed) emitCamera();
   }
 
   loop = createRenderLoop((delta, timestamp) => {

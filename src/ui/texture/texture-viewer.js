@@ -398,29 +398,31 @@ function TextureViewer(props) {
     }
   }, []);
 
+  const flushPendingView = () => {
+    viewRafRef.current = 0;
+    const pending = pendingViewRef.current;
+    const current = viewRef.current;
+    if (pending.kind === 'drag') {
+      pending.kind = '';
+      current.x = pending.x;
+      current.y = pending.y;
+      applyView();
+    } else if (pending.kind === 'wheel') {
+      const delta = pending.delta;
+      pending.kind = '';
+      pending.delta = 0;
+      const next = Math.min(
+        MAX_TEXTURE_ZOOM,
+        Math.max(1, current.scale * Math.exp(-delta * 0.0015)),
+      );
+      zoomAtCenter(current, next, MAX_TEXTURE_ZOOM);
+      applyView();
+    }
+  };
+
   const scheduleViewFrame = () => {
     if (viewRafRef.current !== 0) return;
-    viewRafRef.current = requestAnimationFrame(() => {
-      viewRafRef.current = 0;
-      const pending = pendingViewRef.current;
-      const current = viewRef.current;
-      if (pending.kind === 'drag') {
-        pending.kind = '';
-        current.x = pending.x;
-        current.y = pending.y;
-        applyView();
-      } else if (pending.kind === 'wheel') {
-        const delta = pending.delta;
-        pending.kind = '';
-        pending.delta = 0;
-        const next = Math.min(
-          MAX_TEXTURE_ZOOM,
-          Math.max(1, current.scale * Math.exp(-delta * 0.0015)),
-        );
-        zoomAtCenter(current, next, MAX_TEXTURE_ZOOM);
-        applyView();
-      }
-    });
+    viewRafRef.current = requestAnimationFrame(flushPendingView);
   };
 
   React.useEffect(() => {

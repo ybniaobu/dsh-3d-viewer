@@ -62,15 +62,17 @@ export function followViewportTone(root, host, onTone) {
     }
   };
 
+  const flushUpdate = () => {
+    updateFrame = 0;
+    update();
+  };
+
   const scheduleUpdate = () => {
     if (disposed || updateFrame !== 0) return;
     const schedule = typeof requestAnimationFrame === 'function'
       ? requestAnimationFrame
       : (callback) => setTimeout(callback, 16);
-    updateFrame = schedule(() => {
-      updateFrame = 0;
-      update();
-    });
+    updateFrame = schedule(flushUpdate);
   };
 
   let observer = null;
