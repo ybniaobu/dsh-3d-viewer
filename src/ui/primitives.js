@@ -2,8 +2,7 @@ import * as React from 'react';
 
 const h = React.createElement;
 
-let formatLocale;
-const decimalFormatters = new Map();
+const FORMAT_STATE_KEY = Symbol.for('dsh3d.viewer.format-state.v1');
 const BYTE_UNITS = ['KB', 'MB', 'GB', 'TB'];
 
 function createCountFormatter(locale) {
@@ -14,7 +13,23 @@ function createCountFormatter(locale) {
   }
 }
 
-let countFormatter = createCountFormatter(undefined);
+function getFormatState() {
+  let state = globalThis[FORMAT_STATE_KEY];
+  if (state === undefined) {
+    state = {
+      locale: undefined,
+      countFormatter: createCountFormatter(undefined),
+      decimalFormatters: new Map(),
+    };
+    Object.defineProperty(globalThis, FORMAT_STATE_KEY, {
+      value: state,
+      configurable: true,
+    });
+  }
+  return state;
+}
+
+const formatState = getFormatState();
 
 /**
  * Apply the active DSH locale to number formatting.
@@ -23,9 +38,9 @@ let countFormatter = createCountFormatter(undefined);
  * @returns {void}
  */
 export function setFormatLocale(locale) {
-  formatLocale = typeof locale === 'string' && locale !== '' ? locale : undefined;
-  countFormatter = createCountFormatter(formatLocale);
-  decimalFormatters.clear();
+  formatState.locale = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  formatState.countFormatter = createCountFormatter(formatState.locale);
+  formatState.decimalFormatters.clear();
 }
 
 /**
@@ -34,17 +49,17 @@ export function setFormatLocale(locale) {
  * @returns {string} Locale-aware decimal.
  */
 function formatDecimal(value, digits) {
-  let formatter = decimalFormatters.get(digits);
+  let formatter = formatState.decimalFormatters.get(digits);
   if (formatter === undefined) {
     try {
-      formatter = new Intl.NumberFormat(formatLocale, {
+      formatter = new Intl.NumberFormat(formatState.locale, {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       });
     } catch {
       formatter = null;
     }
-    decimalFormatters.set(digits, formatter);
+    formatState.decimalFormatters.set(digits, formatter);
   }
   if (formatter !== null) {
     return formatter.format(value);
@@ -59,7 +74,9 @@ function formatDecimal(value, digits) {
  * @returns {string} Localized count.
  */
 export function formatCount(value) {
-  return countFormatter === null ? String(value) : countFormatter.format(value);
+  return formatState.countFormatter === null
+    ? String(value)
+    : formatState.countFormatter.format(value);
 }
 
 /**

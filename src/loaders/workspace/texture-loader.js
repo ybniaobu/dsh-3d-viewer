@@ -281,6 +281,8 @@ export class WorkspaceTextureLoader extends Loader {
           const preview = await decodeRasterPreview(rasterFormat, result.value.data, {
             signal: this.signal,
             imageOrientation: 'flipY',
+            premultiplyAlpha: 'none',
+            colorSpaceConversion: 'none',
           });
           if (this.signal?.aborted === true || this.disposed?.() === true) {
             preview.image.close?.();
@@ -369,7 +371,12 @@ export class WorkspaceTextureLoader extends Loader {
                 const preview = await decodeRasterPreview(
                   descriptor.rasterFormat,
                   result.value.data,
-                  { signal: this.signal, imageOrientation: 'none' },
+                  {
+                    signal: this.signal,
+                    imageOrientation: 'none',
+                    premultiplyAlpha: 'none',
+                    colorSpaceConversion: 'none',
+                  },
                 );
                 if (this.signal?.aborted === true || this.disposed?.() === true) {
                   preview.image.close?.();

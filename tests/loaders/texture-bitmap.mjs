@@ -12,7 +12,12 @@ view.setUint32(20, 1);
 const calls = [];
 let closed = 0;
 globalThis.createImageBitmap = async (blob, options) => {
-  calls.push({ type: blob.type, orientation: options?.imageOrientation ?? 'none' });
+  calls.push({
+    type: blob.type,
+    orientation: options?.imageOrientation ?? 'none',
+    premultiplyAlpha: options?.premultiplyAlpha,
+    colorSpaceConversion: options?.colorSpaceConversion,
+  });
   return {
     width: 1,
     height: 1,
@@ -34,6 +39,8 @@ try {
   assert.equal(calls.length, 1, 'a PNG texture should decode through createImageBitmap');
   assert.equal(calls[0].type, 'image/png');
   assert.equal(calls[0].orientation, 'flipY');
+  assert.equal(calls[0].premultiplyAlpha, 'none');
+  assert.equal(calls[0].colorSpaceConversion, 'none');
   assert.equal(flippedTarget.flipY, false, 'the flipped bitmap already carries the texture orientation');
   assert.ok(flippedTarget.image, 'the model texture must receive the decoded bitmap');
 
@@ -41,8 +48,18 @@ try {
   unflippedTarget.flipY = false;
   await assets.settle();
   assert.deepEqual(calls.slice(1), [
-    { type: 'image/png', orientation: 'flipY' },
-    { type: 'image/png', orientation: 'none' },
+    {
+      type: 'image/png',
+      orientation: 'flipY',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    },
+    {
+      type: 'image/png',
+      orientation: 'none',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    },
   ], 'an unflipped target gets a lazily decoded unflipped variant');
 
   assets.dispose();

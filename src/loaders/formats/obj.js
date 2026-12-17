@@ -13,13 +13,14 @@ import { createWorkspaceAssetLoader, readWithBasenameFallback } from '../workspa
  * string per line just to find a handful of material-library declarations.
  *
  * @param {string} text OBJ text.
- * @returns {string[]} Referenced MTL paths in document order.
+ * @returns {Array<{ declaration: string, names: string[] }>} MTL declarations in document order.
  */
 function materialLibraries(text) {
   const libraries = [];
   for (const match of text.matchAll(/^[^\S\r\n]*mtllib[^\S\r\n]+(.+?)[^\S\r\n]*$/gimu)) {
-    for (const name of match[1].trim().split(/\s+/u)) {
-      if (name !== '') libraries.push(name);
+    const declaration = match[1].trim();
+    if (declaration !== '') {
+      libraries.push({ declaration, names: declaration.split(/\s+/u) });
     }
   }
   return libraries;
@@ -51,42 +52,47 @@ async function loadObjMaterials(text, options) {
   });
 
   for (const library of libraries) {
-    if (options.signal?.aborted === true) throw abortError();
-
-    let result;
-    try {
-      result = await readWithBasenameFallback(readLibrary, library);
-    } catch (error) {
+    const candidates = library.names.length > 1
+      ? [library.declaration, ...library.names]
+      : [library.declaration];
+    for (const candidate of candidates) {
       if (options.signal?.aborted === true) throw abortError();
-      options.onWarn(`[dsh-3d-viewer] Could not read MTL "${library}": ${String(error)}`);
-      continue;
-    }
-    if (result === undefined || result.ok !== true) {
-      options.onWarn(`[dsh-3d-viewer] Could not read MTL "${library}": ${result?.error?.message ?? 'unknown error'}`);
-      continue;
-    }
 
-    let assets = null;
-    try {
-      const materialsText = decodeText(result.value.data);
-      assets = createWorkspaceAssetLoader({
-        readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
-          baseFile: result.value.absolutePath,
+      let result;
+      try {
+        result = await readWithBasenameFallback(readLibrary, candidate);
+      } catch (error) {
+        if (options.signal?.aborted === true) throw abortError();
+        options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${String(error)}`);
+        continue;
+      }
+      if (result === undefined || result.ok !== true) {
+        options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${result?.error?.message ?? 'unknown error'}`);
+        continue;
+      }
+
+      let assets = null;
+      try {
+        const materialsText = decodeText(result.value.data);
+        assets = createWorkspaceAssetLoader({
+          readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
+            baseFile: result.value.absolutePath,
+            signal: options.signal,
+            maxBytes: MAX_TEXTURE_BYTES,
+          }),
           signal: options.signal,
-          maxBytes: MAX_TEXTURE_BYTES,
-        }),
-        signal: options.signal,
-        onWarn: options.onWarn,
-      });
+          onWarn: options.onWarn,
+        });
 
-      const loader = new MTLLoader(assets.manager);
-      const materials = loader.parse(materialsText, '');
+        const loader = new MTLLoader(assets.manager);
+        const materials = loader.parse(materialsText, '');
 
-      if (options.signal?.aborted === true) throw abortError();
-      return { materials, assets };
-    } catch (error) {
-      assets?.dispose();
-      options.onWarn(`[dsh-3d-viewer] Could not parse MTL "${library}": ${String(error)}`);
+        if (options.signal?.aborted === true) throw abortError();
+        return { materials, assets };
+      } catch (error) {
+        assets?.dispose();
+        options.onWarn(`[dsh-3d-viewer] Could not parse MTL "${candidate}": ${String(error)}`);
+      }
     }
   }
 

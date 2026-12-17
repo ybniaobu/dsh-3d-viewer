@@ -11,7 +11,12 @@ import { assertTextureHeaderDimensions } from './texture-header.js';
  *
  * @param {'png' | 'jpeg'} format Raster format.
  * @param {Uint8Array | ArrayBuffer | string} data Complete image bytes.
- * @param {{ signal?: AbortSignal, imageOrientation?: 'none' | 'flipY' }} [options] Cancellation and decode orientation.
+ * @param {{
+ *   signal?: AbortSignal,
+ *   imageOrientation?: 'none' | 'flipY',
+ *   premultiplyAlpha?: 'default' | 'none' | 'premultiply',
+ *   colorSpaceConversion?: 'default' | 'none',
+ * }} [options] Cancellation and ImageBitmap decode options.
  * @returns {Promise<{ image: ImageBitmap, width: number, height: number, blob: Blob }>} Decoded bitmap and temporary source blob.
  */
 export async function decodeRasterPreview(format, data, options = {}) {
@@ -26,8 +31,22 @@ export async function decodeRasterPreview(format, data, options = {}) {
     [bytes],
     { type: format === 'png' ? 'image/png' : 'image/jpeg' },
   );
-  const image = options.imageOrientation === 'flipY'
-    ? await createImageBitmap(blob, { imageOrientation: 'flipY' })
+  const bitmapOptions = {};
+  let hasBitmapOptions = false;
+  if (options.imageOrientation === 'flipY') {
+    bitmapOptions.imageOrientation = 'flipY';
+    hasBitmapOptions = true;
+  }
+  if (options.premultiplyAlpha !== undefined) {
+    bitmapOptions.premultiplyAlpha = options.premultiplyAlpha;
+    hasBitmapOptions = true;
+  }
+  if (options.colorSpaceConversion !== undefined) {
+    bitmapOptions.colorSpaceConversion = options.colorSpaceConversion;
+    hasBitmapOptions = true;
+  }
+  const image = hasBitmapOptions
+    ? await createImageBitmap(blob, bitmapOptions)
     : await createImageBitmap(blob);
   try {
     assertTextureDimensions(image.width, image.height);
