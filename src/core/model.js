@@ -131,9 +131,9 @@ function countUniquePositions(position, scratch) {
 }
 
 /**
- * Add every material reachable from one mesh to the shared set.
+ * Add every material reachable from one renderable node to the shared set.
  *
- * @param {unknown} material Mesh material or material array.
+ * @param {unknown} material Material or material array.
  * @param {Set<object>} materials Accumulating material set.
  */
 function collectMaterials(material, materials) {
@@ -161,7 +161,11 @@ export function validateModelTextures(root, maxTextureDimension = MAX_TEXTURE_DI
   const textures = new Set();
 
   root.traverse((node) => {
-    if (node.isMesh === true) collectMaterials(node.material, materials);
+    // Points, lines, and sprites are rendered too, so their materials must
+    // participate in the same texture budget as mesh materials.
+    if (node.material !== undefined && node.material !== null) {
+      collectMaterials(node.material, materials);
+    }
   });
 
   for (const material of materials) {
@@ -251,6 +255,10 @@ export function collectModelStats(object, { countVertices = true } = {}) {
   const visit = (node) => {
     if (node.visible === false) return;
 
+    if (node.material !== undefined && node.material !== null) {
+      collectMaterials(node.material, materials);
+    }
+
     const geometry = node.geometry;
     if (geometry !== undefined && geometry !== null) {
       const isMesh = node.isMesh === true;
@@ -274,7 +282,6 @@ export function collectModelStats(object, { countVertices = true } = {}) {
             const index = geometry.getIndex();
             triangles += Math.floor((index === null ? position.count : index.count) / 3);
           }
-          collectMaterials(node.material, materials);
         }
       }
     }
