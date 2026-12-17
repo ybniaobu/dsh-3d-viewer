@@ -18,11 +18,11 @@ export const MAX_TEXTURE_PIXELS = MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION;
 /** Largest decoded bytes for one texture. 1 GiB. */
 export const MAX_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
 
-/** Hard ceiling for the aggregate decoded texture budget. 2 GiB. */
-export const MAX_TOTAL_TEXTURE_BYTES = 2 * 1024 * 1024 * 1024;
+/** Hard ceiling for the aggregate decoded texture budget. 4 GiB. */
+export const MAX_TOTAL_TEXTURE_BYTES = 4 * 1024 * 1024 * 1024;
 
-const BALANCED_TOTAL_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
-const LOW_TOTAL_TEXTURE_BYTES = 512 * 1024 * 1024;
+const BALANCED_TOTAL_TEXTURE_BYTES = 2 * 1024 * 1024 * 1024;
+const LOW_TOTAL_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
 
 /**
  * Pick a per-model aggregate decoded texture budget from the same device

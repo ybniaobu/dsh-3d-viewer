@@ -30,10 +30,10 @@ assert.throws(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION + 1, 1), /edge
 assert.equal(MAX_TEXTURE_PIXELS, MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION);
 assert.equal(MAX_MODEL_BYTES, 1024 * 1024 * 1024);
 assert.equal(MAX_TEXTURE_BYTES, 1024 * 1024 * 1024);
-assert.equal(MAX_TOTAL_TEXTURE_BYTES, 2 * 1024 * 1024 * 1024);
-assert.equal(totalTextureBudget({ deviceMemory: 4, hardwareConcurrency: 8 }), 512 * 1024 * 1024);
-assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 4 }), 1024 * 1024 * 1024);
-assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 8 }), 2 * 1024 * 1024 * 1024);
+assert.equal(MAX_TOTAL_TEXTURE_BYTES, 4 * 1024 * 1024 * 1024);
+assert.equal(totalTextureBudget({ deviceMemory: 4, hardwareConcurrency: 8 }), 1024 * 1024 * 1024);
+assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 4 }), 2 * 1024 * 1024 * 1024);
+assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 8 }), 4 * 1024 * 1024 * 1024);
 
 const texture = new Texture();
 texture.image = { width: MAX_TEXTURE_DIMENSION + 1, height: 1 };
