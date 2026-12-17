@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readDocumentBytes } from '../../src/client/document-bytes.js';
+import { clearDocumentBytesCache, readDocumentBytes } from '../../src/client/document-bytes.js';
 
 const address = 'dsh-resource://file/session/session-1/models/cube.obj';
 const source = new Uint8Array([1, 2, 3, 4, 5]);
@@ -20,6 +20,7 @@ const ctx = {
             data: source.slice(offset, offset + request.range.length),
             offset,
             version: 'v1',
+            eof: true,
           },
         };
       },
@@ -37,6 +38,11 @@ const second = await readDocumentBytes(ctx, address, controller.signal);
 assert.equal(second.ok, true);
 assert.deepEqual([...second.value.data], [...source]);
 assert.equal(reads, 1, 'the complete document should be served from the version cache');
+
+clearDocumentBytesCache();
+const afterClear = await readDocumentBytes(ctx, address, controller.signal);
+assert.equal(afterClear.ok, true);
+assert.equal(reads, 2, 'clearing the document cache forces a fresh read');
 
 const invalid = await readDocumentBytes(ctx, 'not-a-session-file', controller.signal);
 assert.equal(invalid.ok, false);
@@ -64,6 +70,58 @@ const bad = await readDocumentBytes({
 }, badAddress, controller.signal);
 assert.equal(bad.ok, false);
 assert.match(bad.error.message, /wrong offset/);
+
+const errorStat = await readDocumentBytes({
+  remote: {
+    workspaceFiles: {
+      async stat() {
+        return { ok: false, error: { message: 'denied' }, bytes: 1_000_000 };
+      },
+      async readBytes(_sessionId, _path, request) {
+        const offset = request.range.offset;
+        return {
+          ok: true,
+          value: {
+            data: source.slice(offset, offset + request.range.length),
+            offset,
+            version: 'v1',
+            eof: true,
+          },
+        };
+      },
+    },
+  },
+}, 'dsh-resource://file/session/session-1/models/error-stat.obj', controller.signal);
+assert.equal(errorStat.ok, true, 'an error-shaped stat result must not be trusted as file metadata');
+
+let versionlessReads = 0;
+const versionlessCtx = {
+  remote: {
+    workspaceFiles: {
+      async stat() {
+        return { ok: true, value: { bytes: source.byteLength, version: 'v9' } };
+      },
+      async readBytes(_sessionId, _path, request) {
+        versionlessReads += 1;
+        const offset = request.range.offset;
+        return {
+          ok: true,
+          value: {
+            data: source.slice(offset, offset + request.range.length),
+            offset,
+          },
+        };
+      },
+    },
+  },
+};
+const versionlessAddress = 'dsh-resource://file/session/session-1/models/versionless.obj';
+const versionlessFirst = await readDocumentBytes(versionlessCtx, versionlessAddress, controller.signal);
+assert.equal(versionlessFirst.ok, true);
+assert.equal(versionlessFirst.value.version, 'v9');
+const versionlessSecond = await readDocumentBytes(versionlessCtx, versionlessAddress, controller.signal);
+assert.equal(versionlessSecond.ok, true);
+assert.equal(versionlessReads, 1, 'stat version seeds the range reader and warms the cache');
 
 console.log('Document byte reader verified:', {
   bytes: first.value.data.byteLength,

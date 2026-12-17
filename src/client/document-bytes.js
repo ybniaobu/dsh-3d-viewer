@@ -56,6 +56,12 @@ function cacheSet(key, version, data) {
   readCacheBytes += data.byteLength;
 }
 
+/** Drop all cached root-document bytes, for example when the plugin deactivates. */
+export function clearDocumentBytesCache() {
+  readCache.clear();
+  readCacheBytes = 0;
+}
+
 /**
  * @param {unknown} error Remote failure.
  * @returns {{ ok: false, error: { code?: string, message: string } }} Normalized failure.
@@ -140,15 +146,25 @@ function tooLargeFailure(bytes) {
  * @param {AbortSignal} signal Cancellation signal.
  * @param {{ data: Uint8Array, version: string | undefined }} [initial] Already-read first window.
  * @param {number} totalSize Complete file size.
+ * @param {string} [expectedVersion] Version reported by the preceding stat.
  * @returns {Promise<object>} A complete-byte result shaped like `readBytes`.
  */
-async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initial, totalSize) {
+async function readRanges(
+  workspaceFiles,
+  sessionId,
+  path,
+  ranges,
+  signal,
+  initial,
+  totalSize,
+  expectedVersion,
+) {
   if (!Number.isInteger(totalSize) || totalSize < 0) {
     return failure(new Error('The workspace reported an invalid file size.'));
   }
   if (totalSize > MAX_MODEL_BYTES) return tooLargeFailure(totalSize);
   const output = new Uint8Array(totalSize);
-  let version = initial?.version;
+  let version = initial?.version ?? expectedVersion;
   let error = null;
 
   if (initial !== undefined) {
@@ -229,9 +245,10 @@ async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initi
  * @param {string} path Workspace-relative path.
  * @param {number} size Complete file size.
  * @param {AbortSignal} signal Cancellation signal.
+ * @param {string} [expectedVersion] Version reported by the preceding stat.
  * @returns {Promise<object>} Complete-byte result.
  */
-function readBySize(workspaceFiles, sessionId, path, size, signal) {
+function readBySize(workspaceFiles, sessionId, path, size, signal, expectedVersion) {
   if (!Number.isFinite(size) || size < 0) {
     return Promise.resolve(failure(new Error('The workspace reported an invalid file size.')));
   }
@@ -243,7 +260,16 @@ function readBySize(workspaceFiles, sessionId, path, size, signal) {
       length: Math.min(READ_CHUNK_BYTES, size - offset),
     });
   }
-  return readRanges(workspaceFiles, sessionId, path, ranges, signal, undefined, size);
+  return readRanges(
+    workspaceFiles,
+    sessionId,
+    path,
+    ranges,
+    signal,
+    undefined,
+    size,
+    expectedVersion,
+  );
 }
 
 /**
@@ -350,7 +376,12 @@ export async function readDocumentBytes(ctx, address, signal) {
     try {
       const stat = await workspaceFiles.stat(parsed.sessionId, parsed.path, signal);
       if (stat?.ok === true) info = stat.value;
-      else if (stat !== null && typeof stat === 'object' && typeof stat.bytes === 'number') info = stat;
+      else if (stat !== null
+        && typeof stat === 'object'
+        && stat.ok === undefined
+        && typeof stat.bytes === 'number') {
+        info = stat;
+      }
     } catch {
       // stat is an optimization; the range reader still works without it.
     }
@@ -373,7 +404,7 @@ export async function readDocumentBytes(ctx, address, signal) {
 
   try {
     const result = info !== undefined && typeof info.bytes === 'number'
-      ? await readBySize(workspaceFiles, parsed.sessionId, parsed.path, info.bytes, signal)
+      ? await readBySize(workspaceFiles, parsed.sessionId, parsed.path, info.bytes, signal, info.version)
       : await readWithoutStat(workspaceFiles, parsed.sessionId, parsed.path, signal);
 
     if (result?.ok === true

@@ -36,6 +36,7 @@ export const es = {
   loadTimeout: 'El modelo no terminó de cargar en {seconds} segundos.',
   webglUnavailable: 'Este navegador o dispositivo no puede crear un contexto WebGL 2, así que no se puede mostrar el modelo 3D.',
   webglContextLost: 'El contexto WebGL se perdió repetidamente. Cierra otras pestañas con mucho uso gráfico y vuelve a intentarlo.',
+  environmentFailed: 'No se pudo cargar el entorno seleccionado. El modelo usa la iluminación de reserva.',
   renderFailed: 'No se pudo inicializar la escena 3D.',
   retry: 'Reintentar',
   controls: 'Controles de vista 3D',

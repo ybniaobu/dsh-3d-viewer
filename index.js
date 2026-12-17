@@ -101,6 +101,10 @@ export function createHdriRoute() {
   return {
     kind: 'prefix',
     path: HDRI_ROUTE,
+    // The packaged HDRIs are CC0 and the whitelist above never reads a
+    // caller-chosen path. Serve them without a session cookie, matching the
+    // public immutable cache policy below.
+    auth: 'anonymous',
 
     async handler(request, response) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {

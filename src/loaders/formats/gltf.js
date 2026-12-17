@@ -155,14 +155,16 @@ function collectGltfUris(jsonText) {
     const uri = value.value;
     if (!isLocalPath(uri)) continue;
 
-    const path = decodeLocalPath(uri);
+    const path = decodeLocalPath(uri).normalize('NFC');
+    const normalizedUri = uri.normalize('NFC');
     const kind = IMAGE_URI.test(path) ? 'image' : 'buffer';
     const current = entries.get(path);
     if (current === undefined) {
-      entries.set(path, { uri, kind, aliases: new Set([uri, path]) });
+      entries.set(path, { uri, path, kind, aliases: new Set([uri, normalizedUri, path]) });
     } else {
       if (current.kind === 'buffer' && kind === 'image') current.kind = 'image';
       current.aliases.add(uri);
+      current.aliases.add(normalizedUri);
       current.aliases.add(path);
     }
   }
@@ -315,7 +317,7 @@ export async function loadGltfModel(data, options = {}) {
           if (controller.signal.aborted) throw abortError();
           try {
             const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
-            const result = await options.readWorkspaceFile(options.resourceAddress, decodeLocalPath(entry.uri), {
+            const result = await options.readWorkspaceFile(options.resourceAddress, entry.path, {
               signal: controller.signal,
               maxBytes: byteLimit,
             });
@@ -335,7 +337,7 @@ export async function loadGltfModel(data, options = {}) {
                 throw error;
               }
               if (entry.kind === 'image') {
-                const headerFormat = textureFormatFromPath(entry.uri);
+                const headerFormat = textureFormatFromPath(entry.path);
                 if (headerFormat !== null) {
                   assertTextureHeaderDimensions(headerFormat, result.value.data);
                 }
@@ -343,7 +345,7 @@ export async function loadGltfModel(data, options = {}) {
               if (stopError !== null) return;
               if (controller.signal.aborted) throw abortError();
               const blob = URL.createObjectURL(new Blob([result.value.data], {
-                type: entry.kind === 'image' ? mimeOf(entry.uri) : 'application/octet-stream',
+                type: entry.kind === 'image' ? mimeOf(entry.path) : 'application/octet-stream',
               }));
               assets.track(blob);
               for (const alias of entry.aliases) blobs.set(alias, blob);
@@ -381,7 +383,8 @@ export async function loadGltfModel(data, options = {}) {
 
     const manager = new LoadingManager();
     manager.setURLModifier((url) => {
-      const blob = blobs.get(url);
+      const key = typeof url === 'string' ? url.normalize('NFC') : url;
+      const blob = blobs.get(key);
       if (blob !== undefined) return blob;
       // Anything that was not resolved from the workspace or embedded inline
       // must not fall through to a page-relative or remote HTTP request.

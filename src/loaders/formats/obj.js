@@ -1,3 +1,4 @@
+import { LoadingManager } from 'three';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { abortError, decodeText, warn } from '../../core/bytes.js';
@@ -17,7 +18,9 @@ import { createWorkspaceAssetLoader, readWithBasenameFallback } from '../workspa
 function materialLibraries(text) {
   const libraries = [];
   for (const match of text.matchAll(/^[^\S\r\n]*mtllib[^\S\r\n]+(.+?)[^\S\r\n]*$/gimu)) {
-    libraries.push(match[1].trim());
+    for (const name of match[1].trim().split(/\s+/u)) {
+      if (name !== '') libraries.push(name);
+    }
   }
   return libraries;
 }
@@ -97,7 +100,7 @@ async function loadObjMaterials(text, options) {
  * @returns {import('three').Group} The parsed OBJ scene graph.
  */
 export function parseObjBytes(data) {
-  const loader = new OBJLoader();
+  const loader = new OBJLoader(new LoadingManager());
   loader.manager.onError = (url) => {
     warn(`[dsh-3d-viewer] Could not load a referenced OBJ resource: ${url}`);
   };

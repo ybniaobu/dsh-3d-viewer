@@ -36,6 +36,7 @@ export const zh = {
   loadTimeout: '模型未能在 {seconds} 秒内加载完成。',
   webglUnavailable: '当前浏览器或设备无法创建 WebGL 2 上下文，暂时不能显示三维模型。',
   webglContextLost: 'WebGL 上下文多次丢失。请关闭其他占用图形资源的页面后重试。',
+  environmentFailed: '所选环境加载失败，当前使用备用照明。',
   renderFailed: '三维场景初始化失败。',
   retry: '重试',
   controls: '三维视图控制',

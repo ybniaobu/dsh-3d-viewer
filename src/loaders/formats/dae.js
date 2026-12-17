@@ -1,3 +1,4 @@
+import { LoadingManager } from 'three';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import {
   abortError,
@@ -317,7 +318,7 @@ function trackColladaTextures(assets) {
  * @returns {import('three').Object3D} The parsed COLLADA scene graph.
  */
 export function parseDaeBytes(data) {
-  const loader = new ColladaLoader();
+  const loader = new ColladaLoader(new LoadingManager());
   loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   loader.manager.onError = (url) => {
     warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
@@ -354,7 +355,7 @@ export async function loadDaeModel(data, options = {}) {
       onWarn,
     })
     : null;
-  const loader = new ColladaLoader(assets?.manager);
+  const loader = new ColladaLoader(assets?.manager ?? new LoadingManager());
   if (assets === null) {
     loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   }

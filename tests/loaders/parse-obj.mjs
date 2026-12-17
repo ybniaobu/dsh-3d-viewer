@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DefaultLoadingManager } from 'three';
 import { collectModelStats, disposeObject } from '../../src/core/model.js';
 import { parseObjBytes } from '../../src/loaders/formats/obj.js';
 
@@ -21,7 +22,13 @@ f 1/1/1 2/2/1 3/3/1
 f 2/2/1 4/4/1 3/3/1
 `;
 
+const defaultOnError = DefaultLoadingManager.onError;
 const object = parseObjBytes(encoder.encode(square));
+assert.equal(
+  DefaultLoadingManager.onError,
+  defaultOnError,
+  'parseObjBytes must not mutate the global loading manager',
+);
 const stats = collectModelStats(object);
 assert.equal(stats.meshes, 1);
 assert.equal(stats.renderables, 1);

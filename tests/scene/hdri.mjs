@@ -61,6 +61,7 @@ for (const id of ENVIRONMENT_IDS) {
 const route = createHdriRoute();
 assert.equal(route.kind, 'prefix');
 assert.equal(route.path, HDRI_ROUTE);
+assert.equal(route.auth, 'anonymous');
 assert.equal(HDRI_ROUTE, '/dsh-3d-viewer/hdri');
 // The host matcher accepts `pathname === prefix || pathname.startsWith(prefix + '/')`,
 // so a registered trailing slash would never match a file under it.

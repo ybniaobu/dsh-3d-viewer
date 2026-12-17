@@ -9,7 +9,7 @@ import {
   orbitByKey,
   updateClipPlanes,
 } from './camera.js';
-import { DEFAULT_ENVIRONMENT, createEnvironment } from './environment.js';
+import { DEFAULT_ENVIRONMENT, createEnvironment, normalizeEnvironmentId } from './environment.js';
 import { createGround } from './ground.js';
 import { createLighting } from './lighting.js';
 import { createMaterialController } from './materials.js';
@@ -24,6 +24,7 @@ import { followViewportTone } from './theme-background.js';
 import { ViewerError } from './viewer-error.js';
 
 const AUTO_ROTATE_SECONDS = 15;
+const ENVIRONMENT_READY_TIMEOUT_MS = 30_000;
 // Positive theta moves the camera clockwise when viewed from above.
 const AUTO_ROTATE_RADIANS_PER_SECOND = (Math.PI * 2) / AUTO_ROTATE_SECONDS;
 const PERSPECTIVE_FOV = 38;
@@ -51,7 +52,13 @@ const CAMERA_VIEWS = Object.freeze({
  * @param {HTMLElement} host Element that will own the canvas.
  * @param {import('three').Object3D} object Parsed FBX graph.
  * @param {ReturnType<import('../core/model.js').collectModelStats>} stats Model bounds and counts.
- * @param {{ ariaLabel?: string, environment?: string, onContextLost?: () => void }} [options] Localized accessibility text, initial IBL environment, and context-loss callback.
+ * @param {{
+ *   ariaLabel?: string,
+ *   environment?: string,
+ *   onContextLost?: () => void,
+ *   onEnvironmentApplied?: (id: string) => void,
+ *   onEnvironmentError?: (id: string, error: unknown) => void,
+ * }} [options] Localized accessibility text, initial IBL environment, and lifecycle callbacks.
  * Animation listeners receive a reused state object; read it synchronously.
  * Camera listeners likewise receive a reused quaternion object.
  * @returns {{
@@ -284,22 +291,44 @@ export function createSceneView(host, object, stats, options = {}) {
   // finishes after the model is already framed: PMREM leaves its own render
   // target bound, and the view repaints once the target is applied.
   let resolveEnvironmentReady;
+  let environmentTimer = 0;
+  const clearEnvironmentTimer = () => {
+    if (environmentTimer !== 0) {
+      clearTimeout(environmentTimer);
+      environmentTimer = 0;
+    }
+  };
   const environmentReady = new Promise((resolve) => {
     resolveEnvironmentReady = resolve;
   });
+  const initialEnvironment = normalizeEnvironmentId(options.environment ?? DEFAULT_ENVIRONMENT);
+  environmentTimer = setTimeout(() => {
+    environmentTimer = 0;
+    if (disposed) return;
+    resolveEnvironmentReady();
+    options.onEnvironmentError?.(
+      initialEnvironment,
+      new Error(`The "${initialEnvironment}" environment did not finish loading in time.`),
+    );
+  }, ENVIRONMENT_READY_TIMEOUT_MS);
+  cleanups.push(clearEnvironmentTimer);
 
   const environment = createEnvironment({
     renderer,
     scene,
     cache: poolEntry.environment,
-    onReady: () => {
+    onReady: (id) => {
+      clearEnvironmentTimer();
       resolveEnvironmentReady();
       renderer.setRenderTarget(null);
       loop.invalidate();
+      options.onEnvironmentApplied?.(id);
     },
-    onError: () => {
+    onError: (error, id) => {
       // A failed HDRI must not keep the view on its loading overlay forever.
+      clearEnvironmentTimer();
       resolveEnvironmentReady();
+      options.onEnvironmentError?.(id ?? initialEnvironment, error);
     },
   });
   cleanups.push(() => environment.dispose());
@@ -563,6 +592,7 @@ export function createSceneView(host, object, stats, options = {}) {
       cancelAnimationFrame(cameraFrame);
       cameraFrame = 0;
     }
+    clearEnvironmentTimer();
     resolveEnvironmentReady();
 
     loop.dispose();
@@ -597,6 +627,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   cleanups.push(() => {
     if (cameraFrame !== 0) cancelAnimationFrame(cameraFrame);
+    clearEnvironmentTimer();
     resizeObserver?.disconnect();
     intersectionObserver?.disconnect();
     window.removeEventListener('resize', resize);

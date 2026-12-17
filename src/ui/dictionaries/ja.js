@@ -36,6 +36,7 @@ export const ja = {
   loadTimeout: 'モデルは {seconds} 秒以内に読み込みを完了できませんでした。',
   webglUnavailable: 'このブラウザまたはデバイスでは WebGL 2 コンテキストを作成できないため、3D モデルを表示できません。',
   webglContextLost: 'WebGL コンテキストが繰り返し失われました。グラフィックスを多用する他のタブを閉じてから再試行してください。',
+  environmentFailed: '選択した環境を読み込めませんでした。モデルは代替の照明を使用しています。',
   renderFailed: '3D シーンを初期化できませんでした。',
   retry: '再試行',
   controls: '3D ビュー操作',

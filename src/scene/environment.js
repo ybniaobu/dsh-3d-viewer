@@ -37,6 +37,7 @@ export const ENVIRONMENT_ROTATIONS = Object.freeze({
 
 /** Host route that serves the packaged `.hdr` files. Mirrors `index.js`. */
 const HDRI_ROUTE = '/dsh-3d-viewer/hdri/';
+const HDRI_FETCH_TIMEOUT_MS = 30_000;
 
 /**
  * Package version, injected by `build.mjs` so an upgrade changes the URL.
@@ -85,11 +86,27 @@ export function hdriUrl(id) {
 async function fetchHdriBytes(id) {
   if (typeof fetch !== 'function') throw new Error('fetch is unavailable');
 
-  const response = await fetch(hdriUrl(id), { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`The HDRI route answered HTTP ${response.status} for "${id}".`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HDRI_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(hdriUrl(id), {
+      credentials: 'same-origin',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`The HDRI route answered HTTP ${response.status} for "${id}".`);
+    }
+    return await response.arrayBuffer();
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        `The HDRI fetch for "${id}" did not finish within ${HDRI_FETCH_TIMEOUT_MS / 1000} seconds.`,
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  return response.arrayBuffer();
 }
 
 /** One shared byte promise per environment, so a viewer can start early. */
@@ -180,8 +197,8 @@ async function decodeEnvironmentTexture(buffer) {
  *   scene: import('three').Scene,
  *   intensities?: Record<string, number>,
  *   rotations?: Record<string, number>,
- *   onReady?: () => void,
- *   onError?: (error: unknown) => void,
+ *   onReady?: (id: string) => void,
+ *   onError?: (error: unknown, id: string) => void,
  *   cache?: {
  *     targets: Map<string, import('three').WebGLRenderTarget>,
  *     pending: Map<string, Promise<import('three').WebGLRenderTarget | null>>,
@@ -338,7 +355,7 @@ export function createEnvironment({
     const cached = targets.get(next);
     if (cached !== undefined) {
       applyTarget(next, cached);
-      onReady?.();
+      onReady?.(next);
       return true;
     }
 
@@ -351,7 +368,7 @@ export function createEnvironment({
         if (current) requestedId = activeId;
         if (current) {
           try {
-            onError?.(new Error(`Could not apply the "${next}" environment.`));
+            onError?.(new Error(`Could not apply the "${next}" environment.`), next);
           } catch (callbackError) {
             console.error('[dsh-3d-viewer] Environment error listener failed.', callbackError);
           }
@@ -361,7 +378,7 @@ export function createEnvironment({
       if (requestedId !== next) return;
 
       applyTarget(next, target);
-      onReady?.();
+      onReady?.(next);
     });
     return true;
   }

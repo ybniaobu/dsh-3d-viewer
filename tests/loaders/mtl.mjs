@@ -102,6 +102,27 @@ assert.equal(absoluteLoaded.object.children.find((child) => child.isMesh).materi
 absoluteLoaded.assets.dispose();
 disposeObject(absoluteLoaded.object);
 
+const multiReads = [];
+const multiObj = obj.replace('mtllib test.mtl', 'mtllib missing.mtl test.mtl');
+const multiLoaded = await loadModelBytes(encoder.encode(multiObj), 'obj', {
+  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  readWorkspaceFile: async (_address, path) => {
+    multiReads.push(path);
+    if (path === 'test.mtl') {
+      return {
+        ok: true,
+        value: { data: encoder.encode(mtl), absolutePath: 'F:/workspace/samples/test.mtl' },
+      };
+    }
+    return { ok: false, error: { message: `missing ${path}` } };
+  },
+});
+assert.deepEqual(multiReads, ['missing.mtl', 'test.mtl'], 'multiple mtllib names must be tried');
+assert.ok(multiLoaded.assets, 'the second mtllib entry should load');
+assert.equal(multiLoaded.object.children.find((child) => child.isMesh).material.name, 'red');
+multiLoaded.assets.dispose();
+disposeObject(multiLoaded.object);
+
 console.log('OBJ MTL loading verified:', {
   reads: reads.map((read) => read.path),
   absoluteFallbackReads: absoluteReads,

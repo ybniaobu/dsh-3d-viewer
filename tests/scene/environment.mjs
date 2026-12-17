@@ -51,8 +51,9 @@ function fakeTarget() {
       targets.set(id, target);
       return target;
     },
-    onReady() {
+    onReady(id) {
       ready += 1;
+      assert.equal(id, 'nature');
     },
   });
 
@@ -125,8 +126,9 @@ function fakeTarget() {
       created += 1;
       return target;
     },
-    onError() {
+    onError(_error, id) {
       failed += 1;
+      assert.equal(id, 'nature');
     },
   });
 

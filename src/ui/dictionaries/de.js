@@ -36,6 +36,7 @@ export const de = {
   loadTimeout: 'Das Modell wurde nicht innerhalb von {seconds} Sekunden geladen.',
   webglUnavailable: 'Dieser Browser oder dieses Gerät kann keinen WebGL-2-Kontext erstellen; das 3D-Modell kann nicht angezeigt werden.',
   webglContextLost: 'Der WebGL-Kontext ging wiederholt verloren. Schließen Sie andere grafikintensive Tabs und versuchen Sie es erneut.',
+  environmentFailed: 'Die ausgewählte Umgebung konnte nicht geladen werden. Das Modell verwendet die Ersatzbeleuchtung.',
   renderFailed: 'Die 3D-Szene konnte nicht initialisiert werden.',
   retry: 'Erneut versuchen',
   controls: '3D-Ansichtssteuerung',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  clearTexturePreviewCache,
   getCachedPreview,
   previewCacheBudget,
   previewCacheKey,
@@ -39,6 +40,9 @@ for (let index = 0; index < 5; index += 1) {
 }
 assert.equal(getCachedPreview(key('evict-0.exr')), null, 'the oldest entry is evicted');
 assert.notEqual(getCachedPreview(key('evict-4.exr')), null);
+
+clearTexturePreviewCache();
+assert.equal(getCachedPreview(key('evict-4.exr')), null, 'cache cleanup clears every entry');
 
 console.log('Texture preview cache verified:', {
   highBudget: previewCacheBudget({ deviceMemory: 8 }),

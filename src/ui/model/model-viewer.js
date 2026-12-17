@@ -126,6 +126,7 @@ function ModelViewer(props) {
     ...loadViewerPreferences(),
   }));
   const [attempt, setAttempt] = React.useState(0);
+  const [environmentFailure, setEnvironmentFailure] = React.useState(null);
   const hostRef = React.useRef(null);
   const viewRef = React.useRef(null);
   const contextLossRetriesRef = React.useRef(0);
@@ -145,6 +146,7 @@ function ModelViewer(props) {
 
   React.useEffect(() => {
     contextLossRetriesRef.current = 0;
+    setEnvironmentFailure(null);
   }, [data, format, renderer?.revision]);
 
   React.useEffect(() => {
@@ -322,6 +324,16 @@ function ModelViewer(props) {
         view = runtime.createSceneView(host, model, nextStats, {
           ariaLabel: tRef.current('canvasLabel'),
           environment: current.environment,
+          onEnvironmentApplied: (id) => {
+            if (!disposed && settingsRef.current.environment === id) {
+              setEnvironmentFailure(null);
+            }
+          },
+          onEnvironmentError: (id) => {
+            if (!disposed && settingsRef.current.environment === id) {
+              setEnvironmentFailure(id);
+            }
+          },
           onContextLost: () => {
             if (disposed) return;
             if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
@@ -429,6 +441,7 @@ function ModelViewer(props) {
   }, [settings]);
 
   const updateSettings = (patch) => {
+    if (patch.environment !== undefined) setEnvironmentFailure(null);
     setSettings((previous) => {
       const next = { ...previous, ...patch };
       saveViewerPreferences(next);
@@ -438,6 +451,7 @@ function ModelViewer(props) {
 
   const retry = () => {
     contextLossRetriesRef.current = 0;
+    setEnvironmentFailure(null);
     setRuntime(loadingState());
     setAttempt((value) => value + 1);
   };
@@ -448,6 +462,7 @@ function ModelViewer(props) {
     t,
     view: viewRef.current,
     settings,
+    environmentFailure,
     runtime,
     hostRef,
     onSettingsChange: updateSettings,

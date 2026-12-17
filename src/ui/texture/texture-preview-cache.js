@@ -85,3 +85,15 @@ export function setCachedPreview(key, preview) {
   cachedBytes += size;
   return true;
 }
+
+/** Release every cached texture preview, for example when the plugin deactivates. */
+export function clearTexturePreviewCache() {
+  for (const entry of entries.values()) entry.dispose?.();
+  entries.clear();
+  cachedBytes = 0;
+}
+
+const CACHE_CLEANUP_KEY = '__DSH3D_VIEWER_CACHE_CLEANUPS__';
+const cacheCleanups = globalThis[CACHE_CLEANUP_KEY] ?? new Set();
+globalThis[CACHE_CLEANUP_KEY] = cacheCleanups;
+cacheCleanups.add(clearTexturePreviewCache);

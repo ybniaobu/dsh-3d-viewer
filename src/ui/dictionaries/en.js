@@ -36,6 +36,7 @@ export const en = {
   loadTimeout: 'The model did not finish loading within {seconds} seconds.',
   webglUnavailable: 'This browser or device cannot create a WebGL 2 context, so the 3D model cannot be shown.',
   webglContextLost: 'The WebGL context was lost repeatedly. Close other graphics-heavy tabs, then try again.',
+  environmentFailed: 'The selected environment could not be loaded. The model is using fallback lighting.',
   renderFailed: 'The 3D scene could not be initialized.',
   retry: 'Try again',
   controls: '3D view controls',

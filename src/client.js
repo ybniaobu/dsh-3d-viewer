@@ -1,7 +1,7 @@
 import { FORMAT_ENTRIES } from './core/formats.js';
 import { TEXTURE_FORMAT_ENTRIES } from './core/texture-formats.js';
 import { asyncChunk } from './core/chunk-require.js';
-import { readDocumentBytes } from './client/document-bytes.js';
+import { clearDocumentBytesCache, readDocumentBytes } from './client/document-bytes.js';
 import { VIEWER_COMPONENTS } from './ui/model/model-viewer.js';
 import { createLazyTextureViewer } from './ui/texture/lazy-texture-viewer.js';
 import { en } from './ui/dictionaries/en.js';
@@ -11,6 +11,7 @@ import { loadViewerRuntime } from './ui/viewer-runtime.js';
 
 const NS = 'dsh3dViewer';
 const BODY_SLOT = 'sidebar.right.tab.document';
+const CACHE_CLEANUP_KEY = '__DSH3D_VIEWER_CACHE_CLEANUPS__';
 const STYLE_RETRY_LIMIT = 3;
 const STYLE_RETRY_DELAY_MS = 1500;
 const EXTRA_LOCALE_CHUNKS = Object.freeze({
@@ -27,6 +28,25 @@ export const inject = ['documentPreviews', 'slots', 'locale', 'remote', 'remote.
 function hasAsyncLoader() {
   const loader = globalThis.__DSH3DV_REQUIRE__;
   return loader !== undefined && typeof loader.async === 'function';
+}
+
+/**
+ * Release module-level caches, including lazy chunks that registered a cleanup.
+ *
+ * @returns {void}
+ */
+function clearViewerCaches() {
+  clearDocumentBytesCache();
+  const cleanups = globalThis[CACHE_CLEANUP_KEY];
+  if (cleanups instanceof Set) {
+    for (const cleanup of cleanups) {
+      try {
+        cleanup();
+      } catch {
+        // A cache cleanup must not keep the plugin from deactivating.
+      }
+    }
+  }
 }
 
 /**
@@ -185,6 +205,7 @@ export async function apply(ctx) {
       activation.styleRetryTimer = null;
     }
     activation.styleAttempts = 0;
+    clearViewerCaches();
   }, 'dsh-3d-viewer: lazy assets');
 
   if (typeof ctx.locale.subscribe === 'function') {
