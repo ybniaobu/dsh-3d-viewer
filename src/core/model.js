@@ -547,6 +547,9 @@ export function disposeObject(root) {
   for (const texture of textures) {
     const source = texture.image?.src;
     if (typeof source === 'string' && source.startsWith('blob:')) blobUrls.add(source);
+    if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) {
+      texture.image.close?.();
+    }
     texture.dispose();
   }
 

@@ -33,6 +33,26 @@ const IMAGE_LOADER = new ImageLoader(new LoadingManager());
 /** Lazily fetched TGA/EXR decoder chunks. */
 const textureChunkPromises = new Map();
 
+const MAX_PREPARE_CONCURRENCY = 4;
+const LOW_PREPARE_CONCURRENCY = 2;
+
+/**
+ * Bound texture reads and decodes so a large model cannot start all of its
+ * sidecars at once. Low-memory devices get a smaller working set.
+ *
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Navigator-like capability source.
+ * @returns {number} Concurrent prepare limit.
+ */
+function prepareConcurrency(navigatorLike = globalThis.navigator) {
+  const memory = Number(navigatorLike?.deviceMemory);
+  const cores = Number(navigatorLike?.hardwareConcurrency);
+  if ((Number.isFinite(memory) && memory > 0 && memory <= 4)
+    || (Number.isFinite(cores) && cores > 0 && cores <= 4)) {
+    return LOW_PREPARE_CONCURRENCY;
+  }
+  return MAX_PREPARE_CONCURRENCY;
+}
+
 /**
  * @param {string} path Texture path.
  * @returns {'tga' | 'exr' | 'hdr' | null} Specialized decoder, if any.
@@ -264,10 +284,58 @@ export class WorkspaceTextureLoader extends Loader {
     this.totalSourceBytes = 0;
     this.totalDecodedBytes = 0;
     this.totalTextureBudget = totalTextureBudget();
+    this.prepareConcurrency = prepareConcurrency();
+    this.activePrepares = 0;
+    this.prepareQueue = [];
+    this.limitReached = false;
     this.requestedKeys = new Set();
     this.decodedKeys = new Set();
     this.cache = new Map();
     this.warned = new Set();
+  }
+
+  /**
+   * Queue one shared source preparation behind the per-loader concurrency cap.
+   *
+   * @param {string} url Texture URL.
+   * @param {string | null} localPath Normalized workspace path, if local.
+   * @param {'tga' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
+   * @returns {Promise<object>} Shared image source.
+   */
+  enqueuePrepare(url, localPath, localFormat) {
+    return new Promise((resolve, reject) => {
+      this.prepareQueue.push({ url, localPath, localFormat, resolve, reject });
+      this.pumpPrepareQueue();
+    });
+  }
+
+  pumpPrepareQueue() {
+    while (this.activePrepares < this.prepareConcurrency && this.prepareQueue.length > 0) {
+      const job = this.prepareQueue.shift();
+      if (this.signal?.aborted === true || this.disposed?.() === true) {
+        job.reject(abortError('Texture loading was cancelled.'));
+        continue;
+      }
+      if (this.limitReached) {
+        const error = new Error('Texture loading stopped after exceeding the preview budget.');
+        error.code = 'resource-limit';
+        job.reject(error);
+        continue;
+      }
+      this.activePrepares += 1;
+      this.prepare(job.url, job.localPath, job.localFormat).then(
+        (descriptor) => {
+          this.activePrepares -= 1;
+          job.resolve(descriptor);
+          this.pumpPrepareQueue();
+        },
+        (error) => {
+          this.activePrepares -= 1;
+          job.reject(error);
+          this.pumpPrepareQueue();
+        },
+      );
+    }
   }
 
   /**
@@ -278,7 +346,11 @@ export class WorkspaceTextureLoader extends Loader {
    * @param {string} url Texture URL.
    * @param {string | null} localPath Normalized workspace path, if local.
    * @param {'tga' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
-   * @returns {Promise<{ kind: 'data', texture: Texture } | { kind: 'image', image: HTMLImageElement }>} Shared image source.
+   * @returns {Promise<
+   *   { kind: 'data', texture: Texture } |
+   *   { kind: 'image', image: HTMLImageElement } |
+   *   { kind: 'bitmap', image: ImageBitmap, blob: Blob, unflipped: Promise<ImageBitmap> | null }
+   * >} Shared image source.
    */
   async prepare(url, localPath, localFormat) {
     let blobUrl = null;
@@ -300,6 +372,7 @@ export class WorkspaceTextureLoader extends Loader {
         if (this.totalSourceBytes > this.totalTextureBudget) {
           const error = new Error('The texture source bytes exceed the preview total budget.');
           error.code = 'resource-limit';
+          this.limitReached = true;
           this.onLimit?.(error);
           throw error;
         }
@@ -321,6 +394,26 @@ export class WorkspaceTextureLoader extends Loader {
             throw abortError('Texture loading was cancelled.');
           }
           return { kind: 'data', texture: decoded };
+        }
+
+        const rasterFormat = textureFormatFromPath(localPath);
+        if ((rasterFormat === 'png' || rasterFormat === 'jpeg')
+          && typeof createImageBitmap === 'function') {
+          const preview = await decodeRasterPreview(rasterFormat, result.value.data, {
+            signal: this.signal,
+            imageOrientation: 'flipY',
+          });
+          if (this.signal?.aborted === true || this.disposed?.() === true) {
+            preview.image.close?.();
+            throw abortError('Texture loading was cancelled.');
+          }
+          validateDecodedTexture({ image: preview.image });
+          return {
+            kind: 'bitmap',
+            image: preview.image,
+            blob: preview.blob,
+            unflipped: null,
+          };
         }
 
         blobUrl = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(localPath) }));
@@ -367,7 +460,7 @@ export class WorkspaceTextureLoader extends Loader {
     }
     let entry = this.cache.get(key);
     if (entry === undefined) {
-      entry = this.prepare(resolvedUrl, localPath, localFormat);
+      entry = this.enqueuePrepare(resolvedUrl, localPath, localFormat);
       this.cache.set(key, entry);
       entry.catch(() => {
         if (this.cache.get(key) === entry) this.cache.delete(key);
@@ -381,6 +474,20 @@ export class WorkspaceTextureLoader extends Loader {
 
         if (descriptor.kind === 'data') {
           adoptTexture(texture, descriptor.texture, false);
+        } else if (descriptor.kind === 'bitmap') {
+          let image = descriptor.image;
+          if (texture.flipY === false) {
+            if (descriptor.unflipped === null) {
+              descriptor.unflipped = createImageBitmap(descriptor.blob, {
+                imageOrientation: 'none',
+              });
+            }
+            image = await descriptor.unflipped;
+            if (this.signal?.aborted === true || this.disposed?.() === true) return;
+          }
+          texture.image = image;
+          texture.flipY = false;
+          texture.needsUpdate = true;
         } else {
           texture.image = descriptor.image;
           texture.needsUpdate = true;
@@ -393,6 +500,7 @@ export class WorkspaceTextureLoader extends Loader {
           if (this.totalDecodedBytes > this.totalTextureBudget) {
             const error = new Error('The decoded texture bytes exceed the preview total budget.');
             error.code = 'resource-limit';
+            this.limitReached = true;
             this.onLimit?.(error);
             throw error;
           }
@@ -438,9 +546,21 @@ export class WorkspaceTextureLoader extends Loader {
   }
 
   disposeCache() {
+    while (this.prepareQueue.length > 0) {
+      this.prepareQueue.shift().reject(abortError('Texture loading was cancelled.'));
+    }
     for (const entry of this.cache.values()) {
       entry.then((descriptor) => {
         if (descriptor?.kind === 'data') descriptor.texture.dispose();
+        else if (descriptor?.kind === 'bitmap') {
+          descriptor.image.close?.();
+          if (descriptor.unflipped !== null) {
+            Promise.resolve(descriptor.unflipped).then(
+              (image) => image?.close?.(),
+              () => {},
+            );
+          }
+        }
       }, () => {});
     }
     this.cache.clear();

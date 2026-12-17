@@ -1,4 +1,4 @@
-import { Box3, LoadingManager, Vector3 } from 'three';
+import { Box3, Cache, ImageBitmapLoader, LoadingManager, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   abortError,
@@ -187,7 +187,11 @@ function createAssets() {
     },
     dispose() {
       disposed = true;
-      for (const url of blobUrls) URL.revokeObjectURL(url);
+      for (const url of blobUrls) {
+        Cache.remove(`image:${url}`);
+        Cache.remove(`image-bitmap:${url}`);
+        URL.revokeObjectURL(url);
+      }
       blobUrls.clear();
     },
   };
@@ -390,6 +394,12 @@ export async function loadGltfModel(data, options = {}) {
       // must not fall through to a page-relative or remote HTTP request.
       return inlineAssetOrPlaceholder(url);
     });
+    if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+      manager.addHandler(
+        /\.(?:png|jpe?g)(?:[?#]|$)/iu,
+        new ImageBitmapLoader(manager),
+      );
+    }
 
     const gltf = await new Promise((resolve, reject) => {
       const loader = new GLTFLoader(manager);

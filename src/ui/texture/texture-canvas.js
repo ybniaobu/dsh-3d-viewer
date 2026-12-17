@@ -297,13 +297,13 @@ export function drawTexture(canvas, texture, runtime) {
   const width = image?.width;
   const height = image?.height;
   const bits = bitDepthFor(texture);
-  if (texture.userData?.dsh3dHdr === true) {
+  if (texture.userData?.dsh3dHdr === true || image?.data !== undefined) {
     try {
       const glPreview = runtime.createWebGlPreview(canvas, texture);
       return { width, height, bits, glPreview };
     } catch {
-      // Fall through to the CPU path when WebGL2 or the float upload is
-      // unavailable; the visible canvas has not been switched to WebGL.
+      // Fall through to the CPU path when WebGL2 or the upload is unavailable;
+      // the visible canvas has not been switched to WebGL.
     }
   }
 

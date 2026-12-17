@@ -11,8 +11,8 @@ import { assertTextureHeaderDimensions } from './texture-header.js';
  *
  * @param {'png' | 'jpeg'} format Raster format.
  * @param {Uint8Array | ArrayBuffer | string} data Complete image bytes.
- * @param {{ signal?: AbortSignal }} [options] Cancellation.
- * @returns {Promise<{ image: ImageBitmap, width: number, height: number }>} Decoded bitmap.
+ * @param {{ signal?: AbortSignal, imageOrientation?: 'none' | 'flipY' }} [options] Cancellation and decode orientation.
+ * @returns {Promise<{ image: ImageBitmap, width: number, height: number, blob: Blob }>} Decoded bitmap and temporary source blob.
  */
 export async function decodeRasterPreview(format, data, options = {}) {
   if (options.signal?.aborted === true) throw abortError();
@@ -26,7 +26,9 @@ export async function decodeRasterPreview(format, data, options = {}) {
     [bytes],
     { type: format === 'png' ? 'image/png' : 'image/jpeg' },
   );
-  const image = await createImageBitmap(blob);
+  const image = options.imageOrientation === 'flipY'
+    ? await createImageBitmap(blob, { imageOrientation: 'flipY' })
+    : await createImageBitmap(blob);
   try {
     assertTextureDimensions(image.width, image.height);
   } catch (error) {
@@ -37,5 +39,5 @@ export async function decodeRasterPreview(format, data, options = {}) {
     image.close?.();
     throw abortError();
   }
-  return { image, width: image.width, height: image.height };
+  return { image, width: image.width, height: image.height, blob };
 }

@@ -13,6 +13,7 @@ const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 uniform sampler2D u_texture;
 uniform float u_flip;
+uniform float u_hdr;
 in vec2 v_uv;
 out vec4 out_color;
 
@@ -25,6 +26,10 @@ vec3 toSrgb(vec3 color) {
 void main() {
   vec2 uv = vec2(v_uv.x, mix(v_uv.y, 1.0 - v_uv.y, u_flip));
   vec4 texel = texture(u_texture, uv);
+  if (u_hdr < 0.5) {
+    out_color = vec4(clamp(texel.rgb, 0.0, 1.0), clamp(texel.a, 0.0, 1.0));
+    return;
+  }
   vec3 color = min(max(texel.rgb, vec3(0.0)), vec3(1.0e30));
   color = color / (1.0 + color);
   if (color.r != color.r) color.r = 0.0;
@@ -80,7 +85,7 @@ function createProgram(gl) {
 }
 
 /**
- * @param {import('three').Texture} texture HDR texture.
+ * @param {import('three').Texture} texture Preview texture.
  * @returns {{ internalFormat: number, format: number, type: number }} WebGL texture format.
  */
 function textureFormat(texture) {
@@ -156,6 +161,7 @@ function createState() {
     const position = gl.getAttribLocation(program, 'a_position');
     const uniformTexture = gl.getUniformLocation(program, 'u_texture');
     const uniformFlip = gl.getUniformLocation(program, 'u_flip');
+    const uniformHdr = gl.getUniformLocation(program, 'u_hdr');
 
     buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -180,6 +186,7 @@ function createState() {
       buffer,
       textureObject,
       uniformFlip,
+      uniformHdr,
       owner: null,
     };
   } catch (error) {
@@ -227,7 +234,7 @@ function ensureTexture(state) {
  * @param {object} state WebGL state.
  * @param {HTMLCanvasElement} canvas Visible 2D preview canvas.
  * @param {CanvasRenderingContext2D} target Visible 2D context.
- * @param {import('three').Texture} texture HDR texture.
+ * @param {import('three').Texture} texture Preview texture.
  * @param {boolean} shared Whether the state is the shared context.
  * @returns {{ render: (flipY: boolean) => void, dispose: () => void }} Preview controls.
  */
@@ -238,16 +245,19 @@ function configurePreview(state, canvas, target, texture, shared) {
   const data = image?.data;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
     || data === undefined || data === null || data.length !== width * height * 4) {
-    throw new Error('The HDR texture is not RGBA.');
+    throw new Error('The preview texture is not RGBA.');
   }
 
-  const { source, gl, program, buffer, uniformFlip } = state;
+  const { source, gl, program, buffer, uniformFlip, uniformHdr } = state;
   const sourceFlipY = texture.flipY === true;
+  const hdr = texture.userData?.dsh3dHdr === true;
   const textureObject = ensureTexture(state);
   source.width = width;
   source.height = height;
   gl.bindTexture(gl.TEXTURE_2D, textureObject);
   const format = textureFormat(texture);
+  gl.useProgram(program);
+  gl.uniform1f(uniformHdr, hdr ? 1 : 0);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(
@@ -303,14 +313,15 @@ function configurePreview(state, canvas, target, texture, shared) {
 }
 
 /**
- * Render an HDR texture through a WebGL tone-mapping pass, then copy the
- * result into the existing 2D preview canvas. Keeping the visible canvas on
- * 2D preserves the current CSS zoom/pan and makes a CPU fallback possible.
+ * Render a DataTexture through WebGL, tone-mapping HDR data or passing
+ * through 8-bit RGBA data, then copy the result into the existing 2D preview
+ * canvas. Keeping the visible canvas on 2D preserves the current CSS zoom/pan
+ * and makes a CPU fallback possible.
  * The first context is reused across sequential previews; a concurrent preview
  * gets its own standalone context.
  *
  * @param {HTMLCanvasElement} canvas Visible 2D preview canvas.
- * @param {import('three').Texture} texture HDR texture.
+ * @param {import('three').Texture} texture Preview texture.
  * @returns {{ render: (flipY: boolean) => void, dispose: () => void }} Preview controls.
  */
 export function createWebGlPreview(canvas, texture) {
