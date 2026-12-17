@@ -164,7 +164,7 @@ function registerPreview(ctx, t, entry, component) {
         const runtime = await loadViewerRuntime();
         return runtime.readWorkspaceFile(ctx.remote, address, path, options);
       },
-      loadBytes: (address, signal) => readDocumentBytes(ctx, address, signal),
+      loadBytes: (address, signal, options) => readDocumentBytes(ctx, address, signal, options),
     }),
   }, component)), `dsh-3d-viewer: ${entry.label} viewer body`);
 }

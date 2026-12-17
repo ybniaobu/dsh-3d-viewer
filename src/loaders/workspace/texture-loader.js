@@ -349,7 +349,7 @@ export class WorkspaceTextureLoader extends Loader {
    * @returns {Promise<
    *   { kind: 'data', texture: Texture } |
    *   { kind: 'image', image: HTMLImageElement } |
-   *   { kind: 'bitmap', image: ImageBitmap, blob: Blob, unflipped: Promise<ImageBitmap> | null }
+   *   { kind: 'bitmap', image: ImageBitmap, unflipped: Promise<ImageBitmap> | null, localPath: string, rasterFormat: 'png' | 'jpeg' }
    * >} Shared image source.
    */
   async prepare(url, localPath, localFormat) {
@@ -411,8 +411,9 @@ export class WorkspaceTextureLoader extends Loader {
           return {
             kind: 'bitmap',
             image: preview.image,
-            blob: preview.blob,
             unflipped: null,
+            localPath,
+            rasterFormat,
           };
         }
 
@@ -478,9 +479,25 @@ export class WorkspaceTextureLoader extends Loader {
           let image = descriptor.image;
           if (texture.flipY === false) {
             if (descriptor.unflipped === null) {
-              descriptor.unflipped = createImageBitmap(descriptor.blob, {
-                imageOrientation: 'none',
-              });
+              descriptor.unflipped = (async () => {
+                const result = await readWithBasenameFallback(
+                  this.readFile,
+                  descriptor.localPath,
+                );
+                if (result === undefined || result.ok !== true) {
+                  throw new Error(result?.error?.message ?? 'The texture source is unavailable.');
+                }
+                const preview = await decodeRasterPreview(
+                  descriptor.rasterFormat,
+                  result.value.data,
+                  { signal: this.signal, imageOrientation: 'none' },
+                );
+                if (this.signal?.aborted === true || this.disposed?.() === true) {
+                  preview.image.close?.();
+                  throw abortError('Texture loading was cancelled.');
+                }
+                return preview.image;
+              })();
             }
             image = await descriptor.unflipped;
             if (this.signal?.aborted === true || this.disposed?.() === true) return;

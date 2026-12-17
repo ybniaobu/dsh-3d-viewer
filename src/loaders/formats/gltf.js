@@ -171,7 +171,7 @@ function collectGltfUris(jsonText) {
   return [...entries.values()];
 }
 
-function createAssets() {
+function createAssets(onDispose) {
   const blobUrls = new Set();
   let disposed = false;
   return {
@@ -193,8 +193,46 @@ function createAssets() {
         URL.revokeObjectURL(url);
       }
       blobUrls.clear();
+      onDispose?.();
     },
   };
+}
+
+/**
+ * Cheap predicate used before paying for a whole-scene bounding box.
+ *
+ * @param {import('three').Object3D} child Scene node.
+ * @returns {boolean} Whether the node could be a baked shadow plane.
+ */
+function isBakedShadowPlaneCandidate(child) {
+  if (child.isMesh !== true || child.isSkinnedMesh === true) return false;
+
+  const geometry = child.geometry;
+  const position = geometry?.getAttribute?.('position');
+  if (position === undefined || position.count > 8) return false;
+
+  const index = geometry.getIndex();
+  const triangles = (index === null ? position.count : index.count) / 3;
+  if (triangles > 4) return false;
+
+  const material = child.material;
+  const materials = Array.isArray(material) ? material : null;
+  const transparent = materials === null
+    ? material !== null && material !== undefined
+      && (material.transparent === true || material.opacity < 1)
+    : materials.some((entry) => entry !== null && entry !== undefined
+      && (entry.transparent === true || entry.opacity < 1));
+  if (!transparent) return false;
+
+  let label = child.name ?? '';
+  if (materials === null) {
+    if (material?.name) label += ` ${material.name}`;
+  } else {
+    for (const entry of materials) {
+      if (entry?.name) label += ` ${entry.name}`;
+    }
+  }
+  return /plane|shadow|ground|contact|bake/iu.test(label);
 }
 
 /**
@@ -209,6 +247,12 @@ function createAssets() {
  * @returns {number} Number of hidden meshes.
  */
 export function hideBakedShadowPlanes(object) {
+  let hasCandidate = false;
+  object.traverse((child) => {
+    if (!hasCandidate && isBakedShadowPlaneCandidate(child)) hasCandidate = true;
+  });
+  if (!hasCandidate) return 0;
+
   object.updateMatrixWorld(true);
   const modelBox = new Box3().setFromObject(object);
   const modelSize = modelBox.getSize(new Vector3());
@@ -220,34 +264,7 @@ export function hideBakedShadowPlanes(object) {
 
   let hidden = 0;
   object.traverse((child) => {
-    if (child.isMesh !== true || child.isSkinnedMesh === true) return;
-
-    const geometry = child.geometry;
-    const position = geometry?.getAttribute?.('position');
-    if (position === undefined || position.count > 8) return;
-
-    const index = geometry.getIndex();
-    const triangles = (index === null ? position.count : index.count) / 3;
-    if (triangles > 4) return;
-
-    const material = child.material;
-    const materials = Array.isArray(material) ? material : null;
-    const transparent = materials === null
-      ? material !== null && material !== undefined
-        && (material.transparent === true || material.opacity < 1)
-      : materials.some((entry) => entry !== null && entry !== undefined
-        && (entry.transparent === true || entry.opacity < 1));
-    if (!transparent) return;
-
-    let label = child.name ?? '';
-    if (materials === null) {
-      if (material?.name) label += ` ${material.name}`;
-    } else {
-      for (const entry of materials) {
-        if (entry?.name) label += ` ${entry.name}`;
-      }
-    }
-    if (/plane|shadow|ground|contact|bake/iu.test(label) === false) return;
+    if (!isBakedShadowPlaneCandidate(child)) return;
 
     childBox.setFromObject(child);
     childBox.getSize(childSize);
@@ -282,8 +299,9 @@ export function hideBakedShadowPlanes(object) {
  */
 export async function loadGltfModel(data, options = {}) {
   const onWarn = options.onWarn ?? warn;
-  const assets = createAssets();
   const blobs = new Map();
+  const imageBlobs = new Map();
+  const assets = createAssets(() => imageBlobs.clear());
 
   try {
     let jsonText = null;
@@ -348,10 +366,12 @@ export async function loadGltfModel(data, options = {}) {
               }
               if (stopError !== null) return;
               if (controller.signal.aborted) throw abortError();
-              const blob = URL.createObjectURL(new Blob([result.value.data], {
+              const sourceBlob = new Blob([result.value.data], {
                 type: entry.kind === 'image' ? mimeOf(entry.path) : 'application/octet-stream',
-              }));
+              });
+              const blob = URL.createObjectURL(sourceBlob);
               assets.track(blob);
+              if (entry.kind === 'image') imageBlobs.set(blob, sourceBlob);
               for (const alias of entry.aliases) blobs.set(alias, blob);
             } else if (entry.kind === 'image') {
               onWarn(`[dsh-3d-viewer] Could not read glTF image "${entry.uri}"; using a white texture.`);
@@ -395,10 +415,33 @@ export async function loadGltfModel(data, options = {}) {
       return inlineAssetOrPlaceholder(url);
     });
     if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
-      manager.addHandler(
-        /\.(?:png|jpe?g)(?:[?#]|$)/iu,
-        new ImageBitmapLoader(manager),
-      );
+      const fallbackLoader = new ImageBitmapLoader(manager);
+      manager.addHandler(/\.(?:png|jpe?g)(?:[?#]|$)/iu, {
+        isImageBitmapLoader: true,
+        load(url, onLoad, onProgress, onError) {
+          const resolved = manager.resolveURL(url);
+          const sourceBlob = imageBlobs.get(resolved);
+          if (sourceBlob === undefined) {
+            fallbackLoader.load(url, onLoad, onProgress, onError);
+            return;
+          }
+          manager.itemStart(resolved);
+          createImageBitmap(sourceBlob, {
+            premultiplyAlpha: 'none',
+            colorSpaceConversion: 'none',
+          }).then(
+            (image) => {
+              manager.itemEnd(resolved);
+              onLoad(image);
+            },
+            (error) => {
+              manager.itemError(resolved);
+              manager.itemEnd(resolved);
+              onError(error);
+            },
+          );
+        },
+      });
     }
 
     const gltf = await new Promise((resolve, reject) => {
@@ -426,6 +469,7 @@ export async function loadGltfModel(data, options = {}) {
       }
     });
 
+    imageBlobs.clear();
     const object = gltf.scene;
     object.animations = Array.isArray(gltf.animations) ? gltf.animations : [];
     hideBakedShadowPlanes(object);

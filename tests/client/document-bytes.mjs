@@ -29,6 +29,12 @@ const ctx = {
 };
 
 const controller = new AbortController();
+const probed = await readDocumentBytes(ctx, address, controller.signal, { versionOnly: true });
+assert.equal(probed.ok, true);
+assert.equal(probed.value.version, 'v1');
+assert.equal(probed.value.versionOnly, true);
+assert.equal(reads, 0, 'a version probe must not read the complete file');
+
 const first = await readDocumentBytes(ctx, address, controller.signal);
 assert.equal(first.ok, true);
 assert.equal(first.value.transferable, false, 'cached root bytes cannot be detached by a worker');

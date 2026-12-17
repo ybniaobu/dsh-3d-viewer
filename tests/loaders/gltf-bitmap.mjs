@@ -13,10 +13,16 @@ if (typeof globalThis.ProgressEvent === 'undefined') {
 }
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
+const originalFetch = globalThis.fetch;
 const calls = [];
+let fetches = 0;
 globalThis.createImageBitmap = async (blob, options) => {
   calls.push({ type: blob.type, options });
   return { width: 2, height: 2, close() {} };
+};
+globalThis.fetch = async (...args) => {
+  fetches += 1;
+  return originalFetch(...args);
 };
 
 const png = new Uint8Array(24);
@@ -57,6 +63,7 @@ try {
     }),
   });
   assert.equal(calls.length, 1, 'local glTF PNG images should use the ImageBitmap loader');
+  assert.equal(fetches, 1, 'only the buffer may use fetch; the prefetched image Blob must not');
   assert.equal(calls[0].type, 'image/png');
   assert.equal(calls[0].options?.imageOrientation ?? 'none', 'none');
   const materials = [];
@@ -68,6 +75,8 @@ try {
 } finally {
   if (originalCreateImageBitmap === undefined) delete globalThis.createImageBitmap;
   else globalThis.createImageBitmap = originalCreateImageBitmap;
+  if (originalFetch === undefined) delete globalThis.fetch;
+  else globalThis.fetch = originalFetch;
 }
 
 console.log('glTF ImageBitmap texture path verified.');

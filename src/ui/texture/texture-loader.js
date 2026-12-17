@@ -7,7 +7,7 @@ import { loadViewerRuntime } from '../viewer-runtime.js';
  * @param {{
  *   directData: Uint8Array | ArrayBuffer | string | null | undefined,
  *   renderer: object | null,
- *   loadBytes: ((address: string, signal: AbortSignal) => Promise<object>) | null,
+ *   loadBytes: ((address: string, signal: AbortSignal, options?: object) => Promise<object>) | null,
  *   address: string | null,
  *   signal: AbortSignal,
  * }} options Texture source inputs.
@@ -39,6 +39,31 @@ export async function readTextureSource({
     throw new Error('The texture file has no content.');
   }
   return { bytes, version, transferable };
+}
+
+/**
+ * Ask the workspace for a texture's current version without reading its
+ * complete bytes. This lets a cached preview answer from metadata alone.
+ *
+ * @param {{
+ *   renderer: object | null,
+ *   loadBytes: ((address: string, signal: AbortSignal, options?: object) => Promise<object>) | null,
+ *   address: string | null,
+ *   signal: AbortSignal,
+ * }} options Texture source inputs.
+ * @returns {Promise<unknown>} Version when the probe is available, otherwise undefined.
+ */
+export async function readTextureVersion({ renderer, loadBytes, address, signal }) {
+  if (renderer === null || typeof loadBytes !== 'function' || typeof address !== 'string') {
+    return undefined;
+  }
+  try {
+    const result = await loadBytes(address, signal, { versionOnly: true });
+    return result?.ok === true ? result.value?.version : undefined;
+  } catch (error) {
+    if (signal?.aborted === true) throw error;
+    return undefined;
+  }
 }
 
 /**

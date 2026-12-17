@@ -354,9 +354,10 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
  * @param {import('@deepseek-ai/cordis').Context} ctx Owning Client context.
  * @param {string} address Document resource address.
  * @param {AbortSignal} signal Cancellation signal for the tab.
+ * @param {{ versionOnly?: boolean }} [options] Ask for a cheap version probe without reading bytes.
  * @returns {Promise<object>} Workspace `readBytes` result.
  */
-export async function readDocumentBytes(ctx, address, signal) {
+export async function readDocumentBytes(ctx, address, signal, options = {}) {
   const parsed = parseFileAddress(address);
   if (parsed === undefined) {
     return failure(new Error(`Not a session file address: ${String(address)}`));
@@ -371,6 +372,35 @@ export async function readDocumentBytes(ctx, address, signal) {
   }
 
   const key = `${parsed.sessionId}\n${parsed.path}`;
+  if (options?.versionOnly === true) {
+    if (typeof workspaceFiles.stat !== 'function') {
+      return failure(new Error('The workspace version probe is unavailable.'));
+    }
+    try {
+      const stat = await workspaceFiles.stat(parsed.sessionId, parsed.path, signal);
+      let info;
+      if (stat?.ok === true) info = stat.value;
+      else if (stat !== null
+        && typeof stat === 'object'
+        && stat.ok === undefined
+        && typeof stat.bytes === 'number') {
+        info = stat;
+      }
+      if (info?.version !== undefined) {
+        return {
+          ok: true,
+          value: {
+            version: info.version,
+            versionOnly: true,
+            ...(typeof info.bytes === 'number' ? { bytes: info.bytes } : {}),
+          },
+        };
+      }
+      return failure(new Error(stat?.error?.message ?? 'The file version is unavailable.'));
+    } catch (error) {
+      return failure(error);
+    }
+  }
   let info;
   if (typeof workspaceFiles.stat === 'function') {
     try {

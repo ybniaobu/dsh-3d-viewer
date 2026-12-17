@@ -10,7 +10,7 @@ import {
   setCachedPreview,
 } from './texture-preview-cache.js';
 import { contextFor, drawPreviewImage, drawTexture } from './texture-canvas.js';
-import { decodeTexturePreview, readTextureSource } from './texture-loader.js';
+import { decodeTexturePreview, readTextureSource, readTextureVersion } from './texture-loader.js';
 import { zoomAtCenter } from './texture-zoom.js';
 export { textureImageData } from './texture-canvas.js';
 
@@ -18,6 +18,9 @@ const h = React.createElement;
 const MAX_TEXTURE_ZOOM = 16;
 const KEY_ZOOM_FACTOR = 1.25;
 const KEY_PAN_STEP = 40;
+// Capturing a WebGL preview reads the canvas back into a full CPU ImageData.
+// Keep that one-time cost and cached copy bounded for large TGA/EXR/HDR files.
+const MAX_GL_PREVIEW_CACHE_BYTES = 16 * 1024 * 1024;
 
 /**
  * Run work while the browser is idle, with a timer fallback.
@@ -169,21 +172,7 @@ function TextureViewer(props) {
       sourceImageRef.current = null;
       try {
         const activeRenderer = rendererRef.current;
-        const { bytes, version, transferable } = await readTextureSource({
-          directData,
-          renderer: activeRenderer,
-          loadBytes: loadBytesRef.current,
-          address: addressRef.current,
-          signal: controller.signal,
-        });
-
-        const cacheKey = activeRenderer !== null
-          && version !== undefined
-          && addressRef.current !== null
-          ? previewCacheKey(addressRef.current, version, format)
-          : null;
-        const cached = cacheKey === null ? null : acquireCachedPreview(cacheKey);
-        if (cached !== null) {
+        const displayCached = (cached, cachedVersion) => {
           if (disposed || controller.signal.aborted) {
             releaseCachedPreview(cached);
             return;
@@ -195,7 +184,7 @@ function TextureViewer(props) {
             drawPreviewImage(canvasRef.current, cached.image);
             glPreviewRef.current = null;
             sourceImageRef.current = null;
-            activeRenderer?.loaded?.(version);
+            activeRenderer?.loaded?.(cachedVersion);
             resetView();
             setFlipY(false);
             setState({
@@ -205,13 +194,67 @@ function TextureViewer(props) {
               height: cached.height,
               bits: cached.bits,
             });
-            return;
           } catch (error) {
             releaseCachedPreview(cached);
             cachedLeaseRef.current = null;
             imageRef.current = null;
             bitmapOwnedRef.current = false;
             throw error;
+          }
+        };
+
+        let version;
+        let cacheKey = null;
+        if (activeRenderer !== null && addressRef.current !== null) {
+          version = await readTextureVersion({
+            renderer: activeRenderer,
+            loadBytes: loadBytesRef.current,
+            address: addressRef.current,
+            signal: controller.signal,
+          });
+          if (disposed || controller.signal.aborted) return;
+          if (version !== undefined) {
+            cacheKey = previewCacheKey(addressRef.current, version, format);
+            const cached = acquireCachedPreview(cacheKey);
+            if (cached !== null) {
+              displayCached(cached, version);
+              return;
+            }
+          }
+        }
+
+        const {
+          bytes,
+          version: preparedVersion,
+          transferable,
+        } = await readTextureSource({
+          directData,
+          renderer: activeRenderer,
+          loadBytes: loadBytesRef.current,
+          address: addressRef.current,
+          signal: controller.signal,
+        });
+        if (preparedVersion !== undefined && preparedVersion !== version) {
+          version = preparedVersion;
+          if (activeRenderer !== null && addressRef.current !== null) {
+            cacheKey = previewCacheKey(addressRef.current, version, format);
+            const cached = acquireCachedPreview(cacheKey);
+            if (cached !== null) {
+              displayCached(cached, version);
+              return;
+            }
+          }
+        } else if (version === undefined) {
+          version = preparedVersion;
+          if (activeRenderer !== null
+            && addressRef.current !== null
+            && version !== undefined) {
+            cacheKey = previewCacheKey(addressRef.current, version, format);
+            const cached = acquireCachedPreview(cacheKey);
+            if (cached !== null) {
+              displayCached(cached, version);
+              return;
+            }
           }
         }
 
@@ -316,7 +359,10 @@ function TextureViewer(props) {
           });
         } else if (cacheKey !== null
           && info.image === undefined
-          && info.width * info.height * 4 <= previewCacheBudget()) {
+          && info.width * info.height * 4 <= Math.min(
+            previewCacheBudget(),
+            MAX_GL_PREVIEW_CACHE_BYTES,
+          )) {
           const capture = () => {
             if (disposed || controller.signal.aborted || cacheTokenRef.current !== cacheToken) return;
             if (flipYRef.current || glPreviewRef.current !== info.glPreview) return;

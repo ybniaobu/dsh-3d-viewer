@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { decodeRasterPreview, decodeWorkspaceTexture } from '../../src/loaders/workspace.js';
+import { readTextureVersion } from '../../src/ui/texture/texture-loader.js';
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const originalOffscreenCanvas = globalThis.OffscreenCanvas;
@@ -66,6 +67,25 @@ try {
 
   assert.deepEqual(bitmapTypes, ['image/png', 'image/jpeg', 'image/png']);
   assert.equal(closed, 3, 'decoded bitmaps must be closed');
+
+  const versionCalls = [];
+  const version = await readTextureVersion({
+    renderer: {},
+    address: 'dsh-resource://file/session/s/test/a.png',
+    signal: new AbortController().signal,
+    loadBytes: async (_address, _signal, options) => {
+      versionCalls.push(options);
+      return { ok: true, value: { version: 'v3', versionOnly: true } };
+    },
+  });
+  assert.equal(version, 'v3');
+  assert.deepEqual(versionCalls, [{ versionOnly: true }]);
+  assert.equal(await readTextureVersion({
+    renderer: null,
+    address: null,
+    signal: new AbortController().signal,
+    loadBytes: async () => ({ ok: true, value: { version: 'unused' } }),
+  }), undefined);
 } finally {
   if (originalCreateImageBitmap === undefined) delete globalThis.createImageBitmap;
   else globalThis.createImageBitmap = originalCreateImageBitmap;
