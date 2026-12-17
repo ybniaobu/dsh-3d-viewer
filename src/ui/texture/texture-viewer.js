@@ -2,13 +2,15 @@ import * as React from 'react';
 import { StatusOverlay } from '../chrome.js';
 import { en } from '../dictionaries/en.js';
 import {
+  acquireCachedPreview,
   getCachedPreview,
   previewCacheBudget,
   previewCacheKey,
+  releaseCachedPreview,
   setCachedPreview,
 } from './texture-preview-cache.js';
 import { contextFor, drawPreviewImage, drawTexture } from './texture-canvas.js';
-import { copyCachedPreview, decodeTexturePreview, readTextureSource } from './texture-loader.js';
+import { decodeTexturePreview, readTextureSource } from './texture-loader.js';
 import { zoomAtCenter } from './texture-zoom.js';
 export { textureImageData } from './texture-canvas.js';
 
@@ -77,6 +79,7 @@ function TextureViewer(props) {
   const dragRef = React.useRef(null);
   const imageRef = React.useRef(null);
   const bitmapOwnedRef = React.useRef(false);
+  const cachedLeaseRef = React.useRef(null);
   const glPreviewRef = React.useRef(null);
   const sourceCanvasRef = React.useRef(null);
   const sourceImageRef = React.useRef(null);
@@ -158,11 +161,15 @@ function TextureViewer(props) {
         imageRef.current?.close?.();
         bitmapOwnedRef.current = false;
       }
+      if (cachedLeaseRef.current !== null) {
+        releaseCachedPreview(cachedLeaseRef.current);
+        cachedLeaseRef.current = null;
+      }
       imageRef.current = null;
       sourceImageRef.current = null;
       try {
         const activeRenderer = rendererRef.current;
-        const { bytes, version } = await readTextureSource({
+        const { bytes, version, transferable } = await readTextureSource({
           directData,
           renderer: activeRenderer,
           loadBytes: loadBytesRef.current,
@@ -175,42 +182,45 @@ function TextureViewer(props) {
           && addressRef.current !== null
           ? previewCacheKey(addressRef.current, version, format)
           : null;
-        const cached = cacheKey === null ? null : getCachedPreview(cacheKey);
+        const cached = cacheKey === null ? null : acquireCachedPreview(cacheKey);
         if (cached !== null) {
-          if (disposed || controller.signal.aborted) return;
-          const cachedImage = await copyCachedPreview(format, cached, controller.signal);
           if (disposed || controller.signal.aborted) {
-            if (cachedImage?.owned) cachedImage.image.close?.();
+            releaseCachedPreview(cached);
             return;
           }
-          if (cachedImage !== null) {
-            try {
-              imageRef.current = cachedImage.image;
-              bitmapOwnedRef.current = cachedImage.owned;
-              drawPreviewImage(canvasRef.current, cachedImage.image);
-              glPreviewRef.current = null;
-              sourceImageRef.current = null;
-              activeRenderer?.loaded?.(version);
-              resetView();
-              setFlipY(false);
-              setState({
-                status: 'ready',
-                failure: null,
-                width: cached.width,
-                height: cached.height,
-                bits: cached.bits,
-              });
-              return;
-            } catch (error) {
-              if (cachedImage.owned) cachedImage.image.close?.();
-              imageRef.current = null;
-              bitmapOwnedRef.current = false;
-              throw error;
-            }
+          imageRef.current = cached.image;
+          bitmapOwnedRef.current = false;
+          cachedLeaseRef.current = cached;
+          try {
+            drawPreviewImage(canvasRef.current, cached.image);
+            glPreviewRef.current = null;
+            sourceImageRef.current = null;
+            activeRenderer?.loaded?.(version);
+            resetView();
+            setFlipY(false);
+            setState({
+              status: 'ready',
+              failure: null,
+              width: cached.width,
+              height: cached.height,
+              bits: cached.bits,
+            });
+            return;
+          } catch (error) {
+            releaseCachedPreview(cached);
+            cachedLeaseRef.current = null;
+            imageRef.current = null;
+            bitmapOwnedRef.current = false;
+            throw error;
           }
         }
 
-        const decoded = await decodeTexturePreview(format, bytes, controller.signal);
+        const decoded = await decodeTexturePreview(
+          format,
+          bytes,
+          controller.signal,
+          { transfer: transferable },
+        );
         if (disposed || controller.signal.aborted) {
           if (decoded.kind === 'raster') decoded.preview.image.close?.();
           else decoded.texture.dispose();
@@ -374,6 +384,10 @@ function TextureViewer(props) {
   React.useEffect(() => () => {
     glPreviewRef.current?.dispose();
     glPreviewRef.current = null;
+    if (cachedLeaseRef.current !== null) {
+      releaseCachedPreview(cachedLeaseRef.current);
+      cachedLeaseRef.current = null;
+    }
     if (bitmapOwnedRef.current) {
       imageRef.current?.close?.();
       bitmapOwnedRef.current = false;

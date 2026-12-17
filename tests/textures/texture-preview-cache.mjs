@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {
+  acquireCachedPreview,
   clearTexturePreviewCache,
   getCachedPreview,
   previewCacheBudget,
   previewCacheKey,
+  releaseCachedPreview,
   setCachedPreview,
 } from '../../src/ui/texture/texture-preview-cache.js';
 
@@ -40,6 +42,50 @@ for (let index = 0; index < 5; index += 1) {
 }
 assert.equal(getCachedPreview(key('evict-0.exr')), null, 'the oldest entry is evicted');
 assert.notEqual(getCachedPreview(key('evict-4.exr')), null);
+
+let disposed = 0;
+const leased = {
+  image: image(4),
+  width: 1,
+  height: 1,
+  bits: 16,
+  dispose() {
+    disposed += 1;
+  },
+};
+assert.equal(setCachedPreview(key('leased.exr'), leased), true);
+const firstLease = acquireCachedPreview(key('leased.exr'));
+const secondLease = acquireCachedPreview(key('leased.exr'));
+assert.equal(firstLease, leased);
+assert.equal(secondLease, leased);
+setCachedPreview(key('leased.exr'), {
+  image: image(4),
+  width: 1,
+  height: 1,
+  bits: 16,
+});
+assert.equal(disposed, 0, 'eviction must not close a leased bitmap');
+releaseCachedPreview(firstLease);
+assert.equal(disposed, 0, 'a second viewer still holds the bitmap');
+releaseCachedPreview(secondLease);
+assert.equal(disposed, 1, 'the last lease releases the evicted bitmap');
+
+let clearedDisposed = 0;
+const cleared = {
+  image: image(4),
+  width: 1,
+  height: 1,
+  bits: 16,
+  dispose() {
+    clearedDisposed += 1;
+  },
+};
+setCachedPreview(key('cleared.exr'), cleared);
+const clearedLease = acquireCachedPreview(key('cleared.exr'));
+clearTexturePreviewCache();
+assert.equal(clearedDisposed, 0, 'clearing the cache must not close a leased bitmap');
+releaseCachedPreview(clearedLease);
+assert.equal(clearedDisposed, 1);
 
 clearTexturePreviewCache();
 assert.equal(getCachedPreview(key('evict-4.exr')), null, 'cache cleanup clears every entry');

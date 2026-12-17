@@ -31,6 +31,7 @@ const ctx = {
 const controller = new AbortController();
 const first = await readDocumentBytes(ctx, address, controller.signal);
 assert.equal(first.ok, true);
+assert.equal(first.value.transferable, false, 'cached root bytes cannot be detached by a worker');
 assert.deepEqual([...first.value.data], [...source]);
 assert.equal(first.value.version, 'v1');
 
@@ -122,6 +123,37 @@ assert.equal(versionlessFirst.value.version, 'v9');
 const versionlessSecond = await readDocumentBytes(versionlessCtx, versionlessAddress, controller.signal);
 assert.equal(versionlessSecond.ok, true);
 assert.equal(versionlessReads, 1, 'stat version seeds the range reader and warms the cache');
+
+let unversionedReads = 0;
+const unversionedCtx = {
+  remote: {
+    workspaceFiles: {
+      async stat() {
+        return { ok: true, value: { bytes: source.byteLength } };
+      },
+      async readBytes(_sessionId, _path, request) {
+        unversionedReads += 1;
+        const offset = request.range.offset;
+        return {
+          ok: true,
+          value: {
+            data: source.slice(offset, offset + request.range.length),
+            offset,
+            eof: true,
+          },
+        };
+      },
+    },
+  },
+};
+const unversioned = await readDocumentBytes(
+  unversionedCtx,
+  'dsh-resource://file/session/session-1/models/unversioned.obj',
+  controller.signal,
+);
+assert.equal(unversioned.ok, true);
+assert.equal(unversioned.value.transferable, true, 'uncached bytes are safe to transfer to a worker');
+assert.equal(unversionedReads, 1);
 
 console.log('Document byte reader verified:', {
   bytes: first.value.data.byteLength,

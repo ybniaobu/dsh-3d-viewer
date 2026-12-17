@@ -394,7 +394,15 @@ export async function readDocumentBytes(ctx, address, signal) {
         cacheDelete(key);
         return tooLargeFailure(cached.byteLength);
       }
-      return { ok: true, value: { data: cached, version: info.version, bytes: cached.byteLength } };
+      return {
+        ok: true,
+        value: {
+          data: cached,
+          version: info.version,
+          bytes: cached.byteLength,
+          transferable: false,
+        },
+      };
     }
   }
 
@@ -403,7 +411,7 @@ export async function readDocumentBytes(ctx, address, signal) {
   }
 
   try {
-    const result = info !== undefined && typeof info.bytes === 'number'
+    let result = info !== undefined && typeof info.bytes === 'number'
       ? await readBySize(workspaceFiles, parsed.sessionId, parsed.path, info.bytes, signal, info.version)
       : await readWithoutStat(workspaceFiles, parsed.sessionId, parsed.path, signal);
 
@@ -416,8 +424,14 @@ export async function readDocumentBytes(ctx, address, signal) {
       // truncated buffer under the new version.
       return changedFailure();
     }
-    if (result?.ok === true && result.value?.version !== undefined) {
-      cacheSet(key, result.value.version, result.value.data);
+    if (result?.ok === true && typeof result.value?.data?.byteLength === 'number') {
+      const retained = result.value?.version !== undefined
+        && result.value.data.byteLength <= READ_CACHE_BYTES;
+      if (retained) cacheSet(key, result.value.version, result.value.data);
+      result = {
+        ...result,
+        value: { ...result.value, transferable: !retained },
+      };
     }
     return result;
   } catch (error) {
