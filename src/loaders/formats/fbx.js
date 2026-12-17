@@ -1,4 +1,6 @@
+import { LoadingManager } from 'three';
 import { abortError, toArrayBuffer, warn } from '../../core/bytes.js';
+import { MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
 import { FBXLoader } from '../../vendor/fbx-loader-pbr.js';
 import { createWorkspaceAssetLoader, inlineAssetOrPlaceholder } from '../workspace.js';
@@ -15,7 +17,7 @@ import { createWorkspaceAssetLoader, inlineAssetOrPlaceholder } from '../workspa
  * @returns {import('three').Object3D} The parsed FBX scene graph.
  */
 export function parseFbxBytes(data) {
-  const loader = new FBXLoader();
+  const loader = new FBXLoader(new LoadingManager());
   loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   loader.manager.onError = (url) => {
     // Deliberately non-fatal: embedded materials and geometry still render.
@@ -47,27 +49,31 @@ export async function loadFbxModel(data, options = {}) {
   const assets = createWorkspaceAssetLoader({
     readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
       signal: options.signal,
+      maxBytes: MAX_TEXTURE_BYTES,
     }),
     signal: options.signal,
     onWarn,
   });
 
+  let object = null;
   try {
     const loader = new FBXLoader(assets.manager);
     loader.manager.onError = (url) => {
       onWarn(`[dsh-3d-viewer] Could not load a referenced FBX resource: ${url}`);
     };
 
-    const object = loader.parse(toArrayBuffer(data), '');
+    object = loader.parse(toArrayBuffer(data), '');
     await assets.settle();
 
     if (options.signal?.aborted === true) {
       assets.dispose();
       disposeObject(object);
+      object = null;
       throw abortError();
     }
     return { object, assets };
   } catch (error) {
+    if (object !== null) disposeObject(object);
     assets.dispose();
     throw error;
   }

@@ -4,6 +4,18 @@ const MAX_ENTRIES = 4;
 
 const entries = new Map();
 let cachedBytes = 0;
+const leases = new WeakMap();
+const retained = new WeakSet();
+
+/**
+ * Release a preview only when it is no longer cached or leased by a viewer.
+ *
+ * @param {object} preview Preview entry.
+ * @returns {void}
+ */
+function releaseIfUnused(preview) {
+  if (!retained.has(preview) && !leases.has(preview)) preview.dispose?.();
+}
 
 /**
  * Keep preview results out of RAM on devices reporting 4 GB or less.
@@ -55,6 +67,40 @@ export function getCachedPreview(key) {
 }
 
 /**
+ * Borrow a cached preview for a viewer. The cache may evict its entry while
+ * the viewer is using the bitmap, but it will not close the bitmap until the
+ * last lease is released.
+ *
+ * @param {string} key Cache key.
+ * @returns {object | null} Leased preview, or null when absent.
+ */
+export function acquireCachedPreview(key) {
+  const preview = entries.get(key);
+  if (preview === undefined) return null;
+  entries.delete(key);
+  entries.set(key, preview);
+  leases.set(preview, (leases.get(preview) ?? 0) + 1);
+  return preview;
+}
+
+/**
+ * Return one lease previously taken with acquireCachedPreview().
+ *
+ * @param {object | null | undefined} preview Preview entry.
+ * @returns {void}
+ */
+export function releaseCachedPreview(preview) {
+  if (preview === null || preview === undefined) return;
+  const remaining = (leases.get(preview) ?? 0) - 1;
+  if (remaining > 0) {
+    leases.set(preview, remaining);
+    return;
+  }
+  leases.delete(preview);
+  releaseIfUnused(preview);
+}
+
+/**
  * Cache one RGBA preview. Large images are skipped rather than evicting
  * everything only to exceed the same budget again.
  *
@@ -70,7 +116,8 @@ export function setCachedPreview(key, preview) {
   if (previous !== undefined) {
     entries.delete(key);
     cachedBytes -= previewBytes(previous);
-    previous.dispose?.();
+    retained.delete(previous);
+    releaseIfUnused(previous);
   }
 
   while (entries.size > 0 && (entries.size >= MAX_ENTRIES || cachedBytes + size > previewCacheBudget())) {
@@ -78,10 +125,27 @@ export function setCachedPreview(key, preview) {
     const oldest = entries.get(oldestKey);
     entries.delete(oldestKey);
     cachedBytes -= previewBytes(oldest);
-    oldest.dispose?.();
+    retained.delete(oldest);
+    releaseIfUnused(oldest);
   }
 
   entries.set(key, preview);
+  retained.add(preview);
   cachedBytes += size;
   return true;
 }
+
+/** Release every cached texture preview, for example when the plugin deactivates. */
+export function clearTexturePreviewCache() {
+  for (const entry of entries.values()) {
+    retained.delete(entry);
+    releaseIfUnused(entry);
+  }
+  entries.clear();
+  cachedBytes = 0;
+}
+
+const CACHE_CLEANUP_KEY = '__DSH3D_VIEWER_CACHE_CLEANUPS__';
+const cacheCleanups = globalThis[CACHE_CLEANUP_KEY] ?? new Set();
+globalThis[CACHE_CLEANUP_KEY] = cacheCleanups;
+cacheCleanups.add(clearTexturePreviewCache);

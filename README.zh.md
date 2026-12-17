@@ -21,7 +21,7 @@
 
 1. 打开 DSH Desktop，点击侧边栏的 **Plugins（插件）**。
 2. 点击 **Add plugin（添加插件）** → **Install a third-party plugin（安装第三方插件）**。
-3. 输入 `dsh-3d-viewer`，需要固定版本时写 `dsh-3d-viewer@0.3.1`。
+3. 输入 `dsh-3d-viewer`，需要固定版本时写 `dsh-3d-viewer@0.3.2`。
 4. **Registry** 选择 npm 官方源（国内也可用 npmmirror）。
 5. 点击 **Install**，在 **Installed plugins（已安装插件）** 中确认 **3D Viewer** 为 **On**。
 
@@ -37,7 +37,7 @@
 
 ### 运行要求
 
-- DSH Desktop 0.3.0-rc.1 或后续任意 0.3.x 版本（例如 0.3.0、0.3.1）。
+- DSH Desktop 0.3.0-rc.3 或后续任意 0.3.x 版本（例如 0.3.0、0.3.1）。
 - 支持 WebGL 2。
 - 模型或纹理位于会话工作区。
 
@@ -95,15 +95,15 @@
 | 宿主与打包 | `index.js`、`cordis.patch.yml`、`package.json` |
 | 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、Worker |
 | 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
-| 懒加载运行时 | `src/runtime.js`、`src/ui/viewer-runtime.js`、`src/core/chunk-require.js` |
-| 懒加载 UI chunk | `client.ui.styles.js`、`client.ui.texture.js`、`client.locales.*.js` |
+| 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/viewer-runtime.js`、`src/core/chunk-require.js` |
+| 懒加载 UI chunk | `client.ui.model.js`、`client.ui.styles.js`、`client.ui.texture.js`、`client.locales.*.js` |
 | UI | `src/ui/`：框架、坐标轴、控件、偏好，`ui/model/` 与 `ui/texture/` 分别为两个查看器 |
 | 场景 | `src/scene/`：渲染器、相机、材质、环境、网格、后处理 |
 | 加载器 | `src/loaders/`：模型分派、`workspace/` 工作区读取与纹理加载、`formats/` 格式加载器 |
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
 | 构建与测试 | `build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
-`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。`src/runtime.js` 负责 Three.js、场景初始化和格式加载器的懒加载分派，因此 UI 入口不直接依赖 Three.js。场景代码和纹理 WebGL 预览按需加载。样式表、非中英文语言字典和纹理查看器拆成独立的包内 UI chunk。入口只保留中英文字典，作为 DSH 的回退语言。
+`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型查看器 UI 从 `client.ui.model.js` 按需加载；`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表、非中英文语言字典和纹理查看器都拆成独立的包内懒加载 chunk。入口只保留中英文字典，作为 DSH 的回退语言。
 
 ### 测试与构建
 
@@ -115,7 +115,7 @@ npm test
 npm run build
 ```
 
-每个测试文件在独立进程中运行。`npm run build` 会更新 `dist/`，需与源码、版本变更一起提交。CI 使用 Node.js 24.22.3，并检查 dist 是否过期。React 19 由 DSH 运行时提供，本地 React 依赖仅用于测试和构建解析。
+每个测试文件在独立进程中运行。`npm run build` 会清理并重建 `dist/`，在 `.build/` 生成构建元数据和体积报告，并执行原始大小与 gzip 大小的 chunk 预算检查。重建后的 `dist/` 需与源码、版本变更一起提交。CI 使用 Node.js 24.22.3，并检查 dist 是否过期。React 19 由 DSH 运行时提供，本地 React 依赖仅用于测试和构建解析。
 
 ## 许可证
 

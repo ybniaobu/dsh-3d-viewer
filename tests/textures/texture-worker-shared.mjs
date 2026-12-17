@@ -61,9 +61,12 @@ const fallback = async () => {
   throw new Error('fallback must not run when workers are available');
 };
 
+const hdrHeader = new TextEncoder().encode(
+  '#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n',
+);
 const [first, second] = await Promise.all([
   firstModule.decodeTextureInWorker('exr', new Uint8Array([1]), fallback),
-  secondModule.decodeTextureInWorker('hdr', new Uint8Array([2]), fallback),
+  secondModule.decodeTextureInWorker('hdr', hdrHeader, fallback),
 ]);
 
 assert.equal(workers.length, 2, 'separate bundle copies must share one worker pool');

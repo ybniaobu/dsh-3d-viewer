@@ -9,7 +9,7 @@ import {
   orbitByKey,
   updateClipPlanes,
 } from './camera.js';
-import { DEFAULT_ENVIRONMENT, createEnvironment } from './environment.js';
+import { DEFAULT_ENVIRONMENT, createEnvironment, normalizeEnvironmentId } from './environment.js';
 import { createGround } from './ground.js';
 import { createLighting } from './lighting.js';
 import { createMaterialController } from './materials.js';
@@ -21,8 +21,10 @@ import {
   rendererPool,
 } from './renderer-pool.js';
 import { followViewportTone } from './theme-background.js';
+import { ViewerError } from './viewer-error.js';
 
 const AUTO_ROTATE_SECONDS = 15;
+const ENVIRONMENT_READY_TIMEOUT_MS = 30_000;
 // Positive theta moves the camera clockwise when viewed from above.
 const AUTO_ROTATE_RADIANS_PER_SECOND = (Math.PI * 2) / AUTO_ROTATE_SECONDS;
 const PERSPECTIVE_FOV = 38;
@@ -50,7 +52,13 @@ const CAMERA_VIEWS = Object.freeze({
  * @param {HTMLElement} host Element that will own the canvas.
  * @param {import('three').Object3D} object Parsed FBX graph.
  * @param {ReturnType<import('../core/model.js').collectModelStats>} stats Model bounds and counts.
- * @param {{ ariaLabel?: string, environment?: string, onContextLost?: () => void }} [options] Localized accessibility text, initial IBL environment, and context-loss callback.
+ * @param {{
+ *   ariaLabel?: string,
+ *   environment?: string,
+ *   onContextLost?: () => void,
+ *   onEnvironmentApplied?: (id: string) => void,
+ *   onEnvironmentError?: (id: string, error: unknown) => void,
+ * }} [options] Localized accessibility text, initial IBL environment, and lifecycle callbacks.
  * Animation listeners receive a reused state object; read it synchronously.
  * Camera listeners likewise receive a reused quaternion object.
  * @returns {{
@@ -76,6 +84,15 @@ const CAMERA_VIEWS = Object.freeze({
  * }} View controls.
  */
 export function createSceneView(host, object, stats, options = {}) {
+  const box = stats?.box;
+  if (stats === null || stats === undefined
+    || box?.isEmpty?.() === true
+    || !Number.isFinite(stats.maxDimension)
+    || [stats.center?.x, stats.center?.y, stats.center?.z,
+      stats.size?.x, stats.size?.y, stats.size?.z].some((value) => !Number.isFinite(value))) {
+    throw new ViewerError('scene', 'The model has no finite bounds.');
+  }
+
   const poolEntry = rendererPool.acquire();
   const renderer = poolEntry.renderer;
   try {
@@ -84,7 +101,10 @@ export function createSceneView(host, object, stats, options = {}) {
     rendererPool.release(poolEntry);
     throw error;
   }
-  configureViewerRenderer(renderer);
+  const cleanups = [];
+  cleanups.push(() => rendererPool.release(poolEntry));
+  try {
+    configureViewerRenderer(renderer);
 
   const canvas = renderer.domElement;
   canvas.className = 'dsh3dv-canvas';
@@ -98,6 +118,7 @@ export function createSceneView(host, object, stats, options = {}) {
   canvas.setAttribute('aria-label', options.ariaLabel ?? '3D model');
   canvas.style.touchAction = 'none';
   host.appendChild(canvas);
+  cleanups.push(() => canvas.remove());
 
   const initialWidth = Math.max(host.clientWidth, 1);
   const initialHeight = Math.max(host.clientHeight, 1);
@@ -113,6 +134,7 @@ export function createSceneView(host, object, stats, options = {}) {
   renderer.setSize(initialWidth, initialHeight, false);
 
   const scene = new Scene();
+  cleanups.push(() => scene.clear());
   const camera = new PerspectiveCamera(
     PERSPECTIVE_FOV,
     initialWidth / initialHeight,
@@ -128,9 +150,11 @@ export function createSceneView(host, object, stats, options = {}) {
     maxDimension,
     shadowMapSize: quality.shadowMapSize,
   });
+  cleanups.push(() => lighting.dispose());
   scene.add(object);
 
   const materials = createMaterialController(object);
+  cleanups.push(() => materials.dispose());
   let loop = null;
   const ground = createGround({
     scene,
@@ -141,6 +165,7 @@ export function createSceneView(host, object, stats, options = {}) {
       quality.maxAnisotropy,
     ),
   });
+  cleanups.push(() => ground.dispose());
   const stopTheme = followViewportTone(
     host.closest?.('.dsh3dv-root') ?? host,
     host,
@@ -151,21 +176,33 @@ export function createSceneView(host, object, stats, options = {}) {
       loop?.invalidate();
     },
   );
+  cleanups.push(stopTheme);
 
   const animationListeners = new Set();
   const cameraListeners = new Set();
   const cameraState = { x: 0, y: 0, z: 0, w: 1 };
+  let animationTickState = null;
+  const notifyAnimationListener = (listener) => {
+    try {
+      listener(animationTickState);
+    } catch (error) {
+      console.error('[dsh-3d-viewer] Animation listener failed.', error);
+    }
+  };
+  const notifyCameraListener = (listener) => {
+    try {
+      listener(cameraState);
+    } catch (error) {
+      console.error('[dsh-3d-viewer] Camera listener failed.', error);
+    }
+  };
   const animation = createAnimationController(object, {
     onTick(state) {
-      for (const listener of animationListeners) {
-        try {
-          listener(state);
-        } catch (error) {
-          console.error('[dsh-3d-viewer] Animation listener failed.', error);
-        }
-      }
+      animationTickState = state;
+      animationListeners.forEach(notifyAnimationListener);
     },
   });
+  cleanups.push(() => animation.dispose());
 
   const post = createPostProcessing({
     renderer,
@@ -176,8 +213,10 @@ export function createSceneView(host, object, stats, options = {}) {
     pixelRatio: initialPixelRatio,
     samples: quality.samples,
   });
+  cleanups.push(() => post.dispose());
 
   const controls = new OrbitControls(camera, canvas);
+  cleanups.push(() => controls.dispose());
   controls.enableDamping = false;
   controls.screenSpacePanning = true;
   controls.rotateSpeed = 0.9;
@@ -230,21 +269,17 @@ export function createSceneView(host, object, stats, options = {}) {
     cameraState.y = quaternion.y;
     cameraState.z = quaternion.z;
     cameraState.w = quaternion.w;
-    for (const listener of cameraListeners) {
-      try {
-        listener(cameraState);
-      } catch (error) {
-        console.error('[dsh-3d-viewer] Camera listener failed.', error);
-      }
-    }
+    cameraListeners.forEach(notifyCameraListener);
   }
 
   function scheduleCamera() {
     if (disposed || cameraFrame !== 0) return;
-    cameraFrame = requestAnimationFrame(() => {
-      cameraFrame = 0;
-      if (!disposed) emitCamera();
-    });
+    cameraFrame = requestAnimationFrame(flushCamera);
+  }
+
+  function flushCamera() {
+    cameraFrame = 0;
+    if (!disposed) emitCamera();
   }
 
   loop = createRenderLoop((delta, timestamp) => {
@@ -253,32 +288,57 @@ export function createSceneView(host, object, stats, options = {}) {
     // environment-ready invalidation must not paint an early frame.
     if (!renderEnabled) return;
     animation.update(delta, timestamp);
+    if (animation.isPlaying()) renderer.shadowMap.needsUpdate = true;
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
     post.render(delta);
   });
+  cleanups.push(() => loop.dispose());
 
   // The environment is fetched from the Host route, so the first selection
   // finishes after the model is already framed: PMREM leaves its own render
   // target bound, and the view repaints once the target is applied.
   let resolveEnvironmentReady;
+  let environmentTimer = 0;
+  const clearEnvironmentTimer = () => {
+    if (environmentTimer !== 0) {
+      clearTimeout(environmentTimer);
+      environmentTimer = 0;
+    }
+  };
   const environmentReady = new Promise((resolve) => {
     resolveEnvironmentReady = resolve;
   });
+  const initialEnvironment = normalizeEnvironmentId(options.environment ?? DEFAULT_ENVIRONMENT);
+  environmentTimer = setTimeout(() => {
+    environmentTimer = 0;
+    if (disposed) return;
+    resolveEnvironmentReady();
+    options.onEnvironmentError?.(
+      initialEnvironment,
+      new Error(`The "${initialEnvironment}" environment did not finish loading in time.`),
+    );
+  }, ENVIRONMENT_READY_TIMEOUT_MS);
+  cleanups.push(clearEnvironmentTimer);
 
   const environment = createEnvironment({
     renderer,
     scene,
     cache: poolEntry.environment,
-    onReady: () => {
+    onReady: (id) => {
+      clearEnvironmentTimer();
       resolveEnvironmentReady();
       renderer.setRenderTarget(null);
       loop.invalidate();
+      options.onEnvironmentApplied?.(id);
     },
-    onError: () => {
+    onError: (error, id) => {
       // A failed HDRI must not keep the view on its loading overlay forever.
+      clearEnvironmentTimer();
       resolveEnvironmentReady();
+      options.onEnvironmentError?.(id ?? initialEnvironment, error);
     },
   });
+  cleanups.push(() => environment.dispose());
   environment.set(options.environment ?? DEFAULT_ENVIRONMENT);
 
   // The grid follows the orbit target; world-space UV keeps its pattern fixed
@@ -432,6 +492,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setMaterialPreset(id) {
     if (!materials.setPreset(id)) return false;
+    renderer.shadowMap.needsUpdate = true;
     loop.invalidate();
     return true;
   }
@@ -439,6 +500,7 @@ export function createSceneView(host, object, stats, options = {}) {
   function setWireframe(enabled) {
     if (!materials.setWireframe(enabled)) return false;
     ground.setShadowVisible(!materials.wireframe);
+    renderer.shadowMap.needsUpdate = true;
     loop.invalidate();
     return true;
   }
@@ -450,6 +512,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setAnimationClip(index) {
     if (!animation.setClip(index)) return;
+    renderer.shadowMap.needsUpdate = true;
     updateLoop();
     loop.invalidate();
   }
@@ -459,7 +522,10 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   function seekAnimation(seconds) {
-    if (animation.seek(seconds)) loop.invalidate();
+    if (animation.seek(seconds)) {
+      renderer.shadowMap.needsUpdate = true;
+      loop.invalidate();
+    }
   }
 
   function subscribeAnimation(listener) {
@@ -502,6 +568,7 @@ export function createSceneView(host, object, stats, options = {}) {
   function paint() {
     if (disposed || contextLost) return;
     renderEnabled = true;
+    renderer.shadowMap.needsUpdate = true;
     animation.update(0, performance.now());
     animation.prewarm();
     post.render(0);
@@ -539,6 +606,7 @@ export function createSceneView(host, object, stats, options = {}) {
       cancelAnimationFrame(cameraFrame);
       cameraFrame = 0;
     }
+    clearEnvironmentTimer();
     resolveEnvironmentReady();
 
     loop.dispose();
@@ -570,6 +638,23 @@ export function createSceneView(host, object, stats, options = {}) {
     if (contextLost) rendererPool.disposeEntry(poolEntry);
     else rendererPool.release(poolEntry);
   }
+
+  cleanups.push(() => {
+    if (cameraFrame !== 0) cancelAnimationFrame(cameraFrame);
+    clearEnvironmentTimer();
+    resizeObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    controls.removeEventListener('change', onControlsChange);
+    controls.removeEventListener('start', onControlsStart);
+    controls.removeEventListener('end', onControlsEnd);
+    canvas.removeEventListener('keydown', onKeyDown);
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('webglcontextlost', handleContextLost);
+    animationListeners.clear();
+    cameraListeners.clear();
+  });
 
   controls.addEventListener('change', onControlsChange);
   controls.addEventListener('start', onControlsStart);
@@ -623,4 +708,14 @@ export function createSceneView(host, object, stats, options = {}) {
     environmentReady,
     dispose,
   };
+  } catch (error) {
+    for (let index = cleanups.length - 1; index >= 0; index -= 1) {
+      try {
+        cleanups[index]();
+      } catch (cleanupError) {
+        console.warn('[dsh-3d-viewer] Could not clean up a partially initialized scene.', cleanupError);
+      }
+    }
+    throw error;
+  }
 }

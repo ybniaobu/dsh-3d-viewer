@@ -96,8 +96,17 @@ function findOption(options, value) {
  * The open state is owned by `ViewControls` so opening one rail closes the
  * other; the picker owns only focus management.
  */
-function Picker({ kind, groupLabel, options, value, open, onOpenChange, onSelect, t }) {
-  const triggerRef = React.useRef(null);
+function Picker({
+  kind,
+  groupLabel,
+  options,
+  value,
+  open,
+  onOpenChange,
+  onSelect,
+  triggerRef,
+  t,
+}) {
   const menuRef = React.useRef(null);
   const selected = findOption(options, value);
   const swatch = PICKER_SWATCH[kind];
@@ -107,6 +116,27 @@ function Picker({ kind, groupLabel, options, value, open, onOpenChange, onSelect
     if (!open) return;
     menuRef.current?.querySelector('[aria-checked="true"]')?.focus?.();
   }, [open]);
+
+  const onMenuKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onOpenChange(null);
+      triggerRef.current?.focus?.();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = [...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') ?? [])];
+    if (items.length === 0) return;
+    event.preventDefault();
+    const activeIndex = items.indexOf(document.activeElement);
+    let next = activeIndex;
+    if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'ArrowDown') next = (activeIndex + 1) % items.length;
+    else next = (activeIndex - 1 + items.length) % items.length;
+    items[next].focus?.();
+  };
 
   // Render the menu in the browser's top layer (Popover API) so no ancestor
   // stacking context or overflow can clip it, then pin it beside the trigger,
@@ -196,6 +226,7 @@ function Picker({ kind, groupLabel, options, value, open, onOpenChange, onSelect
         'data-dsh3d-picker-menu': kind,
         'aria-label': groupLabel,
         ref: menuRef,
+        onKeyDown: onMenuKeyDown,
       }, options.map((option) => h('button', {
         key: option.id,
         type: 'button',
@@ -220,6 +251,8 @@ function Picker({ kind, groupLabel, options, value, open, onOpenChange, onSelect
 export function ViewControls({ material, environment, onMaterialChange, onEnvironmentChange, t }) {
   const [open, setOpen] = React.useState(null);
   const rootRef = React.useRef(null);
+  const materialTriggerRef = React.useRef(null);
+  const environmentTriggerRef = React.useRef(null);
 
   React.useEffect(() => {
     if (open === null) return undefined;
@@ -227,6 +260,12 @@ export function ViewControls({ material, environment, onMaterialChange, onEnviro
     const closeOnOutside = (event) => {
       if (event.type === 'keydown' && event.key !== 'Escape') return;
       if (event.type === 'pointerdown' && rootRef.current?.contains(event.target)) return;
+      if (event.type === 'keydown') {
+        event.preventDefault();
+        event.stopPropagation();
+        const trigger = open === 'material' ? materialTriggerRef : environmentTriggerRef;
+        trigger.current?.focus?.();
+      }
       setOpen(null);
     };
 
@@ -251,6 +290,7 @@ export function ViewControls({ material, environment, onMaterialChange, onEnviro
     open: open === 'material',
     onOpenChange: setOpen,
     onSelect: onMaterialChange,
+    triggerRef: materialTriggerRef,
     t,
   }),
   h(Picker, {
@@ -261,6 +301,7 @@ export function ViewControls({ material, environment, onMaterialChange, onEnviro
     open: open === 'environment',
     onOpenChange: setOpen,
     onSelect: onEnvironmentChange,
+    triggerRef: environmentTriggerRef,
     t,
   }));
 }

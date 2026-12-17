@@ -1,11 +1,11 @@
 import * as THREE_BRIDGE from './loaders/three-bridge.js';
 import { collectModelStats, collectModelVertices, disposeObject } from './core/model.js';
 import { decodeTextureInWorker } from './core/workers/texture-worker-client.js';
-import { decodeWorkspaceTexture, readWorkspaceFile } from './loaders/workspace.js';
+import { decodeWorkspaceTexture } from './loaders/workspace/texture-decode.js';
+import { readWorkspaceFile } from './loaders/workspace/read.js';
 import { loadModelBytes, preloadModelFormat } from './loaders/model-loader.js';
 import { createSceneView } from './scene/create-scene-view.js';
 import { prefetchEnvironment } from './scene/environment.js';
-import { createWebGlPreview } from './ui/texture/texture-webgl.js';
 
 // The runtime chunk owns Three for every lazy format chunk. The format chunks
 // externalize `three` and resolve it through this bridge.
@@ -16,7 +16,6 @@ export {
   collectModelStats,
   collectModelVertices,
   createSceneView,
-  createWebGlPreview,
   decodeWorkspaceTexture,
   disposeObject,
   loadModelBytes,

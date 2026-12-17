@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { DefaultLoadingManager } from 'three';
 
 const { collectModelStats, disposeObject } = await import('../../src/core/model.js');
 const { parseFbxBytes } = await import('../../src/loaders/formats/fbx.js');
@@ -13,7 +14,13 @@ if (!existsSync(fileURLToPath(sampleUrl))) {
 }
 
 const bytes = await readFile(sampleUrl);
+const defaultOnError = DefaultLoadingManager.onError;
 const object = parseFbxBytes(bytes);
+assert.equal(
+  DefaultLoadingManager.onError,
+  defaultOnError,
+  'parseFbxBytes must not mutate the global loading manager',
+);
 const stats = collectModelStats(object);
 let cameras = 0;
 let lights = 0;

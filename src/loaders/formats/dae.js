@@ -1,3 +1,4 @@
+import { LoadingManager } from 'three';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import {
   abortError,
@@ -26,6 +27,21 @@ import {
 import { parseFileAddress } from '../address.js';
 
 /**
+ * Normalize one COLLADA image reference before lookup or workspace reading.
+ *
+ * ColladaLoader requests the raw DOM text, while our scanner trims and
+ * decodes it. Three also normalizes URL strings to NFC in its LoadingManager.
+ * Applying the same normalization to every side of the map avoids silent
+ * placeholder textures for padded or decomposed Unicode paths.
+ *
+ * @param {unknown} value Raw image reference.
+ * @returns {string} Trimmed NFC reference.
+ */
+function normalizeDaeImageReference(value) {
+  return String(value).trim().normalize('NFC');
+}
+
+/**
  * Normalize a COLLADA image reference and resolve it against the document path.
  *
  * @param {string} reference Raw image reference.
@@ -33,7 +49,7 @@ import { parseFileAddress } from '../address.js';
  * @returns {string | null} Workspace path, or null for non-workspace URLs.
  */
 function resolveDaeImagePath(reference, resourceAddress) {
-  const value = String(reference).trim();
+  const value = normalizeDaeImageReference(reference);
   if (value === '' || isLocalPath(value) === false || value.startsWith('#')) return null;
 
   const normalized = decodeLocalPath(value);
@@ -140,7 +156,7 @@ export function decodeDaeElementText(value) {
  * @param {(message: string) => void} onWarn Diagnostics.
  * @returns {Promise<Map<string, string>>} Reference-to-URL mapping.
  */
-async function collectDaeImageUrls(text, assets, options, onWarn) {
+export async function collectDaeImageUrls(text, assets, options, onWarn) {
   // Most DAE files have no external image library. Avoid scanning the complete
   // document just to discover an empty reference set.
   if (!/<(?:[A-Za-z_][\w.-]*:)?init_from\b/iu.test(text)) return new Map();
@@ -152,7 +168,7 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
     if (references.size >= MAX_DAE_IMAGE_REFS) {
       throw new Error(`The COLLADA document has more than ${MAX_DAE_IMAGE_REFS} image references.`);
     }
-    const value = decodeDaeElementText(match[1]);
+    const value = normalizeDaeImageReference(decodeDaeElementText(match[1]));
     if (value) references.add(value);
   }
 
@@ -160,8 +176,18 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
   const local = [...references].filter((reference) => isLocalPath(reference));
   let totalExternalBytes = 0;
   let next = 0;
+  let stopError = null;
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (options.signal?.aborted === true) controller.abort();
+  else options.signal?.addEventListener('abort', onAbort, { once: true });
+  const stop = (error) => {
+    if (stopError === null) stopError = error;
+    controller.abort();
+  };
   const worker = async () => {
     for (;;) {
+      if (stopError !== null) return;
       const index = next;
       next += 1;
       if (index >= local.length) return;
@@ -170,13 +196,22 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
       const path = resolveDaeImagePath(reference, options.resourceAddress);
       if (path === null) continue;
       try {
-        if (options.signal?.aborted === true) throw abortError();
+        if (controller.signal.aborted) throw abortError();
         const result = await readWithBasenameFallback(
-          (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
-            signal: options.signal,
-          }),
+          (candidate) => {
+            if (controller.signal.aborted) throw abortError();
+            return options.readWorkspaceFile(options.resourceAddress, candidate, {
+              signal: controller.signal,
+              maxBytes: MAX_TEXTURE_BYTES,
+              // The resolved path already begins at the workspace root. Only
+              // the basename fallback is relative to the DAE document.
+              ...(candidate === path ? { baseFile: null } : {}),
+            });
+          },
           path,
         );
+        if (stopError !== null) return;
+        if (controller.signal.aborted) throw abortError();
         if (result === undefined || result.ok !== true) {
           throw new Error(result?.error?.message ?? 'The image is unavailable.');
         }
@@ -187,24 +222,40 @@ async function collectDaeImageUrls(text, assets, options, onWarn) {
         if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
           const error = new Error('The DAE image bytes exceed the preview total budget.');
           error.code = 'resource-limit';
+          stop(error);
           throw error;
         }
         const headerFormat = textureFormatFromPath(path);
         if (headerFormat !== null) {
           assertTextureHeaderDimensions(headerFormat, result.value.data);
         }
-        if (options.signal?.aborted === true) throw abortError();
+        if (stopError !== null) return;
+        if (controller.signal.aborted) throw abortError();
         const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
         assets.trackBlobUrl(url);
         urls.set(reference, url);
       } catch (error) {
-        if (error?.code === 'resource-limit') throw error;
+        if (error?.code === 'resource-limit') {
+          stop(error);
+          throw error;
+        }
+        if (stopError !== null) return;
+        if (controller.signal.aborted) throw abortError();
         onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
         urls.set(reference, WHITE_PIXEL);
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, local.length) }, worker));
+  try {
+    const settled = await Promise.allSettled(
+      Array.from({ length: Math.min(4, local.length) }, worker),
+    );
+    if (stopError !== null) throw stopError;
+    const rejected = settled.find((result) => result.status === 'rejected');
+    if (rejected !== undefined) throw rejected.reason;
+  } finally {
+    options.signal?.removeEventListener('abort', onAbort);
+  }
   return urls;
 }
 
@@ -267,7 +318,7 @@ function trackColladaTextures(assets) {
  * @returns {import('three').Object3D} The parsed COLLADA scene graph.
  */
 export function parseDaeBytes(data) {
-  const loader = new ColladaLoader();
+  const loader = new ColladaLoader(new LoadingManager());
   loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   loader.manager.onError = (url) => {
     warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
@@ -298,12 +349,13 @@ export async function loadDaeModel(data, options = {}) {
     ? createWorkspaceAssetLoader({
       readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
         signal: options.signal,
+        maxBytes: MAX_TEXTURE_BYTES,
       }),
       signal: options.signal,
       onWarn,
     })
     : null;
-  const loader = new ColladaLoader(assets?.manager);
+  const loader = new ColladaLoader(assets?.manager ?? new LoadingManager());
   if (assets === null) {
     loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
   }
@@ -321,9 +373,12 @@ export async function loadDaeModel(data, options = {}) {
         signal: options.signal,
       }, onWarn);
       if (options.signal?.aborted === true) throw abortError();
-      assets.manager.setURLModifier((url) => (
-        imageUrls.get(url) ?? inlineAssetOrPlaceholder(url)
-      ));
+      assets.manager.setURLModifier((url) => {
+        const key = typeof url === 'string'
+          ? normalizeDaeImageReference(url)
+          : url;
+        return imageUrls.get(key) ?? inlineAssetOrPlaceholder(url);
+      });
     }
 
     const result = loader.parse(text, '');

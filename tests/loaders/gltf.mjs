@@ -122,6 +122,22 @@ assert.equal(collectModelStats(gltfEscapedKey.object).triangles, 1);
 gltfEscapedKey.assets.dispose();
 disposeObject(gltfEscapedKey.object);
 
+const decomposed = JSON.parse(JSON.stringify(external));
+decomposed.buffers[0].uri = 'tri\u0301angle.bin';
+let decomposedReads = 0;
+const gltfDecomposed = await loadGltfModel(JSON.stringify(decomposed), {
+  resourceAddress: 'dsh-resource://file/session/test/samples/AnimatedTriangle.gltf',
+  readWorkspaceFile: async (_address, path) => {
+    decomposedReads += 1;
+    assert.equal(path, 'tr\u00edangle.bin', 'Unicode URIs are normalized to NFC before reading');
+    return { ok: true, value: { data: new Uint8Array(bin) } };
+  },
+});
+assert.equal(decomposedReads, 1);
+assert.equal(collectModelStats(gltfDecomposed.object).triangles, 1);
+gltfDecomposed.assets.dispose();
+disposeObject(gltfDecomposed.object);
+
 const shadowScene = new Group();
 const car = new Mesh(new BoxGeometry(2, 1, 2), new MeshStandardMaterial());
 shadowScene.add(car);
@@ -148,4 +164,3 @@ console.log('glTF/GLB verified:', {
   externalAnimations: gltfExternal.object.animations.map((clip) => clip.name),
   hiddenBakedShadowPlanes: 1,
 });
-

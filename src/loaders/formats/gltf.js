@@ -1,4 +1,4 @@
-import { Box3, LoadingManager, Vector3 } from 'three';
+import { Box3, Cache, ImageBitmapLoader, LoadingManager, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   abortError,
@@ -155,34 +155,84 @@ function collectGltfUris(jsonText) {
     const uri = value.value;
     if (!isLocalPath(uri)) continue;
 
-    const path = decodeLocalPath(uri);
+    const path = decodeLocalPath(uri).normalize('NFC');
+    const normalizedUri = uri.normalize('NFC');
     const kind = IMAGE_URI.test(path) ? 'image' : 'buffer';
     const current = entries.get(path);
     if (current === undefined) {
-      entries.set(path, { uri, kind, aliases: new Set([uri, path]) });
+      entries.set(path, { uri, path, kind, aliases: new Set([uri, normalizedUri, path]) });
     } else {
       if (current.kind === 'buffer' && kind === 'image') current.kind = 'image';
       current.aliases.add(uri);
+      current.aliases.add(normalizedUri);
       current.aliases.add(path);
     }
   }
   return [...entries.values()];
 }
 
-function createAssets() {
+function createAssets(onDispose) {
   const blobUrls = new Set();
+  let disposed = false;
   return {
     onTextureLoad() {
       return () => {};
     },
     track(url) {
+      if (disposed) {
+        URL.revokeObjectURL(url);
+        return;
+      }
       blobUrls.add(url);
     },
     dispose() {
-      for (const url of blobUrls) URL.revokeObjectURL(url);
+      disposed = true;
+      for (const url of blobUrls) {
+        Cache.remove(`image:${url}`);
+        Cache.remove(`image-bitmap:${url}`);
+        URL.revokeObjectURL(url);
+      }
       blobUrls.clear();
+      onDispose?.();
     },
   };
+}
+
+/**
+ * Cheap predicate used before paying for a whole-scene bounding box.
+ *
+ * @param {import('three').Object3D} child Scene node.
+ * @returns {boolean} Whether the node could be a baked shadow plane.
+ */
+function isBakedShadowPlaneCandidate(child) {
+  if (child.isMesh !== true || child.isSkinnedMesh === true) return false;
+
+  const geometry = child.geometry;
+  const position = geometry?.getAttribute?.('position');
+  if (position === undefined || position.count > 8) return false;
+
+  const index = geometry.getIndex();
+  const triangles = (index === null ? position.count : index.count) / 3;
+  if (triangles > 4) return false;
+
+  const material = child.material;
+  const materials = Array.isArray(material) ? material : null;
+  const transparent = materials === null
+    ? material !== null && material !== undefined
+      && (material.transparent === true || material.opacity < 1)
+    : materials.some((entry) => entry !== null && entry !== undefined
+      && (entry.transparent === true || entry.opacity < 1));
+  if (!transparent) return false;
+
+  let label = child.name ?? '';
+  if (materials === null) {
+    if (material?.name) label += ` ${material.name}`;
+  } else {
+    for (const entry of materials) {
+      if (entry?.name) label += ` ${entry.name}`;
+    }
+  }
+  return /plane|shadow|ground|contact|bake/iu.test(label);
 }
 
 /**
@@ -197,6 +247,12 @@ function createAssets() {
  * @returns {number} Number of hidden meshes.
  */
 export function hideBakedShadowPlanes(object) {
+  let hasCandidate = false;
+  object.traverse((child) => {
+    if (!hasCandidate && isBakedShadowPlaneCandidate(child)) hasCandidate = true;
+  });
+  if (!hasCandidate) return 0;
+
   object.updateMatrixWorld(true);
   const modelBox = new Box3().setFromObject(object);
   const modelSize = modelBox.getSize(new Vector3());
@@ -208,34 +264,7 @@ export function hideBakedShadowPlanes(object) {
 
   let hidden = 0;
   object.traverse((child) => {
-    if (child.isMesh !== true || child.isSkinnedMesh === true) return;
-
-    const geometry = child.geometry;
-    const position = geometry?.getAttribute?.('position');
-    if (position === undefined || position.count > 8) return;
-
-    const index = geometry.getIndex();
-    const triangles = (index === null ? position.count : index.count) / 3;
-    if (triangles > 4) return;
-
-    const material = child.material;
-    const materials = Array.isArray(material) ? material : null;
-    const transparent = materials === null
-      ? material !== null && material !== undefined
-        && (material.transparent === true || material.opacity < 1)
-      : materials.some((entry) => entry !== null && entry !== undefined
-        && (entry.transparent === true || entry.opacity < 1));
-    if (!transparent) return;
-
-    let label = child.name ?? '';
-    if (materials === null) {
-      if (material?.name) label += ` ${material.name}`;
-    } else {
-      for (const entry of materials) {
-        if (entry?.name) label += ` ${entry.name}`;
-      }
-    }
-    if (/plane|shadow|ground|contact|bake/iu.test(label) === false) return;
+    if (!isBakedShadowPlaneCandidate(child)) return;
 
     childBox.setFromObject(child);
     childBox.getSize(childSize);
@@ -270,8 +299,9 @@ export function hideBakedShadowPlanes(object) {
  */
 export async function loadGltfModel(data, options = {}) {
   const onWarn = options.onWarn ?? warn;
-  const assets = createAssets();
   const blobs = new Map();
+  const imageBlobs = new Map();
+  const assets = createAssets(() => imageBlobs.clear());
 
   try {
     let jsonText = null;
@@ -293,18 +323,29 @@ export async function loadGltfModel(data, options = {}) {
       }
       let totalExternalBytes = 0;
       let next = 0;
+      let stopError = null;
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      if (options.signal?.aborted === true) controller.abort();
+      else options.signal?.addEventListener('abort', onAbort, { once: true });
+      const stop = (error) => {
+        if (stopError === null) stopError = error;
+        controller.abort();
+      };
       const workers = Array.from({ length: Math.min(4, entries.length) }, async () => {
-        while (next < entries.length) {
+        while (stopError === null && next < entries.length) {
           const entry = entries[next];
           next += 1;
-          if (options.signal?.aborted === true) throw abortError();
+          if (controller.signal.aborted) throw abortError();
           try {
-            const result = await options.readWorkspaceFile(options.resourceAddress, decodeLocalPath(entry.uri), {
-              signal: options.signal,
+            const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
+            const result = await options.readWorkspaceFile(options.resourceAddress, entry.path, {
+              signal: controller.signal,
+              maxBytes: byteLimit,
             });
-            if (options.signal?.aborted === true) throw abortError();
+            if (stopError !== null) return;
+            if (controller.signal.aborted) throw abortError();
             if (result?.ok === true) {
-              const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
               if (result.value.data.byteLength > byteLimit) {
                 throw new Error(entry.kind === 'image'
                   ? 'The glTF image exceeds the preview byte limit.'
@@ -314,18 +355,23 @@ export async function loadGltfModel(data, options = {}) {
               if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
                 const error = new Error('The glTF external bytes exceed the preview total budget.');
                 error.code = 'resource-limit';
+                stop(error);
                 throw error;
               }
               if (entry.kind === 'image') {
-                const headerFormat = textureFormatFromPath(entry.uri);
+                const headerFormat = textureFormatFromPath(entry.path);
                 if (headerFormat !== null) {
                   assertTextureHeaderDimensions(headerFormat, result.value.data);
                 }
               }
-              const blob = URL.createObjectURL(new Blob([result.value.data], {
-                type: entry.kind === 'image' ? mimeOf(entry.uri) : 'application/octet-stream',
-              }));
+              if (stopError !== null) return;
+              if (controller.signal.aborted) throw abortError();
+              const sourceBlob = new Blob([result.value.data], {
+                type: entry.kind === 'image' ? mimeOf(entry.path) : 'application/octet-stream',
+              });
+              const blob = URL.createObjectURL(sourceBlob);
               assets.track(blob);
+              if (entry.kind === 'image') imageBlobs.set(blob, sourceBlob);
               for (const alias of entry.aliases) blobs.set(alias, blob);
             } else if (entry.kind === 'image') {
               onWarn(`[dsh-3d-viewer] Could not read glTF image "${entry.uri}"; using a white texture.`);
@@ -334,8 +380,12 @@ export async function loadGltfModel(data, options = {}) {
               onWarn(`[dsh-3d-viewer] Could not read glTF buffer "${entry.uri}".`);
             }
           } catch (error) {
-            if (error?.code === 'resource-limit') throw error;
-            if (options.signal?.aborted === true) throw abortError();
+            if (error?.code === 'resource-limit') {
+              stop(error);
+              throw error;
+            }
+            if (stopError !== null) return;
+            if (controller.signal.aborted) throw abortError();
             if (entry.kind === 'image') {
               onWarn(`[dsh-3d-viewer] Could not read glTF image "${entry.uri}"; using a white texture.`);
               for (const alias of entry.aliases) blobs.set(alias, WHITE_PIXEL);
@@ -345,17 +395,54 @@ export async function loadGltfModel(data, options = {}) {
           }
         }
       });
-      await Promise.all(workers);
+      try {
+        const settled = await Promise.allSettled(workers);
+        if (stopError !== null) throw stopError;
+        const rejected = settled.find((result) => result.status === 'rejected');
+        if (rejected !== undefined) throw rejected.reason;
+      } finally {
+        options.signal?.removeEventListener('abort', onAbort);
+      }
     }
 
     const manager = new LoadingManager();
     manager.setURLModifier((url) => {
-      const blob = blobs.get(url);
+      const key = typeof url === 'string' ? url.normalize('NFC') : url;
+      const blob = blobs.get(key);
       if (blob !== undefined) return blob;
       // Anything that was not resolved from the workspace or embedded inline
       // must not fall through to a page-relative or remote HTTP request.
       return inlineAssetOrPlaceholder(url);
     });
+    if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+      const fallbackLoader = new ImageBitmapLoader(manager);
+      manager.addHandler(/\.(?:png|jpe?g)(?:[?#]|$)/iu, {
+        isImageBitmapLoader: true,
+        load(url, onLoad, onProgress, onError) {
+          const resolved = manager.resolveURL(url);
+          const sourceBlob = imageBlobs.get(resolved);
+          if (sourceBlob === undefined) {
+            fallbackLoader.load(url, onLoad, onProgress, onError);
+            return;
+          }
+          manager.itemStart(resolved);
+          createImageBitmap(sourceBlob, {
+            premultiplyAlpha: 'none',
+            colorSpaceConversion: 'none',
+          }).then(
+            (image) => {
+              manager.itemEnd(resolved);
+              onLoad(image);
+            },
+            (error) => {
+              manager.itemError(resolved);
+              manager.itemEnd(resolved);
+              onError(error);
+            },
+          );
+        },
+      });
+    }
 
     const gltf = await new Promise((resolve, reject) => {
       const loader = new GLTFLoader(manager);
@@ -382,6 +469,7 @@ export async function loadGltfModel(data, options = {}) {
       }
     });
 
+    imageBlobs.clear();
     const object = gltf.scene;
     object.animations = Array.isArray(gltf.animations) ? gltf.animations : [];
     hideBakedShadowPlanes(object);

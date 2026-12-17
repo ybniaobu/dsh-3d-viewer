@@ -20,7 +20,8 @@ function loadingState() {
   return { status: 'loading', failure: null, stats: null, clips: [] };
 }
 
-const VIEWER_ERROR_CODES = new Set(['webgl', 'scene', 'parse', 'timeout']);
+const VIEWER_ERROR_CODES = new Set(['webgl', 'context', 'scene', 'parse', 'timeout']);
+const MAX_CONTEXT_LOSS_RETRIES = 2;
 
 /**
  * Scene and UI are separate bundles, so each has its own ViewerError class.
@@ -62,6 +63,17 @@ function byteLengthOf(data) {
   if (data instanceof ArrayBuffer) return data.byteLength;
   if (ArrayBuffer.isView(data)) return data.byteLength;
   return null;
+}
+
+/**
+ * @param {ReturnType<import('../../core/model.js').collectModelStats>} stats Model bounds.
+ * @returns {boolean} Whether the bounds can safely position the camera and lighting.
+ */
+function hasFiniteBounds(stats) {
+  if (stats === null || stats === undefined || stats.box?.isEmpty?.() === true) return false;
+  const { center, size, maxDimension } = stats;
+  if (!Number.isFinite(maxDimension)) return false;
+  return [center?.x, center?.y, center?.z, size?.x, size?.y, size?.z].every(Number.isFinite);
 }
 
 /**
@@ -114,8 +126,10 @@ function ModelViewer(props) {
     ...loadViewerPreferences(),
   }));
   const [attempt, setAttempt] = React.useState(0);
+  const [environmentFailure, setEnvironmentFailure] = React.useState(null);
   const hostRef = React.useRef(null);
   const viewRef = React.useRef(null);
+  const contextLossRetriesRef = React.useRef(0);
   const tRef = React.useRef(t);
   const settingsRef = React.useRef(settings);
   const readerRef = React.useRef(typeof props.readWorkspaceFile === 'function' ? props.readWorkspaceFile : null);
@@ -127,6 +141,13 @@ function ModelViewer(props) {
   readerRef.current = typeof props.readWorkspaceFile === 'function' ? props.readWorkspaceFile : null;
   loadBytesRef.current = typeof props.loadBytes === 'function' ? props.loadBytes : null;
   addressRef.current = typeof props.resourceAddress === 'string' ? props.resourceAddress : null;
+  const rendererRef = React.useRef(renderer);
+  rendererRef.current = renderer;
+
+  React.useEffect(() => {
+    contextLossRetriesRef.current = 0;
+    setEnvironmentFailure(null);
+  }, [data, format, renderer?.revision]);
 
   React.useEffect(() => {
     const host = hostRef.current;
@@ -194,7 +215,7 @@ function ModelViewer(props) {
       controller.abort();
       stopWatchdog();
       const error = timeoutError();
-      renderer?.failed?.(error);
+      rendererRef.current?.failed?.(error);
       release();
       host.replaceChildren();
       viewRef.current = null;
@@ -236,7 +257,7 @@ function ModelViewer(props) {
             // Renderer-mode bodies own the read. End the Host's loading state
             // as soon as the bytes are here; the viewer's own overlay covers
             // parsing and building.
-            renderer?.loaded?.(version);
+            rendererRef.current?.loaded?.(version);
           }
 
           bytesSize = byteLengthOf(bytes);
@@ -283,11 +304,14 @@ function ModelViewer(props) {
         // deferred exact pass would make the HUD change after the first frame.
         const nextStats = runtime.collectModelStats(model);
         assertWithinDeadline();
-        if (nextStats.renderables === 0) {
+        if (nextStats.renderables === 0 || nextStats.box?.isEmpty?.() === true) {
           stopWatchdog();
           release();
           if (!disposed) setRuntime({ status: 'empty', failure: null, stats: null, clips: [] });
           return;
+        }
+        if (!hasFiniteBounds(nextStats)) {
+          throw new ViewerError('scene', tRef.current('renderFailed'));
         }
 
         const current = settingsRef.current;
@@ -300,8 +324,31 @@ function ModelViewer(props) {
         view = runtime.createSceneView(host, model, nextStats, {
           ariaLabel: tRef.current('canvasLabel'),
           environment: current.environment,
+          onEnvironmentApplied: (id) => {
+            if (!disposed && settingsRef.current.environment === id) {
+              setEnvironmentFailure(null);
+            }
+          },
+          onEnvironmentError: (id) => {
+            if (!disposed && settingsRef.current.environment === id) {
+              setEnvironmentFailure(id);
+            }
+          },
           onContextLost: () => {
             if (disposed) return;
+            if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
+              const error = new ViewerError('context', tRef.current('webglContextLost'));
+              disposed = true;
+              controller.abort();
+              stopWatchdog();
+              rendererRef.current?.failed?.(error);
+              release();
+              host.replaceChildren();
+              viewRef.current = null;
+              setRuntime(errorState(error));
+              return;
+            }
+            contextLossRetriesRef.current += 1;
             // A lost context is not repairable in place: its renderer,
             // post-processing targets, and PMREM cache all belong to that GPU
             // context. Re-run this effect to build a fresh view from the cached
@@ -364,7 +411,7 @@ function ModelViewer(props) {
         if (disposed || controller.signal.aborted) return;
 
         stopWatchdog();
-        renderer?.failed?.(error);
+        rendererRef.current?.failed?.(error);
         release();
         // createSceneView appends its canvas before it can fail; never leave a
         // half-initialized stage behind. A superseded effect must not clear the
@@ -394,6 +441,7 @@ function ModelViewer(props) {
   }, [settings]);
 
   const updateSettings = (patch) => {
+    if (patch.environment !== undefined) setEnvironmentFailure(null);
     setSettings((previous) => {
       const next = { ...previous, ...patch };
       saveViewerPreferences(next);
@@ -402,6 +450,8 @@ function ModelViewer(props) {
   };
 
   const retry = () => {
+    contextLossRetriesRef.current = 0;
+    setEnvironmentFailure(null);
     setRuntime(loadingState());
     setAttempt((value) => value + 1);
   };
@@ -412,6 +462,7 @@ function ModelViewer(props) {
     t,
     view: viewRef.current,
     settings,
+    environmentFailure,
     runtime,
     hostRef,
     onSettingsChange: updateSettings,

@@ -3,7 +3,7 @@
  */
 export class ViewerError extends Error {
   /**
-   * @param {'webgl' | 'scene' | 'parse' | 'timeout'} code Failure category.
+   * @param {'webgl' | 'context' | 'scene' | 'parse' | 'timeout'} code Failure category.
    * @param {string} message Technical detail, kept for the disclosure panel.
    * @param {unknown} [cause] Original error.
    */

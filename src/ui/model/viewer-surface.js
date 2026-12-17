@@ -25,6 +25,7 @@ const h = React.createElement;
  *   t: (key: string, params?: Record<string, unknown>) => string,
  *   view: object | null,
  *   settings: { grid: boolean, autoRotate: boolean, wireframe: boolean, material: string, environment: string },
+ *   environmentFailure?: string | null,
  *   runtime: { status: string, failure: object | null, stats: object | null, clips: Array<{ name: string, duration: number }>, fileSize?: number | null },
  *   hostRef: { current: HTMLElement | null },
  *   onSettingsChange: (patch: Record<string, unknown>) => void,
@@ -37,6 +38,7 @@ export function ViewerSurface({
   t,
   view,
   settings,
+  environmentFailure = null,
   runtime,
   hostRef,
   onSettingsChange,
@@ -69,6 +71,12 @@ export function ViewerSurface({
             }),
             h(AxisGizmo, { view, t }))
           : null)),
+    ready && environmentFailure !== null
+      ? h('div', {
+        className: 'dsh3dv-environment-error',
+        role: 'status',
+      }, t('environmentFailed'))
+      : null,
     ready && stats !== null
       ? h('div', { className: 'dsh3dv-hud' },
         h(StatsPanel, { stats, fileSize: runtime.fileSize, t }))

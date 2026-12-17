@@ -4,7 +4,6 @@ import {
   Loader,
   LoadingManager,
   RGBAFormat,
-  SRGBColorSpace,
   Texture,
   UnsignedByteType,
 } from 'three';
@@ -13,25 +12,40 @@ import {
   decodeLocalPath,
   isLocalPath,
   mimeOf,
-  toArrayBuffer,
 } from '../../core/bytes.js';
 import {
   MAX_TEXTURE_BYTES,
   MAX_TEXTURE_COUNT,
-  MAX_TOTAL_TEXTURE_BYTES,
-  assertTextureDimensions,
+  totalTextureBudget,
 } from '../../core/limits.js';
 import { decodeRasterPreview } from '../../core/raster.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
 import { textureFormatFromPath } from '../../core/texture-formats.js';
-import { asyncChunk } from '../../core/chunk-require.js';
 import { readWithBasenameFallback, WHITE_PIXEL } from './read.js';
+import { decodeWorkspaceTexture, validateDecodedTexture } from './texture-decode.js';
 
 /** Shared image decoder; a LoadingManager per texture would be wasteful. */
 const IMAGE_LOADER = new ImageLoader(new LoadingManager());
 
-/** Lazily fetched TGA/EXR decoder chunks. */
-const textureChunkPromises = new Map();
+const MAX_PREPARE_CONCURRENCY = 4;
+const LOW_PREPARE_CONCURRENCY = 2;
+
+/**
+ * Bound texture reads and decodes so a large model cannot start all of its
+ * sidecars at once. Low-memory devices get a smaller working set.
+ *
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Navigator-like capability source.
+ * @returns {number} Concurrent prepare limit.
+ */
+function prepareConcurrency(navigatorLike = globalThis.navigator) {
+  const memory = Number(navigatorLike?.deviceMemory);
+  const cores = Number(navigatorLike?.hardwareConcurrency);
+  if ((Number.isFinite(memory) && memory > 0 && memory <= 4)
+    || (Number.isFinite(cores) && cores > 0 && cores <= 4)) {
+    return LOW_PREPARE_CONCURRENCY;
+  }
+  return MAX_PREPARE_CONCURRENCY;
+}
 
 /**
  * @param {string} path Texture path.
@@ -40,121 +54,6 @@ const textureChunkPromises = new Map();
 function textureFormatOf(path) {
   const format = textureFormatFromPath(path);
   return format === 'tga' || format === 'exr' || format === 'hdr' ? format : null;
-}
-
-/**
- * @param {string} format Texture format id.
- * @returns {Promise<Record<string, unknown>>} Decoder chunk exports.
- */
-function loadTextureChunk(format) {
-  const file = `./client.textures.${format}.js`;
-  let promise = textureChunkPromises.get(file);
-  if (promise === undefined) {
-    promise = asyncChunk(file);
-    textureChunkPromises.set(file, promise);
-    promise.catch(() => textureChunkPromises.delete(file));
-  }
-  return promise;
-}
-
-/**
- * Decode a specialized texture through its lazy chunk on the main thread.
- *
- * @param {'tga' | 'exr' | 'hdr'} format Texture format.
- * @param {Uint8Array | ArrayBuffer} data Complete bytes.
- * @returns {Promise<Texture>} Decoded texture.
- */
-async function decodeWorkspaceTextureOnMainThread(format, data) {
-  const module = await loadTextureChunk(format);
-  const decoders = { tga: 'decodeTga', exr: 'decodeExr', hdr: 'decodeHdr' };
-  const decode = module[decoders[format]];
-  if (typeof decode !== 'function') {
-    throw new Error(`The ${format.toUpperCase()} decoder chunk is unavailable.`);
-  }
-  assertTextureHeaderDimensions(format, data);
-  const texture = decode(toArrayBuffer(data));
-  validateDecodedTexture(texture);
-  return texture;
-}
-
-/**
- * @param {Texture} texture Decoded texture.
- * @returns {void}
- */
-function validateDecodedTexture(texture) {
-  const image = texture?.image;
-  const width = Number(image?.width ?? image?.naturalWidth ?? 0);
-  const height = Number(image?.height ?? image?.naturalHeight ?? 0);
-  if (width > 0 && height > 0) assertTextureDimensions(width, height);
-  const bytes = image?.data?.byteLength;
-  if (typeof bytes === 'number' && bytes > MAX_TEXTURE_BYTES) {
-    throw new Error('A decoded texture exceeds the preview byte limit.');
-  }
-}
-
-/**
- * Decode a browser-supported raster image into a top-down RGBA DataTexture.
- * PNG and JPEG already have native decoders, so they do not need a format chunk.
- *
- * @param {'png' | 'jpeg'} format Raster format.
- * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
- * @param {{ signal?: AbortSignal }} [options] Cancellation.
- * @returns {Promise<Texture>} Decoded texture.
- */
-async function decodeRasterTexture(format, data, options = {}) {
-  const preview = await decodeRasterPreview(format, data, options);
-  const bitmap = preview.image;
-  try {
-    const canvas = typeof OffscreenCanvas === 'function'
-      ? new OffscreenCanvas(bitmap.width, bitmap.height)
-      : document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (context === null) throw new Error('The image preview canvas is unavailable.');
-    context.drawImage(bitmap, 0, 0);
-
-    const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
-    const texture = new DataTexture(
-      image.data,
-      bitmap.width,
-      bitmap.height,
-      RGBAFormat,
-      UnsignedByteType,
-    );
-    texture.colorSpace = SRGBColorSpace;
-    texture.flipY = false;
-    texture.generateMipmaps = false;
-    texture.userData.dsh3dHdr = false;
-    texture.userData.dsh3dSourceBottomUp = false;
-    texture.needsUpdate = true;
-    return texture;
-  } finally {
-    bitmap.close?.();
-  }
-}
-
-/**
- * Decode a specialized texture. EXR/HDR use the shared worker so large
- * sidecars do not block the model view; TGA and worker fallbacks stay local.
- *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg'} format Texture format.
- * @param {Uint8Array | ArrayBuffer} data Complete bytes.
- * @param {{ signal?: AbortSignal, transfer?: boolean }} [options] Cancellation and buffer ownership.
- * @returns {Promise<Texture>} Decoded texture.
- */
-export async function decodeWorkspaceTexture(format, data, options = {}) {
-  if (format === 'png' || format === 'jpeg') {
-    return decodeRasterTexture(format, data, options);
-  }
-
-  // The runtime chunk owns the worker client; format chunks and standalone
-  // tests can still decode on the main thread when that service is absent.
-  const decodeInWorker = globalThis.__DSH3DV_TEXTURE_WORKER__?.decodeTextureInWorker;
-  if (typeof decodeInWorker === 'function') {
-    return decodeInWorker(format, data, decodeWorkspaceTextureOnMainThread, options);
-  }
-  return decodeWorkspaceTextureOnMainThread(format, data, options);
 }
 
 /**
@@ -263,10 +162,59 @@ export class WorkspaceTextureLoader extends Loader {
     this.onLimit = options.onLimit;
     this.totalSourceBytes = 0;
     this.totalDecodedBytes = 0;
+    this.totalTextureBudget = totalTextureBudget();
+    this.prepareConcurrency = prepareConcurrency();
+    this.activePrepares = 0;
+    this.prepareQueue = [];
+    this.limitReached = false;
     this.requestedKeys = new Set();
     this.decodedKeys = new Set();
     this.cache = new Map();
     this.warned = new Set();
+  }
+
+  /**
+   * Queue one shared source preparation behind the per-loader concurrency cap.
+   *
+   * @param {string} url Texture URL.
+   * @param {string | null} localPath Normalized workspace path, if local.
+   * @param {'tga' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
+   * @returns {Promise<object>} Shared image source.
+   */
+  enqueuePrepare(url, localPath, localFormat) {
+    return new Promise((resolve, reject) => {
+      this.prepareQueue.push({ url, localPath, localFormat, resolve, reject });
+      this.pumpPrepareQueue();
+    });
+  }
+
+  pumpPrepareQueue() {
+    while (this.activePrepares < this.prepareConcurrency && this.prepareQueue.length > 0) {
+      const job = this.prepareQueue.shift();
+      if (this.signal?.aborted === true || this.disposed?.() === true) {
+        job.reject(abortError('Texture loading was cancelled.'));
+        continue;
+      }
+      if (this.limitReached) {
+        const error = new Error('Texture loading stopped after exceeding the preview budget.');
+        error.code = 'resource-limit';
+        job.reject(error);
+        continue;
+      }
+      this.activePrepares += 1;
+      this.prepare(job.url, job.localPath, job.localFormat).then(
+        (descriptor) => {
+          this.activePrepares -= 1;
+          job.resolve(descriptor);
+          this.pumpPrepareQueue();
+        },
+        (error) => {
+          this.activePrepares -= 1;
+          job.reject(error);
+          this.pumpPrepareQueue();
+        },
+      );
+    }
   }
 
   /**
@@ -277,7 +225,11 @@ export class WorkspaceTextureLoader extends Loader {
    * @param {string} url Texture URL.
    * @param {string | null} localPath Normalized workspace path, if local.
    * @param {'tga' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
-   * @returns {Promise<{ kind: 'data', texture: Texture } | { kind: 'image', image: HTMLImageElement }>} Shared image source.
+   * @returns {Promise<
+   *   { kind: 'data', texture: Texture } |
+   *   { kind: 'image', image: HTMLImageElement } |
+   *   { kind: 'bitmap', image: ImageBitmap, unflipped: Promise<ImageBitmap> | null, localPath: string, rasterFormat: 'png' | 'jpeg' }
+   * >} Shared image source.
    */
   async prepare(url, localPath, localFormat) {
     let blobUrl = null;
@@ -296,9 +248,10 @@ export class WorkspaceTextureLoader extends Loader {
           throw new Error('A texture source exceeds the preview byte limit.');
         }
         this.totalSourceBytes += result.value.data.byteLength;
-        if (this.totalSourceBytes > MAX_TOTAL_TEXTURE_BYTES) {
+        if (this.totalSourceBytes > this.totalTextureBudget) {
           const error = new Error('The texture source bytes exceed the preview total budget.');
           error.code = 'resource-limit';
+          this.limitReached = true;
           this.onLimit?.(error);
           throw error;
         }
@@ -320,6 +273,29 @@ export class WorkspaceTextureLoader extends Loader {
             throw abortError('Texture loading was cancelled.');
           }
           return { kind: 'data', texture: decoded };
+        }
+
+        const rasterFormat = textureFormatFromPath(localPath);
+        if ((rasterFormat === 'png' || rasterFormat === 'jpeg')
+          && typeof createImageBitmap === 'function') {
+          const preview = await decodeRasterPreview(rasterFormat, result.value.data, {
+            signal: this.signal,
+            imageOrientation: 'flipY',
+            premultiplyAlpha: 'none',
+            colorSpaceConversion: 'none',
+          });
+          if (this.signal?.aborted === true || this.disposed?.() === true) {
+            preview.image.close?.();
+            throw abortError('Texture loading was cancelled.');
+          }
+          validateDecodedTexture({ image: preview.image });
+          return {
+            kind: 'bitmap',
+            image: preview.image,
+            unflipped: null,
+            localPath,
+            rasterFormat,
+          };
         }
 
         blobUrl = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(localPath) }));
@@ -366,7 +342,7 @@ export class WorkspaceTextureLoader extends Loader {
     }
     let entry = this.cache.get(key);
     if (entry === undefined) {
-      entry = this.prepare(resolvedUrl, localPath, localFormat);
+      entry = this.enqueuePrepare(resolvedUrl, localPath, localFormat);
       this.cache.set(key, entry);
       entry.catch(() => {
         if (this.cache.get(key) === entry) this.cache.delete(key);
@@ -380,6 +356,41 @@ export class WorkspaceTextureLoader extends Loader {
 
         if (descriptor.kind === 'data') {
           adoptTexture(texture, descriptor.texture, false);
+        } else if (descriptor.kind === 'bitmap') {
+          let image = descriptor.image;
+          if (texture.flipY === false) {
+            if (descriptor.unflipped === null) {
+              descriptor.unflipped = (async () => {
+                const result = await readWithBasenameFallback(
+                  this.readFile,
+                  descriptor.localPath,
+                );
+                if (result === undefined || result.ok !== true) {
+                  throw new Error(result?.error?.message ?? 'The texture source is unavailable.');
+                }
+                const preview = await decodeRasterPreview(
+                  descriptor.rasterFormat,
+                  result.value.data,
+                  {
+                    signal: this.signal,
+                    imageOrientation: 'none',
+                    premultiplyAlpha: 'none',
+                    colorSpaceConversion: 'none',
+                  },
+                );
+                if (this.signal?.aborted === true || this.disposed?.() === true) {
+                  preview.image.close?.();
+                  throw abortError('Texture loading was cancelled.');
+                }
+                return preview.image;
+              })();
+            }
+            image = await descriptor.unflipped;
+            if (this.signal?.aborted === true || this.disposed?.() === true) return;
+          }
+          texture.image = image;
+          texture.flipY = false;
+          texture.needsUpdate = true;
         } else {
           texture.image = descriptor.image;
           texture.needsUpdate = true;
@@ -389,9 +400,10 @@ export class WorkspaceTextureLoader extends Loader {
         if (!this.decodedKeys.has(key)) {
           this.decodedKeys.add(key);
           this.totalDecodedBytes += decodedBytes;
-          if (this.totalDecodedBytes > MAX_TOTAL_TEXTURE_BYTES) {
+          if (this.totalDecodedBytes > this.totalTextureBudget) {
             const error = new Error('The decoded texture bytes exceed the preview total budget.');
             error.code = 'resource-limit';
+            this.limitReached = true;
             this.onLimit?.(error);
             throw error;
           }
@@ -437,9 +449,21 @@ export class WorkspaceTextureLoader extends Loader {
   }
 
   disposeCache() {
+    while (this.prepareQueue.length > 0) {
+      this.prepareQueue.shift().reject(abortError('Texture loading was cancelled.'));
+    }
     for (const entry of this.cache.values()) {
       entry.then((descriptor) => {
         if (descriptor?.kind === 'data') descriptor.texture.dispose();
+        else if (descriptor?.kind === 'bitmap') {
+          descriptor.image.close?.();
+          if (descriptor.unflipped !== null) {
+            Promise.resolve(descriptor.unflipped).then(
+              (image) => image?.close?.(),
+              () => {},
+            );
+          }
+        }
       }, () => {});
     }
     this.cache.clear();

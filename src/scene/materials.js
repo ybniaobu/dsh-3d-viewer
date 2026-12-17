@@ -42,6 +42,7 @@ const SCALAR_DEFAULTS = Object.freeze({
   aoMapIntensity: 1,
   lightMapIntensity: 1,
 });
+const SCALAR_DEFAULT_ENTRIES = Object.freeze(Object.entries(SCALAR_DEFAULTS));
 
 /** Material state copied verbatim from the source material. */
 const COPIED_PROPERTIES = Object.freeze([
@@ -128,7 +129,7 @@ export function toPbrMaterial(source, cache) {
   // the linear working color space; copy those linear values unchanged.
   if (source.color !== undefined) pbr.color.copy(source.color);
   if (source.emissive !== undefined) pbr.emissive.copy(source.emissive);
-  for (const [property, fallback] of Object.entries(SCALAR_DEFAULTS)) {
+  for (const [property, fallback] of SCALAR_DEFAULT_ENTRIES) {
     pbr[property] = source[property] ?? fallback;
   }
   for (const slot of TEXTURE_SLOTS) {

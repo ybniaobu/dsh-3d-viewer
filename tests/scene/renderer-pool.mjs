@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
-import { RendererPool } from '../../src/scene/renderer-pool.js';
+import { RendererPool, configureViewerRenderer } from '../../src/scene/renderer-pool.js';
 
 /** A renderer stand-in that records the pool's lifecycle calls. */
 function fakeRenderer() {
   return {
     calls: { removed: 0, disposed: 0, lost: 0, renderTargets: 0 },
     contextLost: false,
+    shadowMap: {},
     domElement: {
       remove() {
         this.calls.removed += 1;
+      },
+      listeners: new Map(),
+      addEventListener(type, callback) {
+        this.listeners.set(type, callback);
+      },
+      removeEventListener(type) {
+        this.listeners.delete(type);
+      },
+      dispatch(type) {
+        this.listeners.get(type)?.({ preventDefault() {} });
       },
       calls: null,
     },
@@ -29,8 +40,14 @@ function fakeRenderer() {
     forceContextLoss() {
       this.calls.lost += 1;
     },
+    setClearColor() {},
   };
 }
+
+const configured = fakeRenderer();
+configureViewerRenderer(configured);
+assert.equal(configured.shadowMap.autoUpdate, false, 'shadow maps should be cached between scene changes');
+assert.equal(configured.shadowMap.needsUpdate, true, 'the next frame must build the initial shadow map');
 
 const created = [];
 const pool = new RendererPool(() => {
@@ -87,6 +104,30 @@ const replacement = contextPool.acquire();
 assert.notEqual(replacement, lostWhileIdle, 'a context-lost idle renderer is not reused');
 assert.equal(lostWhileIdle.renderer.calls.disposed, 1);
 assert.equal(lostWhileIdle.renderer.calls.lost, 1);
+
+const restoredWhileIdle = contextPool.acquire();
+const idleTarget = {
+  disposed: 0,
+  dispose() {
+    this.disposed += 1;
+  },
+};
+restoredWhileIdle.environment.targets.set('nature', idleTarget);
+contextPool.release(restoredWhileIdle);
+restoredWhileIdle.renderer.contextLost = true;
+restoredWhileIdle.renderer.domElement.dispatch('webglcontextlost');
+assert.equal(idleTarget.disposed, 1, 'context loss invalidates the shared PMREM cache');
+restoredWhileIdle.renderer.contextLost = false;
+restoredWhileIdle.renderer.domElement.dispatch('webglcontextrestored');
+const afterRestore = contextPool.acquire();
+assert.notEqual(
+  afterRestore,
+  restoredWhileIdle,
+  'an idle renderer must not be reused after its context was lost and restored',
+);
+assert.equal(restoredWhileIdle.renderer.calls.disposed, 1);
+assert.equal(restoredWhileIdle.renderer.calls.lost, 1);
+assert.equal(restoredWhileIdle.environment.targets.size, 0);
 contextPool.dispose();
 
 console.log('Renderer pool verified:', {

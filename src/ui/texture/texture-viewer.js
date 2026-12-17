@@ -2,13 +2,19 @@ import * as React from 'react';
 import { StatusOverlay } from '../chrome.js';
 import { en } from '../dictionaries/en.js';
 import {
+  acquireCachedPreview,
   getCachedPreview,
   previewCacheBudget,
   previewCacheKey,
+  releaseCachedPreview,
   setCachedPreview,
 } from './texture-preview-cache.js';
 import { contextFor, drawPreviewImage, drawTexture } from './texture-canvas.js';
-import { copyCachedPreview, decodeTexturePreview, readTextureSource } from './texture-loader.js';
+import {
+  decodeTexturePreview,
+  readTextureSource,
+  readTextureVersion,
+} from './texture-preview-loader.js';
 import { zoomAtCenter } from './texture-zoom.js';
 export { textureImageData } from './texture-canvas.js';
 
@@ -16,6 +22,9 @@ const h = React.createElement;
 const MAX_TEXTURE_ZOOM = 16;
 const KEY_ZOOM_FACTOR = 1.25;
 const KEY_PAN_STEP = 40;
+// Capturing a WebGL preview reads the canvas back into a full CPU ImageData.
+// Keep that one-time cost and cached copy bounded for large TGA/EXR/HDR files.
+const MAX_GL_PREVIEW_CACHE_BYTES = 16 * 1024 * 1024;
 
 /**
  * Run work while the browser is idle, with a timer fallback.
@@ -77,6 +86,7 @@ function TextureViewer(props) {
   const dragRef = React.useRef(null);
   const imageRef = React.useRef(null);
   const bitmapOwnedRef = React.useRef(false);
+  const cachedLeaseRef = React.useRef(null);
   const glPreviewRef = React.useRef(null);
   const sourceCanvasRef = React.useRef(null);
   const sourceImageRef = React.useRef(null);
@@ -158,38 +168,27 @@ function TextureViewer(props) {
         imageRef.current?.close?.();
         bitmapOwnedRef.current = false;
       }
+      if (cachedLeaseRef.current !== null) {
+        releaseCachedPreview(cachedLeaseRef.current);
+        cachedLeaseRef.current = null;
+      }
       imageRef.current = null;
       sourceImageRef.current = null;
       try {
         const activeRenderer = rendererRef.current;
-        const { bytes, version } = await readTextureSource({
-          directData,
-          renderer: activeRenderer,
-          loadBytes: loadBytesRef.current,
-          address: addressRef.current,
-          signal: controller.signal,
-        });
-
-        const cacheKey = activeRenderer !== null
-          && version !== undefined
-          && addressRef.current !== null
-          ? previewCacheKey(addressRef.current, version, format)
-          : null;
-        const cached = cacheKey === null ? null : getCachedPreview(cacheKey);
-        if (cached !== null) {
-          if (disposed || controller.signal.aborted) return;
-          const cachedImage = await copyCachedPreview(format, cached, controller.signal);
+        const displayCached = (cached, cachedVersion) => {
           if (disposed || controller.signal.aborted) {
-            if (cachedImage?.owned) cachedImage.image.close?.();
+            releaseCachedPreview(cached);
             return;
           }
-          if (cachedImage !== null) {
-            drawPreviewImage(canvasRef.current, cachedImage.image);
-            imageRef.current = cachedImage.image;
-            bitmapOwnedRef.current = cachedImage.owned;
+          imageRef.current = cached.image;
+          bitmapOwnedRef.current = false;
+          cachedLeaseRef.current = cached;
+          try {
+            drawPreviewImage(canvasRef.current, cached.image);
             glPreviewRef.current = null;
             sourceImageRef.current = null;
-            activeRenderer?.loaded?.(version);
+            activeRenderer?.loaded?.(cachedVersion);
             resetView();
             setFlipY(false);
             setState({
@@ -199,11 +198,76 @@ function TextureViewer(props) {
               height: cached.height,
               bits: cached.bits,
             });
-            return;
+          } catch (error) {
+            releaseCachedPreview(cached);
+            cachedLeaseRef.current = null;
+            imageRef.current = null;
+            bitmapOwnedRef.current = false;
+            throw error;
+          }
+        };
+
+        let version;
+        let cacheKey = null;
+        if (activeRenderer !== null && addressRef.current !== null) {
+          version = await readTextureVersion({
+            renderer: activeRenderer,
+            loadBytes: loadBytesRef.current,
+            address: addressRef.current,
+            signal: controller.signal,
+          });
+          if (disposed || controller.signal.aborted) return;
+          if (version !== undefined) {
+            cacheKey = previewCacheKey(addressRef.current, version, format);
+            const cached = acquireCachedPreview(cacheKey);
+            if (cached !== null) {
+              displayCached(cached, version);
+              return;
+            }
           }
         }
 
-        const decoded = await decodeTexturePreview(format, bytes, controller.signal);
+        const {
+          bytes,
+          version: preparedVersion,
+          transferable,
+        } = await readTextureSource({
+          directData,
+          renderer: activeRenderer,
+          loadBytes: loadBytesRef.current,
+          address: addressRef.current,
+          signal: controller.signal,
+        });
+        if (preparedVersion !== undefined && preparedVersion !== version) {
+          version = preparedVersion;
+          if (activeRenderer !== null && addressRef.current !== null) {
+            cacheKey = previewCacheKey(addressRef.current, version, format);
+            const cached = acquireCachedPreview(cacheKey);
+            if (cached !== null) {
+              displayCached(cached, version);
+              return;
+            }
+          }
+        } else if (version === undefined) {
+          version = preparedVersion;
+          if (activeRenderer !== null
+            && addressRef.current !== null
+            && version !== undefined) {
+            cacheKey = previewCacheKey(addressRef.current, version, format);
+            const cached = acquireCachedPreview(cacheKey);
+            if (cached !== null) {
+              displayCached(cached, version);
+              return;
+            }
+          }
+        }
+
+        const decoded = await decodeTexturePreview(
+          format,
+          bytes,
+          controller.signal,
+          { transfer: transferable },
+        );
         if (disposed || controller.signal.aborted) {
           if (decoded.kind === 'raster') decoded.preview.image.close?.();
           else decoded.texture.dispose();
@@ -270,8 +334,12 @@ function TextureViewer(props) {
         }
 
         const { texture, runtime } = decoded;
-        const info = drawTexture(canvasRef.current, texture, runtime);
-        texture.dispose();
+        let info;
+        try {
+          info = drawTexture(canvasRef.current, texture, runtime);
+        } finally {
+          texture.dispose();
+        }
         imageRef.current = info.image ?? null;
         glPreviewRef.current = info.glPreview ?? null;
         sourceImageRef.current = null;
@@ -295,7 +363,10 @@ function TextureViewer(props) {
           });
         } else if (cacheKey !== null
           && info.image === undefined
-          && info.width * info.height * 4 <= previewCacheBudget()) {
+          && info.width * info.height * 4 <= Math.min(
+            previewCacheBudget(),
+            MAX_GL_PREVIEW_CACHE_BYTES,
+          )) {
           const capture = () => {
             if (disposed || controller.signal.aborted || cacheTokenRef.current !== cacheToken) return;
             if (flipYRef.current || glPreviewRef.current !== info.glPreview) return;
@@ -363,6 +434,10 @@ function TextureViewer(props) {
   React.useEffect(() => () => {
     glPreviewRef.current?.dispose();
     glPreviewRef.current = null;
+    if (cachedLeaseRef.current !== null) {
+      releaseCachedPreview(cachedLeaseRef.current);
+      cachedLeaseRef.current = null;
+    }
     if (bitmapOwnedRef.current) {
       imageRef.current?.close?.();
       bitmapOwnedRef.current = false;
@@ -373,29 +448,31 @@ function TextureViewer(props) {
     }
   }, []);
 
+  const flushPendingView = () => {
+    viewRafRef.current = 0;
+    const pending = pendingViewRef.current;
+    const current = viewRef.current;
+    if (pending.kind === 'drag') {
+      pending.kind = '';
+      current.x = pending.x;
+      current.y = pending.y;
+      applyView();
+    } else if (pending.kind === 'wheel') {
+      const delta = pending.delta;
+      pending.kind = '';
+      pending.delta = 0;
+      const next = Math.min(
+        MAX_TEXTURE_ZOOM,
+        Math.max(1, current.scale * Math.exp(-delta * 0.0015)),
+      );
+      zoomAtCenter(current, next, MAX_TEXTURE_ZOOM);
+      applyView();
+    }
+  };
+
   const scheduleViewFrame = () => {
     if (viewRafRef.current !== 0) return;
-    viewRafRef.current = requestAnimationFrame(() => {
-      viewRafRef.current = 0;
-      const pending = pendingViewRef.current;
-      const current = viewRef.current;
-      if (pending.kind === 'drag') {
-        pending.kind = '';
-        current.x = pending.x;
-        current.y = pending.y;
-        applyView();
-      } else if (pending.kind === 'wheel') {
-        const delta = pending.delta;
-        pending.kind = '';
-        pending.delta = 0;
-        const next = Math.min(
-          MAX_TEXTURE_ZOOM,
-          Math.max(1, current.scale * Math.exp(-delta * 0.0015)),
-        );
-        zoomAtCenter(current, next, MAX_TEXTURE_ZOOM);
-        applyView();
-      }
-    });
+    viewRafRef.current = requestAnimationFrame(flushPendingView);
   };
 
   React.useEffect(() => {
@@ -405,6 +482,7 @@ function TextureViewer(props) {
 
     const onWheel = (event) => {
       event.preventDefault();
+      event.currentTarget.focus?.({ preventScroll: true });
       const pending = pendingViewRef.current;
       pending.kind = 'wheel';
       pending.delta += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
@@ -429,6 +507,7 @@ function TextureViewer(props) {
 
   const handlePointerDown = (event) => {
     if (viewRef.current.scale <= 1.001 || event.button !== 0) return;
+    event.currentTarget.focus?.({ preventScroll: true });
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const current = viewRef.current;
@@ -460,6 +539,7 @@ function TextureViewer(props) {
 
   const handleStageKeyDown = (event) => {
     if (!ready) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const isZoomed = viewRef.current.scale > 1.001;
     let handled = true;
     switch (event.key) {
@@ -534,7 +614,7 @@ function TextureViewer(props) {
     ref: canvasRef,
     className: 'dsh3dv-texture-image',
     role: 'img',
-    'aria-label': `${format.toUpperCase()} texture`,
+    'aria-label': t('textureCanvasLabel', { format: format.toUpperCase() }),
     style: {
       visibility: ready ? 'visible' : 'hidden',
     },
@@ -566,7 +646,7 @@ function TextureViewer(props) {
         : null,
       ready
         ? h('span', { className: 'dsh3dv-badge' },
-          `${state.width} × ${state.height} · ${state.bits}-bit · `,
+          `${state.width} × ${state.height} · ${t('textureBits', { bits: state.bits })} · `,
           h('span', { ref: zoomLabelRef }, '100%'))
         : null)),
   h(StatusOverlay, {

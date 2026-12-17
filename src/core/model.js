@@ -1,14 +1,10 @@
-import { Box3, Vector3 } from 'three';
-import {
-  MAX_TEXTURE_DIMENSION,
-  MAX_TEXTURE_COUNT,
-  MAX_TEXTURE_BYTES,
-  MAX_TOTAL_TEXTURE_BYTES,
-  assertTextureDimensions,
-} from './limits.js';
+import { Box3, Group, Vector3 } from 'three';
+import { collectMaterials } from './model-textures.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
+const hashFloats = new Float64Array(3);
+const hashWords = new Uint32Array(hashFloats.buffer);
 
 /**
  * Hash three IEEE-754 float bit patterns into one 32-bit bucket key.
@@ -103,11 +99,110 @@ function countUniqueFloat32(array, count, scratch) {
 }
 
 /**
+ * Compare three position components with the same semantics as the fast
+ * float32 path: signed zero collapses and every NaN is one value.
+ *
+ * @param {number} ax First X.
+ * @param {number} ay First Y.
+ * @param {number} az First Z.
+ * @param {number} bx Second X.
+ * @param {number} by Second Y.
+ * @param {number} bz Second Z.
+ * @returns {boolean} Whether both positions are identical.
+ */
+function samePositionNumbers(ax, ay, az, bx, by, bz) {
+  return (ax === bx || (ax !== ax && bx !== bx))
+    && (ay === by || (ay !== ay && by !== by))
+    && (az === bz || (az !== az && bz !== bz));
+}
+
+/**
+ * Hash one numeric position without converting it to a string.
+ *
+ * Float64 storage preserves the original value for both float32 interleaved
+ * attributes and wider custom attributes. The equality check below remains
+ * exact even when two distinct values happen to share a hash bucket.
+ *
+ * @param {number} x X component.
+ * @param {number} y Y component.
+ * @param {number} z Z component.
+ * @returns {number} Unsigned 32-bit hash.
+ */
+function hashNumberPosition(x, y, z) {
+  hashFloats[0] = x;
+  hashFloats[1] = y;
+  hashFloats[2] = z;
+  const xBits = x === 0 ? 0 : x !== x ? NAN_BITS : hashWords[0];
+  const yBits = y === 0 ? 0 : y !== y ? NAN_BITS : hashWords[2];
+  const zBits = z === 0 ? 0 : z !== z ? NAN_BITS : hashWords[4];
+  const xHigh = x === 0 || x !== x ? 0 : hashWords[1];
+  const yHigh = y === 0 || y !== y ? 0 : hashWords[3];
+  const zHigh = z === 0 || z !== z ? 0 : hashWords[5];
+  return hashPosition(xBits ^ xHigh, yBits ^ yHigh, zBits ^ zHigh) >>> 0;
+}
+
+/**
+ * Count distinct positions for an interleaved or non-float attribute without
+ * materializing one string per vertex.
+ *
+ * @param {import('three').BufferAttribute | import('three').InterleavedBufferAttribute} position Position attribute.
+ * @param {number} count Position count.
+ * @param {{ slots: Uint32Array | null }} scratch Reusable hash table.
+ * @returns {number} Distinct position count.
+ */
+function countUniqueGeneric(position, count, scratch) {
+  let capacity = 16;
+  while (capacity < count * 2) capacity *= 2;
+  const mask = capacity - 1;
+  let slots = scratch.slots;
+  if (slots === null || slots.length < capacity) {
+    slots = new Uint32Array(capacity);
+    scratch.slots = slots;
+  } else {
+    slots.fill(0, 0, capacity);
+  }
+  let unique = 0;
+
+  for (let index = 0; index < count; index += 1) {
+    const x = position.getX(index);
+    const y = position.getY(index);
+    const z = position.getZ(index);
+    const key = hashNumberPosition(x, y, z);
+    let slot = key & mask;
+    let owner = slots[slot];
+    let duplicate = false;
+
+    while (owner !== 0) {
+      const candidate = owner - 1;
+      if (samePositionNumbers(
+        x,
+        y,
+        z,
+        position.getX(candidate),
+        position.getY(candidate),
+        position.getZ(candidate),
+      )) {
+        duplicate = true;
+        break;
+      }
+      slot = (slot + 1) & mask;
+      owner = slots[slot];
+    }
+
+    if (!duplicate) {
+      slots[slot] = index + 1;
+      unique += 1;
+    }
+  }
+
+  return unique;
+}
+
+/**
  * Count distinct positions for any BufferAttribute.
  *
- * The fast path avoids string allocation for the common non-interleaved
- * Float32 position attribute; interleaved or non-float attributes fall back
- * to exact key strings.
+ * Both the common non-interleaved Float32 path and the interleaved/wider
+ * fallback avoid one string allocation per vertex.
  *
  * @param {import('three').BufferAttribute | import('three').InterleavedBufferAttribute} position Position attribute.
  * @param {{ slots: Uint32Array | null }} scratch Reusable hash table.
@@ -123,89 +218,7 @@ function countUniquePositions(position, scratch) {
     return countUniqueFloat32(position.array, count, scratch);
   }
 
-  const seen = new Set();
-  for (let index = 0; index < count; index += 1) {
-    seen.add(`${position.getX(index)},${position.getY(index)},${position.getZ(index)}`);
-  }
-  return seen.size;
-}
-
-/**
- * Add every material reachable from one mesh to the shared set.
- *
- * @param {unknown} material Mesh material or material array.
- * @param {Set<object>} materials Accumulating material set.
- */
-function collectMaterials(material, materials) {
-  if (Array.isArray(material)) {
-    for (const entry of material) {
-      if (entry !== undefined && entry !== null) materials.add(entry);
-    }
-  } else if (material !== undefined && material !== null) {
-    materials.add(material);
-  }
-}
-
-/**
- * Reject textures that exceed the decoded resource ceiling.
- *
- * The loaders already wait for every texture, so image dimensions and raw
- * DataTexture bytes are available here before the first frame.
- *
- * @param {import('three').Object3D} root Parsed model graph.
- * @param {number} [maxTextureDimension] Hardware texture edge limit.
- * @returns {void}
- */
-export function validateModelTextures(root, maxTextureDimension = MAX_TEXTURE_DIMENSION) {
-  const materials = new Set();
-  const textures = new Set();
-
-  root.traverse((node) => {
-    if (node.isMesh === true) collectMaterials(node.material, materials);
-  });
-
-  for (const material of materials) {
-    for (const value of Object.values(material)) {
-      if (value?.isTexture === true) {
-        textures.add(value);
-      } else if (Array.isArray(value)) {
-        for (const entry of value) {
-          if (entry?.isTexture === true) textures.add(entry);
-        }
-      }
-    }
-  }
-
-  if (textures.size > MAX_TEXTURE_COUNT) {
-    throw new Error(
-      `The model has ${textures.size} textures; the preview limit is ${MAX_TEXTURE_COUNT}.`,
-    );
-  }
-
-  const edgeLimit = Number.isFinite(maxTextureDimension) && maxTextureDimension > 0
-    ? Math.min(MAX_TEXTURE_DIMENSION, maxTextureDimension)
-    : MAX_TEXTURE_DIMENSION;
-  let totalBytes = 0;
-  for (const texture of textures) {
-    const image = texture?.image;
-    const width = Number(image?.width ?? image?.naturalWidth ?? 0);
-    const height = Number(image?.height ?? image?.naturalHeight ?? 0);
-    if (width > edgeLimit || height > edgeLimit) {
-      throw new Error(`A texture exceeds the renderer's ${edgeLimit}px edge limit.`);
-    }
-    if (width > 0 && height > 0) assertTextureDimensions(width, height);
-    const bytes = image?.data?.byteLength
-      ?? (width > 0 && height > 0 ? width * height * 4 : 0);
-    if (typeof bytes === 'number') {
-      if (bytes > MAX_TEXTURE_BYTES) {
-        throw new Error('A decoded texture exceeds the preview byte limit.');
-      }
-      totalBytes += bytes;
-      if (totalBytes > MAX_TOTAL_TEXTURE_BYTES) {
-        throw new Error('The decoded textures exceed the preview total budget.');
-      }
-    }
-  }
+  return countUniqueGeneric(position, count, scratch);
 }
 
 /**
@@ -251,6 +264,10 @@ export function collectModelStats(object, { countVertices = true } = {}) {
   const visit = (node) => {
     if (node.visible === false) return;
 
+    if (node.material !== undefined && node.material !== null) {
+      collectMaterials(node.material, materials);
+    }
+
     const geometry = node.geometry;
     if (geometry !== undefined && geometry !== null) {
       const isMesh = node.isMesh === true;
@@ -274,7 +291,6 @@ export function collectModelStats(object, { countVertices = true } = {}) {
             const index = geometry.getIndex();
             triangles += Math.floor((index === null ? position.count : index.count) / 3);
           }
-          collectMaterials(node.material, materials);
         }
       }
     }
@@ -354,72 +370,44 @@ export function stripEmbeddedSceneNodes(root) {
   });
 
   for (const node of embedded) {
+    const parent = node.parent;
+    if (parent === null) {
+      // The root is normally the scene container. If a malformed file makes
+      // the root itself a light or camera, leaving it in place preserves its
+      // children rather than dropping the only scene object.
+      continue;
+    }
+
+    if (node.children.length > 0) {
+      // A light or camera node can carry geometry children (notably in glTF
+      // and FBX). Replace the removed node with an empty transform carrier so
+      // the children keep both their hierarchy and their world transform.
+      const carrier = new Group();
+      carrier.name = node.name;
+      carrier.position.copy(node.position);
+      carrier.quaternion.copy(node.quaternion);
+      carrier.scale.copy(node.scale);
+      carrier.matrixAutoUpdate = node.matrixAutoUpdate;
+      carrier.matrix.copy(node.matrix);
+      carrier.visible = node.visible;
+      carrier.userData = { ...node.userData };
+      delete carrier.userData.dsh3dEmbeddedSceneNode;
+
+      const index = parent.children.indexOf(node);
+      for (const child of [...node.children]) carrier.add(child);
+      parent.add(carrier);
+      const addedIndex = parent.children.indexOf(carrier);
+      if (index !== -1 && addedIndex !== -1) {
+        parent.children.splice(addedIndex, 1);
+        parent.children.splice(index, 0, carrier);
+      }
+    }
+
     node.removeFromParent();
     node.dispose?.();
   }
   return embedded.length;
 }
 
-/**
- * Dispose every geometry, material, texture, skeleton, and embedded Blob URL
- * reachable from one graph. Shared resources are released once.
- *
- * @param {import('three').Object3D} root Parsed graph or whole scene.
- */
-export function disposeObject(root) {
-  const geometries = new Set();
-  const materials = new Set();
-  const textures = new Set();
-  const skeletons = new Set();
-  const blobUrls = new Set();
-
-  root.traverse((child) => {
-    if (child.geometry !== undefined && child.geometry !== null) {
-      geometries.add(child.geometry);
-    }
-    if (child.isSkinnedMesh === true && child.skeleton !== undefined && child.skeleton !== null) {
-      skeletons.add(child.skeleton);
-    }
-
-    const material = child.material;
-    if (material === undefined || material === null) return;
-
-    for (const entry of Array.isArray(material) ? material : [material]) {
-      if (entry === undefined || entry === null) continue;
-      materials.add(entry);
-
-      for (const value of Object.values(entry)) {
-        if (value === null || typeof value !== 'object') continue;
-        if (value.isTexture === true) {
-          textures.add(value);
-        } else if (Array.isArray(value)) {
-          for (const nested of value) {
-            if (nested !== null && typeof nested === 'object' && nested.isTexture === true) {
-              textures.add(nested);
-            }
-          }
-        }
-      }
-    }
-  });
-
-  for (const texture of textures) {
-    const source = texture.image?.src;
-    if (typeof source === 'string' && source.startsWith('blob:')) blobUrls.add(source);
-    texture.dispose();
-  }
-
-  if (typeof URL.revokeObjectURL === 'function') {
-    for (const url of blobUrls) {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // A URL already released by the browser is harmless.
-      }
-    }
-  }
-
-  for (const skeleton of skeletons) skeleton.dispose();
-  for (const material of materials) material.dispose();
-  for (const geometry of geometries) geometry.dispose();
-}
+export { disposeObject } from './model-dispose.js';
+export { validateModelTextures } from './model-textures.js';

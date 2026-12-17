@@ -2,13 +2,70 @@ import * as React from 'react';
 
 const h = React.createElement;
 
-const COUNT_FORMATTER = (() => {
+const FORMAT_STATE_KEY = Symbol.for('dsh3d.viewer.format-state.v1');
+const BYTE_UNITS = ['KB', 'MB', 'GB', 'TB'];
+
+function createCountFormatter(locale) {
   try {
-    return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   } catch {
     return null;
   }
-})();
+}
+
+function getFormatState() {
+  let state = globalThis[FORMAT_STATE_KEY];
+  if (state === undefined) {
+    state = {
+      locale: undefined,
+      countFormatter: createCountFormatter(undefined),
+      decimalFormatters: new Map(),
+    };
+    Object.defineProperty(globalThis, FORMAT_STATE_KEY, {
+      value: state,
+      configurable: true,
+    });
+  }
+  return state;
+}
+
+const formatState = getFormatState();
+
+/**
+ * Apply the active DSH locale to number formatting.
+ *
+ * @param {unknown} locale Locale id, if known.
+ * @returns {void}
+ */
+export function setFormatLocale(locale) {
+  formatState.locale = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  formatState.countFormatter = createCountFormatter(formatState.locale);
+  formatState.decimalFormatters.clear();
+}
+
+/**
+ * @param {number} value Number to format.
+ * @param {number} digits Fraction digits.
+ * @returns {string} Locale-aware decimal.
+ */
+function formatDecimal(value, digits) {
+  let formatter = formatState.decimalFormatters.get(digits);
+  if (formatter === undefined) {
+    try {
+      formatter = new Intl.NumberFormat(formatState.locale, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+    } catch {
+      formatter = null;
+    }
+    formatState.decimalFormatters.set(digits, formatter);
+  }
+  if (formatter !== null) {
+    return formatter.format(value);
+  }
+  return value.toFixed(digits);
+}
 
 /**
  * Format a mesh/vertex/triangle count once with a shared formatter.
@@ -17,7 +74,9 @@ const COUNT_FORMATTER = (() => {
  * @returns {string} Localized count.
  */
 export function formatCount(value) {
-  return COUNT_FORMATTER === null ? String(value) : COUNT_FORMATTER.format(value);
+  return formatState.countFormatter === null
+    ? String(value)
+    : formatState.countFormatter.format(value);
 }
 
 /**
@@ -31,16 +90,15 @@ export function formatBytes(bytes) {
   if (!Number.isFinite(value) || value < 0) return '—';
   if (value < 1024) return `${formatCount(Math.round(value))} B`;
 
-  const units = ['KB', 'MB', 'GB', 'TB'];
   let scaled = value;
   let unit = -1;
   do {
     scaled /= 1024;
     unit += 1;
-  } while (scaled >= 1024 && unit < units.length - 1);
+  } while (scaled >= 1024 && unit < BYTE_UNITS.length - 1);
 
   const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-  return `${scaled.toFixed(digits)} ${units[unit]}`;
+  return `${formatDecimal(scaled, digits)} ${BYTE_UNITS[unit]}`;
 }
 
 /**
@@ -52,7 +110,7 @@ export function formatBytes(bytes) {
 export function formatSeconds(value) {
   const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds < 0) return '0.00';
-  return seconds.toFixed(seconds < 10 ? 2 : 1);
+  return formatDecimal(seconds, seconds < 10 ? 2 : 1);
 }
 
 /**
@@ -65,6 +123,7 @@ export function formatSeconds(value) {
 export function errorText(failure, t) {
   if (failure === null || failure === undefined) return t('renderFailed');
   if (failure.code === 'webgl') return t('webglUnavailable');
+  if (failure.code === 'context') return t('webglContextLost');
   if (failure.code === 'parse') return t('parseFailed');
   if (failure.code === 'texture') return t('textureFailed');
   if (failure.code === 'timeout') return t('loadTimeout', failure.params);

@@ -102,6 +102,52 @@ assert.equal(absoluteLoaded.object.children.find((child) => child.isMesh).materi
 absoluteLoaded.assets.dispose();
 disposeObject(absoluteLoaded.object);
 
+const multiReads = [];
+const multiObj = obj.replace('mtllib test.mtl', 'mtllib missing.mtl test.mtl');
+const multiLoaded = await loadModelBytes(encoder.encode(multiObj), 'obj', {
+  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  readWorkspaceFile: async (_address, path) => {
+    multiReads.push(path);
+    if (path === 'test.mtl') {
+      return {
+        ok: true,
+        value: { data: encoder.encode(mtl), absolutePath: 'F:/workspace/samples/test.mtl' },
+      };
+    }
+    return { ok: false, error: { message: `missing ${path}` } };
+  },
+});
+assert.deepEqual(
+  multiReads,
+  ['missing.mtl test.mtl', 'missing.mtl', 'test.mtl'],
+  'a multi-name declaration must try the complete path before individual names',
+);
+assert.ok(multiLoaded.assets, 'the second mtllib entry should load');
+assert.equal(multiLoaded.object.children.find((child) => child.isMesh).material.name, 'red');
+multiLoaded.assets.dispose();
+disposeObject(multiLoaded.object);
+
+const spacedReads = [];
+const spacedObj = obj.replace('mtllib test.mtl', 'mtllib My Model.mtl');
+const spacedLoaded = await loadModelBytes(encoder.encode(spacedObj), 'obj', {
+  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  readWorkspaceFile: async (_address, path) => {
+    spacedReads.push(path);
+    if (path === 'My Model.mtl') {
+      return {
+        ok: true,
+        value: { data: encoder.encode(mtl), absolutePath: 'F:/workspace/samples/My Model.mtl' },
+      };
+    }
+    return { ok: false, error: { message: `missing ${path}` } };
+  },
+});
+assert.deepEqual(spacedReads, ['My Model.mtl'], 'an MTL path containing spaces must load as one path');
+assert.ok(spacedLoaded.assets, 'a space-containing MTL path should not be split');
+assert.equal(spacedLoaded.object.children.find((child) => child.isMesh).material.name, 'red');
+spacedLoaded.assets.dispose();
+disposeObject(spacedLoaded.object);
+
 console.log('OBJ MTL loading verified:', {
   reads: reads.map((read) => read.path),
   absoluteFallbackReads: absoluteReads,

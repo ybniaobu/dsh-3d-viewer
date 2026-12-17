@@ -1,5 +1,5 @@
 import { decodeRasterPreview } from '../../core/raster.js';
-import { loadViewerRuntime } from '../viewer-runtime.js';
+import { loadTextureRuntime } from '../viewer-runtime.js';
 
 /**
  * Read bytes for a texture document.
@@ -7,11 +7,11 @@ import { loadViewerRuntime } from '../viewer-runtime.js';
  * @param {{
  *   directData: Uint8Array | ArrayBuffer | string | null | undefined,
  *   renderer: object | null,
- *   loadBytes: ((address: string, signal: AbortSignal) => Promise<object>) | null,
+ *   loadBytes: ((address: string, signal: AbortSignal, options?: object) => Promise<object>) | null,
  *   address: string | null,
  *   signal: AbortSignal,
  * }} options Texture source inputs.
- * @returns {Promise<{ bytes: Uint8Array | ArrayBuffer | string, version: unknown }>} Source bytes and version.
+ * @returns {Promise<{ bytes: Uint8Array | ArrayBuffer | string, version: unknown, transferable: boolean }>} Source bytes, version, and safe transfer ownership.
  */
 export async function readTextureSource({
   directData,
@@ -22,6 +22,7 @@ export async function readTextureSource({
 }) {
   let bytes = directData;
   let version;
+  let transferable = false;
   if (renderer !== null) {
     if (loadBytes === null) {
       throw new Error('The workspace reader is unavailable.');
@@ -32,41 +33,37 @@ export async function readTextureSource({
     }
     bytes = result.value.data;
     version = result.value.version;
+    transferable = result.value.transferable === true;
   }
   if (bytes === undefined || bytes === null) {
     throw new Error('The texture file has no content.');
   }
-  return { bytes, version };
+  return { bytes, version, transferable };
 }
 
 /**
- * Clone a cached bitmap for one viewer.
+ * Ask the workspace for a texture's current version without reading its
+ * complete bytes. This lets a cached preview answer from metadata alone.
  *
- * The cache owns its bitmap. A viewer must get its own copy so cache eviction
- * cannot close the image its canvas still uses.
- *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg'} format Texture format.
- * @param {{ image?: ImageBitmap, width: number, height: number, bits: number }} cached Cached preview.
- * @param {AbortSignal} signal Cancellation signal.
- * @returns {Promise<{ image: ImageBitmap, owned: boolean } | null>} Viewer-owned bitmap.
+ * @param {{
+ *   renderer: object | null,
+ *   loadBytes: ((address: string, signal: AbortSignal, options?: object) => Promise<object>) | null,
+ *   address: string | null,
+ *   signal: AbortSignal,
+ * }} options Texture source inputs.
+ * @returns {Promise<unknown>} Version when the probe is available, otherwise undefined.
  */
-export async function copyCachedPreview(format, cached, signal) {
-  let image = cached.image;
-  let owned = false;
-  if ((format === 'png' || format === 'jpeg')
-    && typeof image?.close === 'function') {
-    try {
-      image = await createImageBitmap(cached.image);
-      owned = true;
-    } catch {
-      return null;
-    }
-    if (signal.aborted) {
-      image.close?.();
-      return null;
-    }
+export async function readTextureVersion({ renderer, loadBytes, address, signal }) {
+  if (renderer === null || typeof loadBytes !== 'function' || typeof address !== 'string') {
+    return undefined;
   }
-  return image === null || image === undefined ? null : { image, owned };
+  try {
+    const result = await loadBytes(address, signal, { versionOnly: true });
+    return result?.ok === true ? result.value?.version : undefined;
+  } catch (error) {
+    if (signal?.aborted === true) throw error;
+    return undefined;
+  }
 }
 
 /**
@@ -75,12 +72,13 @@ export async function copyCachedPreview(format, cached, signal) {
  * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg'} format Texture format.
  * @param {Uint8Array | ArrayBuffer | string} bytes Complete bytes.
  * @param {AbortSignal} signal Cancellation signal.
+ * @param {{ transfer?: boolean }} [options] Safe ownership transfer for worker input.
  * @returns {Promise<
  *   { kind: 'raster', preview: { image: ImageBitmap, width: number, height: number } } |
  *   { kind: 'texture', texture: import('three').Texture, runtime: Record<string, any> }
  * >} Decoded result.
  */
-export async function decodeTexturePreview(format, bytes, signal) {
+export async function decodeTexturePreview(format, bytes, signal, options = {}) {
   if (format === 'png' || format === 'jpeg') {
     return {
       kind: 'raster',
@@ -88,8 +86,11 @@ export async function decodeTexturePreview(format, bytes, signal) {
     };
   }
 
-  const runtime = await loadViewerRuntime();
+  const runtime = await loadTextureRuntime();
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-  const texture = await runtime.decodeWorkspaceTexture(format, bytes, { signal });
+  const texture = await runtime.decodeWorkspaceTexture(format, bytes, {
+    signal,
+    transfer: options.transfer === true,
+  });
   return { kind: 'texture', texture, runtime };
 }

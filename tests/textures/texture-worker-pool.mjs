@@ -34,19 +34,20 @@ class MockWorker {
     this.posted += 1;
     this.lastTransfer = transfer;
     queueMicrotask(() => {
+      const tga = message.format === 'tga';
       this.onmessage?.({
         data: {
           id: message.id,
           ok: true,
           width: 1,
           height: 1,
-          data: new ArrayBuffer(8),
+          data: new ArrayBuffer(tga ? 4 : 8),
           format: 1023,
-          type: 1016,
+          type: tga ? 1009 : 1016,
           colorSpace: '',
-          flipY: false,
-          generateMipmaps: false,
-          minFilter: 1006,
+          flipY: tga,
+          generateMipmaps: tga,
+          minFilter: tga ? 1008 : 1006,
           magFilter: 1006,
           unpackAlignment: 1,
         },
@@ -68,9 +69,12 @@ const fallback = async () => {
   throw new Error('fallback must not run when workers are available');
 };
 
+const hdrHeader = new TextEncoder().encode(
+  '#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n',
+);
 const [first, second] = await Promise.all([
   decodeTextureInWorker('exr', new Uint8Array([1]), fallback),
-  decodeTextureInWorker('hdr', new Uint8Array([2]), fallback),
+  decodeTextureInWorker('hdr', hdrHeader, fallback),
 ]);
 
 assert.equal(workers.length, 2, 'a small worker pair is created');
@@ -85,6 +89,12 @@ const transferredBytes = new Uint8Array([3]);
 const transferred = await decodeTextureInWorker('exr', transferredBytes, fallback, { transfer: true });
 assert.equal(workers[0].lastTransfer[0], transferredBytes.buffer, 'owned material buffers are transferred, not copied');
 transferred.dispose();
+
+const tga = await decodeTextureInWorker('tga', new Uint8Array(18), fallback);
+assert.equal(workers[0].posted + workers[1].posted, 4, 'TGA must also be dispatched to a worker');
+assert.equal(tga.image.width, 1);
+assert.equal(tga.flipY, true);
+tga.dispose();
 
 globalThis.Worker = originalWorker;
 URL.createObjectURL = originalCreateObjectURL;

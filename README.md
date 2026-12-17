@@ -21,7 +21,7 @@ The plugin is distributed as the npm package `dsh-3d-viewer`.
 
 1. Open DSH Desktop and choose **Plugins** in the sidebar.
 2. Click **Add plugin** → **Install a third-party plugin**.
-3. Enter `dsh-3d-viewer` (or `dsh-3d-viewer@0.3.1` to pin a version).
+3. Enter `dsh-3d-viewer` (or `dsh-3d-viewer@0.3.2` to pin a version).
 4. Set **Registry** to the official npm registry (npmmirror also works in mainland China).
 5. Click **Install**, then confirm **3D Viewer** is **On** under **Installed plugins**.
 
@@ -37,7 +37,7 @@ Plugins run inside the DSH process. Install only trusted sources.
 
 ### Requirements
 
-- DSH Desktop 0.3.0-rc.1 or any later 0.3.x release (for example 0.3.0 or 0.3.1).
+- DSH Desktop 0.3.0-rc.3 or any later 0.3.x release (for example 0.3.0 or 0.3.1).
 - WebGL 2.
 - The model or texture must be in the session workspace.
 
@@ -95,15 +95,15 @@ Large files and the first environment switch may take a few seconds. If no previ
 | Host and package | `index.js`, `cordis.patch.yml`, `package.json` |
 | Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, workers |
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
-| Lazy runtime | `src/runtime.js`, `src/ui/viewer-runtime.js`, `src/core/chunk-require.js` |
-| Lazy UI chunks | `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
+| Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/viewer-runtime.js`, `src/core/chunk-require.js` |
+| Lazy UI chunks | `client.ui.model.js`, `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
 | UI | `src/ui/`: chrome, axis gizmo, controls, preferences, `ui/model/` and `ui/texture/` for the two viewers |
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |
 | Loaders | `src/loaders/`: model dispatch, `workspace/` reads and texture loading, `formats/` loaders |
 | Vendored code | `src/vendor/`: modified FBX loader |
 | Build and tests | `build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
-`src/client.js` is the lightweight entry that registers document previews and reads document bytes. `src/runtime.js` owns Three.js, scene setup, and lazy dispatch of format loaders, so the UI entry does not depend on Three.js directly. Scene code and the texture WebGL preview load on demand. Styles, non-baseline locales, and the texture viewer are separate package-local UI chunks. The entry keeps only the English and Chinese dictionaries as DSH fallbacks.
+`src/client.js` is the lightweight entry that registers document previews and reads document bytes. The model viewer UI loads lazily from `client.ui.model.js`; `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, non-baseline locales, and the texture viewer are separate package-local lazy chunks. The entry keeps only the English and Chinese dictionaries as DSH fallbacks.
 
 ### Test and build
 
@@ -115,7 +115,7 @@ npm test
 npm run build
 ```
 
-Each test file runs in its own process. `npm run build` updates `dist/`. Commit it with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime. The local React dependency is only for tests and build resolution.
+Each test file runs in its own process. `npm run build` cleans and rebuilds `dist/`, writes build metadata and a size report under `.build/`, and enforces raw and gzip chunk budgets. Commit the rebuilt `dist/` with source and version changes. CI uses Node.js 24.22.3 and rejects stale bundles. React 19 comes from DSH at runtime. The local React dependency is only for tests and build resolution.
 
 ## License
 

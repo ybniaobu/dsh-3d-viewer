@@ -2,7 +2,7 @@
 
 One commit produces both artifacts: the GitHub Release tarball and the npm
 package. They must share the same `dist/client.js`, `dist/client.runtime.js`,
-and lazy chunks, and those bundles must match the version in `package.json` —
+`dist/client.texture-runtime.js`, and lazy chunks, and those bundles must match the version in `package.json` —
 the version is embedded in the HDRI route's cache-busting query, so a version
 bump always requires a rebuild.
 
@@ -18,7 +18,7 @@ npm test
 Use Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or newer, matching DSH 0.3's runtime requirement.
 
 Commit `package.json`, `package-lock.json`, and the rebuilt `dist/client.js`,
-`dist/client.runtime.js`, plus all lazy chunks together.
+`dist/client.runtime.js`, `dist/client.texture-runtime.js`, plus all lazy chunks together.
 
 ## 2. Push to main
 
@@ -49,7 +49,7 @@ npm publish
 ## 4. Verify
 
 - CI is green, including the `dist/client.js` and chunk drift checks.
-- The supported client is DSH Desktop 0.3.0-rc.1 or any later 0.3.x release. Verify the install
+- The supported client is DSH Desktop 0.3.0-rc.3 or any later 0.3.x release. Verify the install
   there.
 - `npm pack --dry-run --json` lists `dist/client.js`, `dist/client.*.js`,
   `index.js`, `cordis.patch.yml`, `locale/*.json`, the docs, `icon.svg`, and

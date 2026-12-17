@@ -4,7 +4,7 @@ import { parseFileAddress } from '../loaders/address.js';
 // workspace-files caps a single byte window at 2 MiB. Root files are read in
 // parallel windows so a large model is not serialized into one long request.
 const READ_CHUNK_BYTES = 2 * 1024 * 1024;
-const READ_CONCURRENCY = 4;
+const READ_CONCURRENCY = 8;
 const READ_CACHE_BYTES = 64 * 1024 * 1024;
 const readCache = new Map();
 let readCacheBytes = 0;
@@ -54,6 +54,12 @@ function cacheSet(key, version, data) {
   }
   readCache.set(key, { version, data });
   readCacheBytes += data.byteLength;
+}
+
+/** Drop all cached root-document bytes, for example when the plugin deactivates. */
+export function clearDocumentBytesCache() {
+  readCache.clear();
+  readCacheBytes = 0;
 }
 
 /**
@@ -140,15 +146,25 @@ function tooLargeFailure(bytes) {
  * @param {AbortSignal} signal Cancellation signal.
  * @param {{ data: Uint8Array, version: string | undefined }} [initial] Already-read first window.
  * @param {number} totalSize Complete file size.
+ * @param {string} [expectedVersion] Version reported by the preceding stat.
  * @returns {Promise<object>} A complete-byte result shaped like `readBytes`.
  */
-async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initial, totalSize) {
+async function readRanges(
+  workspaceFiles,
+  sessionId,
+  path,
+  ranges,
+  signal,
+  initial,
+  totalSize,
+  expectedVersion,
+) {
   if (!Number.isInteger(totalSize) || totalSize < 0) {
     return failure(new Error('The workspace reported an invalid file size.'));
   }
   if (totalSize > MAX_MODEL_BYTES) return tooLargeFailure(totalSize);
   const output = new Uint8Array(totalSize);
-  let version = initial?.version;
+  let version = initial?.version ?? expectedVersion;
   let error = null;
 
   if (initial !== undefined) {
@@ -192,6 +208,10 @@ async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initi
         error = failure(new Error('The workspace returned no byte window.'));
         return;
       }
+      if (value?.offset !== undefined && value.offset !== range.offset) {
+        error = failure(new Error('The workspace returned a byte window at the wrong offset.'));
+        return;
+      }
       if (version === undefined) version = value.version;
       else if (value.version !== undefined && value.version !== version) {
         error = changedFailure();
@@ -225,9 +245,10 @@ async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initi
  * @param {string} path Workspace-relative path.
  * @param {number} size Complete file size.
  * @param {AbortSignal} signal Cancellation signal.
+ * @param {string} [expectedVersion] Version reported by the preceding stat.
  * @returns {Promise<object>} Complete-byte result.
  */
-function readBySize(workspaceFiles, sessionId, path, size, signal) {
+function readBySize(workspaceFiles, sessionId, path, size, signal, expectedVersion) {
   if (!Number.isFinite(size) || size < 0) {
     return Promise.resolve(failure(new Error('The workspace reported an invalid file size.')));
   }
@@ -239,7 +260,16 @@ function readBySize(workspaceFiles, sessionId, path, size, signal) {
       length: Math.min(READ_CHUNK_BYTES, size - offset),
     });
   }
-  return readRanges(workspaceFiles, sessionId, path, ranges, signal, undefined, size);
+  return readRanges(
+    workspaceFiles,
+    sessionId,
+    path,
+    ranges,
+    signal,
+    undefined,
+    size,
+    expectedVersion,
+  );
 }
 
 /**
@@ -260,6 +290,9 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
   const data = value?.data;
   if (!(data instanceof Uint8Array)) {
     return failure(new Error('The workspace returned no byte window.'));
+  }
+  if (value?.offset !== undefined && value.offset !== 0) {
+    return failure(new Error('The workspace returned a byte window at the wrong offset.'));
   }
   if (data.byteLength > MAX_MODEL_BYTES) return tooLargeFailure(data.byteLength);
   if (value.eof) {
@@ -291,6 +324,9 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
     if (!(next instanceof Uint8Array)) {
       return failure(new Error('The workspace returned no byte window.'));
     }
+    if (result.value?.offset !== undefined && result.value.offset !== offset) {
+      return failure(new Error('The workspace returned a byte window at the wrong offset.'));
+    }
     if (version === undefined) version = result.value.version;
     else if (result.value.version !== undefined && result.value.version !== version) {
       return changedFailure();
@@ -318,9 +354,10 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
  * @param {import('@deepseek-ai/cordis').Context} ctx Owning Client context.
  * @param {string} address Document resource address.
  * @param {AbortSignal} signal Cancellation signal for the tab.
+ * @param {{ versionOnly?: boolean }} [options] Ask for a cheap version probe without reading bytes.
  * @returns {Promise<object>} Workspace `readBytes` result.
  */
-export async function readDocumentBytes(ctx, address, signal) {
+export async function readDocumentBytes(ctx, address, signal, options = {}) {
   const parsed = parseFileAddress(address);
   if (parsed === undefined) {
     return failure(new Error(`Not a session file address: ${String(address)}`));
@@ -335,12 +372,46 @@ export async function readDocumentBytes(ctx, address, signal) {
   }
 
   const key = `${parsed.sessionId}\n${parsed.path}`;
+  if (options?.versionOnly === true) {
+    if (typeof workspaceFiles.stat !== 'function') {
+      return failure(new Error('The workspace version probe is unavailable.'));
+    }
+    try {
+      const stat = await workspaceFiles.stat(parsed.sessionId, parsed.path, signal);
+      let info;
+      if (stat?.ok === true) info = stat.value;
+      else if (stat !== null
+        && typeof stat === 'object'
+        && stat.ok === undefined
+        && typeof stat.bytes === 'number') {
+        info = stat;
+      }
+      if (info?.version !== undefined) {
+        return {
+          ok: true,
+          value: {
+            version: info.version,
+            versionOnly: true,
+            ...(typeof info.bytes === 'number' ? { bytes: info.bytes } : {}),
+          },
+        };
+      }
+      return failure(new Error(stat?.error?.message ?? 'The file version is unavailable.'));
+    } catch (error) {
+      return failure(error);
+    }
+  }
   let info;
   if (typeof workspaceFiles.stat === 'function') {
     try {
       const stat = await workspaceFiles.stat(parsed.sessionId, parsed.path, signal);
       if (stat?.ok === true) info = stat.value;
-      else if (stat !== null && typeof stat === 'object' && typeof stat.bytes === 'number') info = stat;
+      else if (stat !== null
+        && typeof stat === 'object'
+        && stat.ok === undefined
+        && typeof stat.bytes === 'number') {
+        info = stat;
+      }
     } catch {
       // stat is an optimization; the range reader still works without it.
     }
@@ -353,7 +424,15 @@ export async function readDocumentBytes(ctx, address, signal) {
         cacheDelete(key);
         return tooLargeFailure(cached.byteLength);
       }
-      return { ok: true, value: { data: cached, version: info.version, bytes: cached.byteLength } };
+      return {
+        ok: true,
+        value: {
+          data: cached,
+          version: info.version,
+          bytes: cached.byteLength,
+          transferable: false,
+        },
+      };
     }
   }
 
@@ -362,8 +441,8 @@ export async function readDocumentBytes(ctx, address, signal) {
   }
 
   try {
-    const result = info !== undefined && typeof info.bytes === 'number'
-      ? await readBySize(workspaceFiles, parsed.sessionId, parsed.path, info.bytes, signal)
+    let result = info !== undefined && typeof info.bytes === 'number'
+      ? await readBySize(workspaceFiles, parsed.sessionId, parsed.path, info.bytes, signal, info.version)
       : await readWithoutStat(workspaceFiles, parsed.sessionId, parsed.path, signal);
 
     if (result?.ok === true
@@ -375,8 +454,14 @@ export async function readDocumentBytes(ctx, address, signal) {
       // truncated buffer under the new version.
       return changedFailure();
     }
-    if (result?.ok === true && result.value?.version !== undefined) {
-      cacheSet(key, result.value.version, result.value.data);
+    if (result?.ok === true && typeof result.value?.data?.byteLength === 'number') {
+      const retained = result.value?.version !== undefined
+        && result.value.data.byteLength <= READ_CACHE_BYTES;
+      if (retained) cacheSet(key, result.value.version, result.value.data);
+      result = {
+        ...result,
+        value: { ...result.value, transferable: !retained },
+      };
     }
     return result;
   } catch (error) {

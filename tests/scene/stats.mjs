@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, Scene, Vector3 } from 'three';
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
+  Mesh,
+  Scene,
+  Vector3,
+} from 'three';
 import { collectModelStats, collectModelVertices } from '../../src/core/model.js';
 import { createGround, niceGridStep } from '../../src/scene/ground.js';
 
@@ -102,6 +112,23 @@ assert.equal(mixedStats.meshes, 1);
 assert.equal(mixedStats.renderables, 1);
 assert.equal(mixedStats.vertices, 3);
 assert.equal(mixedStats.maxDimension, 1, 'invisible geometry must not expand the bounds');
+
+const interleavedGroup = new Group();
+const interleavedGeometry = new BufferGeometry();
+interleavedGeometry.setAttribute('position', new InterleavedBufferAttribute(
+  new InterleavedBuffer(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0]), 3),
+  3,
+  0,
+));
+interleavedGroup.add(new Mesh(interleavedGeometry));
+assert.equal(collectModelStats(interleavedGroup).vertices, 2, 'interleaved positions are deduplicated numerically');
+
+const wideGroup = new Group();
+wideGroup.add(new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(
+  new Float64Array([0, 0, 0, 1, 0, 0, 0, 0, 0]),
+  3,
+))));
+assert.equal(collectModelStats(wideGroup).vertices, 2, 'non-float32 positions are deduplicated numerically');
 
 console.log('Model statistics verified:', {
   vertices: stats.vertices,

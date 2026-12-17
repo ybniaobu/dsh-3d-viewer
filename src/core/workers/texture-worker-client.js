@@ -3,6 +3,7 @@ import {
   FloatType,
   HalfFloatType,
   LinearFilter,
+  LinearMipmapLinearFilter,
   NoColorSpace,
   RedFormat,
   RGBAFormat,
@@ -284,14 +285,15 @@ function ensureWorkerPool() {
 }
 
 /**
- * @param {'exr' | 'hdr'} format Source format.
+ * @param {'exr' | 'hdr' | 'tga'} format Source format.
  * @param {object} payload Worker response.
  * @returns {DataTexture} Decoded texture.
  */
 function textureFromPayload(format, payload) {
   assertTextureDimensions(payload.width, payload.height);
   const textureFormat = payload.format ?? RGBAFormat;
-  const textureType = payload.type ?? HalfFloatType;
+  const isTga = format === 'tga';
+  const textureType = payload.type ?? (isTga ? UnsignedByteType : HalfFloatType);
   const channels = textureFormat === RGBAFormat
     ? 4
     : textureFormat === RGFormat
@@ -330,19 +332,19 @@ function textureFromPayload(format, payload) {
     textureType,
   );
   texture.colorSpace = payload.colorSpace ?? NoColorSpace;
-  texture.flipY = payload.flipY ?? (format === 'hdr');
-  texture.generateMipmaps = payload.generateMipmaps ?? false;
-  texture.minFilter = payload.minFilter ?? LinearFilter;
+  texture.flipY = payload.flipY ?? (isTga || format === 'hdr');
+  texture.generateMipmaps = payload.generateMipmaps ?? isTga;
+  texture.minFilter = payload.minFilter ?? (isTga ? LinearMipmapLinearFilter : LinearFilter);
   texture.magFilter = payload.magFilter ?? LinearFilter;
   texture.unpackAlignment = payload.unpackAlignment ?? 1;
-  texture.userData.dsh3dHdr = true;
+  texture.userData.dsh3dHdr = !isTga;
   if (format === 'exr') texture.userData.dsh3dSourceBottomUp = true;
   texture.needsUpdate = true;
   return texture;
 }
 
 /**
- * Decode EXR/HDR through the shared worker pair. Requests are distributed
+ * Decode EXR/HDR/TGA through the shared worker pair. Requests are distributed
  * round-robin; each worker serializes its own queue. The fallback is called only
  * when workers are unavailable, not for a decoder error or cancellation.
  *
@@ -355,10 +357,10 @@ function textureFromPayload(format, payload) {
 export async function decodeTextureInWorker(format, data, fallback, options = {}) {
   const { signal, transfer = false } = options;
   if (signal?.aborted === true) throw abortError();
-  if (format === 'exr' || format === 'hdr') {
+  if (format === 'exr' || format === 'hdr' || format === 'tga') {
     assertTextureHeaderDimensions(format, data);
   }
-  if (format !== 'exr' && format !== 'hdr') {
+  if (format !== 'exr' && format !== 'hdr' && format !== 'tga') {
     return fallback(format, data);
   }
 
