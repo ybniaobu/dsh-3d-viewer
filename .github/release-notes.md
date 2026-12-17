@@ -1,25 +1,48 @@
-# DSH 3D Viewer
+# DSH 3D Viewer 0.3.2
 
 Preview FBX, OBJ, glTF, GLB, DAE, and STL models plus PNG, JPEG, TGA, EXR, and HDR textures directly in DSH's right sidebar.
 
-**Requires DSH Desktop 0.3.0-rc.1 or any later 0.3.x release** (built and tested on 0.3.0-rc.1 with React 19).
+**Requires DSH Desktop 0.3.0-rc.3 or any later 0.3.x release** (built and tested on 0.3.0-rc.3 with React 19).
 
-## What's new in 0.3.1
+## What's new in 0.3.2
 
-- Aligned the client runtime with DSH 0.3 and React 19 while keeping React external to the plugin bundle.
-- Enforced resource ceilings for root models, individual textures, decoded texture totals, and glTF/DAE external resources.
-- Added pre-decode texture header checks and validation against the active GPU's maximum texture size.
-- Added a 15-minute loading watchdog with a localized timeout error and post-timeout checkpoints.
-- Computed the exact deduplicated vertex count before the first frame, so the HUD no longer changes after opening.
-- Removed orientation-axis drag rotation. The axes remain clickable camera presets.
-- Pinned the animation speed menu in the browser top layer and made texture zoom anchor to the browsing-area center.
-- Removed rounded corners from texture previews.
-- Split model loading, workspace texture handling, texture canvas helpers, and document byte reading into focused modules.
-- Added a jsdom model-viewer effect test and unit tests for center zoom, document bytes, and viewer error text. All 36 test files pass.
+### Resource safety and loading
+
+- Lowered the root model limit and single-texture limit to 1 GiB.
+- Made the aggregate decoded texture budget device-aware: 1 GiB on low-memory devices, 2 GiB on balanced devices, and 4 GiB on high-end devices.
+- Added a bounded texture preparation queue so a large model cannot start reading and decoding every texture at once.
+- Stopped queued texture work once the aggregate texture budget is exceeded.
+- Added early cache version probes so a cached texture preview does not read the complete file first.
+- Cleared document bytes and texture preview caches when the plugin deactivates.
+
+### Rendering and textures
+
+- Cached shadow maps between scene changes; auto-rotation no longer re-renders the shadow map every frame.
+- Moved TGA decoding into the texture worker alongside EXR and HDR.
+- Added a WebGL LDR pass for TGA previews instead of converting pixels on the main thread.
+- Decoded PNG/JPEG model textures with `ImageBitmap` in the workspace and local glTF paths, preserving flip behavior and releasing bitmaps on disposal.
+- Reduced repeated texture worker input copies and shared cached preview bitmaps with lease-based lifetime management.
+- Added a separate TGA/EXR/HDR texture-only runtime chunk and lazy-loaded model UI so standalone texture previews do not download the 3D scene runtime.
+
+### Loader and lifecycle fixes
+
+- Added NFC normalization for glTF Unicode URI aliases.
+- Released parsed FBX objects on failure paths and split multiple `mtllib` names in OBJ files.
+- Stopped direct parser calls from mutating the global Three.js loading manager.
+- Added environment failure feedback and 30-second HDRI/initial-environment timeouts.
+- Hardened document stat/version handling and made the HDRI route explicitly anonymous.
+- Reduced transient allocations in animation, camera, texture-view, vertex-stat, and material traversal paths.
+
+### Architecture and build
+
+- Split texture decoding from texture loading/lifecycle and split model texture validation/disposal from `core/model.js`.
+- Renamed the UI texture preview loader to avoid collisions with the workspace texture loader.
+- Made the build clean `dist`, emit esbuild metafiles and a size report, and enforce raw/gzip size budgets.
+- All 48 test files pass, including new coverage for budget tiers, texture concurrency, ImageBitmap decoding, real worker TGA decoding, and the texture runtime chunk.
 
 ## Highlights
 
-- Orbit, zoom, pan, keyboard navigation, reset view, and 15-second auto-rotate
+- Orbit, zoom, pan, keyboard navigation, reset view, and auto-rotate
 - Orientation-axis camera presets
 - Six material presets and four built-in HDRI environments
 - PNG, JPEG, TGA, EXR, and HDR previews with tone mapping, alpha, and dimension/bit-depth/zoom metadata
@@ -27,12 +50,12 @@ Preview FBX, OBJ, glTF, GLB, DAE, and STL models plus PNG, JPEG, TGA, EXR, and H
 - Mesh, vertex, triangle, and file-size statistics
 - Embedded lights, cameras, and audio in source files are ignored
 - Eight-language UI matching DSH's language setting
-- Three.js loads lazily. HDRIs ship with the plugin and are served by a local host route
+- Lazy format loaders, texture runtime, model UI, and UI chunks
 
 ## Install
 
 1. Download the `dsh-3d-viewer-*.tgz` asset from this release.
-2. In DSH Desktop 0.3.0-rc.1 or any later 0.3.x release, open **Plugins** → **Add plugin** → **Install a third-party plugin**.
+2. In DSH Desktop 0.3.0-rc.3 or any later 0.3.x release, open **Plugins** → **Add plugin** → **Install a third-party plugin**.
 3. Select the downloaded tarball, or enter its absolute path, and click **Install**.
 
 The npm package is published as `dsh-3d-viewer`. npm publishing happens separately from this GitHub Release and may lag behind it. When it is available, the plugin can also be installed by name from the official npm registry.
