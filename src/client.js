@@ -2,7 +2,7 @@ import { FORMAT_ENTRIES } from './core/formats.js';
 import { TEXTURE_FORMAT_ENTRIES } from './core/texture-formats.js';
 import { asyncChunk } from './core/chunk-require.js';
 import { clearDocumentBytesCache, readDocumentBytes } from './client/document-bytes.js';
-import { VIEWER_COMPONENTS } from './ui/model/model-viewer.js';
+import { createLazyModelViewer } from './ui/model/lazy-model-viewer.js';
 import { createLazyTextureViewer } from './ui/texture/lazy-texture-viewer.js';
 import { en } from './ui/dictionaries/en.js';
 import { zh } from './ui/dictionaries/zh.js';
@@ -226,7 +226,7 @@ export async function apply(ctx) {
   }
 
   for (const entry of FORMAT_ENTRIES) {
-    registerPreview(ctx, t, entry, VIEWER_COMPONENTS[entry.format]);
+    registerPreview(ctx, t, entry, createLazyModelViewer(entry.format));
   }
   for (const entry of TEXTURE_FORMAT_ENTRIES) {
     registerPreview(ctx, t, entry, createLazyTextureViewer(entry.format));

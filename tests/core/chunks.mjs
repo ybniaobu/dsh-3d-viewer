@@ -74,6 +74,9 @@ assert.equal(
   'the runtime must expose readWorkspaceFile for client-injected readers',
 );
 assert.equal(typeof runtimeExports.decodeWorkspaceTexture, 'function');
+const textureRuntimeExports = await loadChunk('texture-runtime', 'decodeWorkspaceTexture');
+assert.equal(typeof textureRuntimeExports.decodeWorkspaceTexture, 'function');
+assert.equal(typeof textureRuntimeExports.createWebGlPreview, 'function');
 
 const stlPath = fileURLToPath(new URL('../../samples/TestCube.stl', import.meta.url));
 if (existsSync(stlPath)) {

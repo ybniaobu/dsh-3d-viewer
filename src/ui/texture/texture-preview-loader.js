@@ -1,5 +1,5 @@
 import { decodeRasterPreview } from '../../core/raster.js';
-import { loadViewerRuntime } from '../viewer-runtime.js';
+import { loadTextureRuntime } from '../viewer-runtime.js';
 
 /**
  * Read bytes for a texture document.
@@ -86,7 +86,7 @@ export async function decodeTexturePreview(format, bytes, signal, options = {}) 
     };
   }
 
-  const runtime = await loadViewerRuntime();
+  const runtime = await loadTextureRuntime();
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
   const texture = await runtime.decodeWorkspaceTexture(format, bytes, {
     signal,
