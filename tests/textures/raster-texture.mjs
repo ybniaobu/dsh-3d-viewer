@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { decodeRasterPreview, decodeWorkspaceTexture } from '../../src/loaders/workspace.js';
-import { readTextureVersion } from '../../src/ui/texture/texture-loader.js';
+import { readTextureVersion } from '../../src/ui/texture/texture-preview-loader.js';
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const originalOffscreenCanvas = globalThis.OffscreenCanvas;

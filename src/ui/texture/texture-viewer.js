@@ -10,7 +10,11 @@ import {
   setCachedPreview,
 } from './texture-preview-cache.js';
 import { contextFor, drawPreviewImage, drawTexture } from './texture-canvas.js';
-import { decodeTexturePreview, readTextureSource, readTextureVersion } from './texture-loader.js';
+import {
+  decodeTexturePreview,
+  readTextureSource,
+  readTextureVersion,
+} from './texture-preview-loader.js';
 import { zoomAtCenter } from './texture-zoom.js';
 export { textureImageData } from './texture-canvas.js';
 

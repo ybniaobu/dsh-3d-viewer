@@ -1,11 +1,5 @@
 import { Box3, Group, Vector3 } from 'three';
-import {
-  MAX_TEXTURE_DIMENSION,
-  MAX_TEXTURE_COUNT,
-  MAX_TEXTURE_BYTES,
-  assertTextureDimensions,
-  totalTextureBudget,
-} from './limits.js';
+import { collectMaterials } from './model-textures.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
@@ -228,94 +222,6 @@ function countUniquePositions(position, scratch) {
 }
 
 /**
- * Add every material reachable from one renderable node to the shared set.
- *
- * @param {unknown} material Material or material array.
- * @param {Set<object>} materials Accumulating material set.
- */
-function collectMaterials(material, materials) {
-  if (Array.isArray(material)) {
-    for (const entry of material) {
-      if (entry !== undefined && entry !== null) materials.add(entry);
-    }
-  } else if (material !== undefined && material !== null) {
-    materials.add(material);
-  }
-}
-
-/**
- * Reject textures that exceed the decoded resource ceiling.
- *
- * The loaders already wait for every texture, so image dimensions and raw
- * DataTexture bytes are available here before the first frame.
- *
- * @param {import('three').Object3D} root Parsed model graph.
- * @param {number} [maxTextureDimension] Hardware texture edge limit.
- * @returns {void}
- */
-export function validateModelTextures(
-  root,
-  maxTextureDimension = MAX_TEXTURE_DIMENSION,
-  maxTotalTextureBytes = totalTextureBudget(),
-) {
-  const materials = new Set();
-  const textures = new Set();
-
-  root.traverse((node) => {
-    // Points, lines, and sprites are rendered too, so their materials must
-    // participate in the same texture budget as mesh materials.
-    if (node.material !== undefined && node.material !== null) {
-      collectMaterials(node.material, materials);
-    }
-  });
-
-  for (const material of materials) {
-    for (const key in material) {
-      if (!Object.prototype.hasOwnProperty.call(material, key)) continue;
-      const value = material[key];
-      if (value?.isTexture === true) {
-        textures.add(value);
-      } else if (Array.isArray(value)) {
-        for (const entry of value) {
-          if (entry?.isTexture === true) textures.add(entry);
-        }
-      }
-    }
-  }
-
-  if (textures.size > MAX_TEXTURE_COUNT) {
-    throw new Error(
-      `The model has ${textures.size} textures; the preview limit is ${MAX_TEXTURE_COUNT}.`,
-    );
-  }
-
-  const edgeLimit = Number.isFinite(maxTextureDimension) && maxTextureDimension > 0
-    ? Math.min(MAX_TEXTURE_DIMENSION, maxTextureDimension)
-    : MAX_TEXTURE_DIMENSION;
-  let totalBytes = 0;
-  for (const texture of textures) {
-    const image = texture?.image;
-    const width = Number(image?.width ?? image?.naturalWidth ?? 0);
-    const height = Number(image?.height ?? image?.naturalHeight ?? 0);
-    if (width > edgeLimit || height > edgeLimit) {
-      throw new Error(`A texture exceeds the renderer's ${edgeLimit}px edge limit.`);
-    }
-    if (width > 0 && height > 0) assertTextureDimensions(width, height);
-    const bytes = image?.data?.byteLength
-      ?? (width > 0 && height > 0 ? width * height * 4 : 0);
-    if (typeof bytes === 'number') {
-      if (bytes > MAX_TEXTURE_BYTES) {
-        throw new Error('A decoded texture exceeds the preview byte limit.');
-      }
-      totalBytes += bytes;
-      if (totalBytes > maxTotalTextureBytes) {
-        throw new Error('The decoded textures exceed the preview total budget.');
-      }
-    }
-  }
-}
-
-/**
  * Collect the values the HUD and the camera fit need from one parsed graph.
  * Vertices are measured per mesh by distinct position, then summed across
  * meshes. This keeps the count meaningful for FBX exports that split vertices
@@ -503,74 +409,5 @@ export function stripEmbeddedSceneNodes(root) {
   return embedded.length;
 }
 
-/**
- * Dispose every geometry, material, texture, skeleton, and embedded Blob URL
- * reachable from one graph. Shared resources are released once.
- *
- * @param {import('three').Object3D} root Parsed graph or whole scene.
- */
-export function disposeObject(root) {
-  const geometries = new Set();
-  const materials = new Set();
-  const textures = new Set();
-  const skeletons = new Set();
-  const blobUrls = new Set();
-
-  root.traverse((child) => {
-    if (child.geometry !== undefined && child.geometry !== null) {
-      geometries.add(child.geometry);
-    }
-    if (child.isSkinnedMesh === true && child.skeleton !== undefined && child.skeleton !== null) {
-      skeletons.add(child.skeleton);
-    }
-
-    const material = child.material;
-    if (material === undefined || material === null) return;
-
-    const materialList = Array.isArray(material) ? material : null;
-    const materialCount = materialList === null ? 1 : materialList.length;
-    for (let materialIndex = 0; materialIndex < materialCount; materialIndex += 1) {
-      const entry = materialList === null ? material : materialList[materialIndex];
-      if (entry === undefined || entry === null) continue;
-      materials.add(entry);
-
-      for (const key in entry) {
-        if (!Object.prototype.hasOwnProperty.call(entry, key)) continue;
-        const value = entry[key];
-        if (value === null || typeof value !== 'object') continue;
-        if (value.isTexture === true) {
-          textures.add(value);
-        } else if (Array.isArray(value)) {
-          for (const nested of value) {
-            if (nested !== null && typeof nested === 'object' && nested.isTexture === true) {
-              textures.add(nested);
-            }
-          }
-        }
-      }
-    }
-  });
-
-  for (const texture of textures) {
-    const source = texture.image?.src;
-    if (typeof source === 'string' && source.startsWith('blob:')) blobUrls.add(source);
-    if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) {
-      texture.image.close?.();
-    }
-    texture.dispose();
-  }
-
-  if (typeof URL.revokeObjectURL === 'function') {
-    for (const url of blobUrls) {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // A URL already released by the browser is harmless.
-      }
-    }
-  }
-
-  for (const skeleton of skeletons) skeleton.dispose();
-  for (const material of materials) material.dispose();
-  for (const geometry of geometries) geometry.dispose();
-}
+export { disposeObject } from './model-dispose.js';
+export { validateModelTextures } from './model-textures.js';
