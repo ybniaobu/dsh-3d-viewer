@@ -160,8 +160,18 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
   const local = [...references].filter((reference) => isLocalPath(reference));
   let totalExternalBytes = 0;
   let next = 0;
+  let stopError = null;
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (options.signal?.aborted === true) controller.abort();
+  else options.signal?.addEventListener('abort', onAbort, { once: true });
+  const stop = (error) => {
+    if (stopError === null) stopError = error;
+    controller.abort();
+  };
   const worker = async () => {
     for (;;) {
+      if (stopError !== null) return;
       const index = next;
       next += 1;
       if (index >= local.length) return;
@@ -170,17 +180,22 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
       const path = resolveDaeImagePath(reference, options.resourceAddress);
       if (path === null) continue;
       try {
-        if (options.signal?.aborted === true) throw abortError();
+        if (controller.signal.aborted) throw abortError();
         const result = await readWithBasenameFallback(
-          (candidate) => options.readWorkspaceFile(options.resourceAddress, candidate, {
-            signal: options.signal,
-            maxBytes: MAX_TEXTURE_BYTES,
-            // The resolved path already begins at the workspace root. Only
-            // the basename fallback is relative to the DAE document.
-            ...(candidate === path ? { baseFile: null } : {}),
-          }),
+          (candidate) => {
+            if (controller.signal.aborted) throw abortError();
+            return options.readWorkspaceFile(options.resourceAddress, candidate, {
+              signal: controller.signal,
+              maxBytes: MAX_TEXTURE_BYTES,
+              // The resolved path already begins at the workspace root. Only
+              // the basename fallback is relative to the DAE document.
+              ...(candidate === path ? { baseFile: null } : {}),
+            });
+          },
           path,
         );
+        if (stopError !== null) return;
+        if (controller.signal.aborted) throw abortError();
         if (result === undefined || result.ok !== true) {
           throw new Error(result?.error?.message ?? 'The image is unavailable.');
         }
@@ -191,24 +206,40 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
         if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
           const error = new Error('The DAE image bytes exceed the preview total budget.');
           error.code = 'resource-limit';
+          stop(error);
           throw error;
         }
         const headerFormat = textureFormatFromPath(path);
         if (headerFormat !== null) {
           assertTextureHeaderDimensions(headerFormat, result.value.data);
         }
-        if (options.signal?.aborted === true) throw abortError();
+        if (stopError !== null) return;
+        if (controller.signal.aborted) throw abortError();
         const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
         assets.trackBlobUrl(url);
         urls.set(reference, url);
       } catch (error) {
-        if (error?.code === 'resource-limit') throw error;
+        if (error?.code === 'resource-limit') {
+          stop(error);
+          throw error;
+        }
+        if (stopError !== null) return;
+        if (controller.signal.aborted) throw abortError();
         onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
         urls.set(reference, WHITE_PIXEL);
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, local.length) }, worker));
+  try {
+    const settled = await Promise.allSettled(
+      Array.from({ length: Math.min(4, local.length) }, worker),
+    );
+    if (stopError !== null) throw stopError;
+    const rejected = settled.find((result) => result.status === 'rejected');
+    if (rejected !== undefined) throw rejected.reason;
+  } finally {
+    options.signal?.removeEventListener('abort', onAbort);
+  }
   return urls;
 }
 

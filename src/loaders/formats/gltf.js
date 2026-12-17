@@ -171,14 +171,20 @@ function collectGltfUris(jsonText) {
 
 function createAssets() {
   const blobUrls = new Set();
+  let disposed = false;
   return {
     onTextureLoad() {
       return () => {};
     },
     track(url) {
+      if (disposed) {
+        URL.revokeObjectURL(url);
+        return;
+      }
       blobUrls.add(url);
     },
     dispose() {
+      disposed = true;
       for (const url of blobUrls) URL.revokeObjectURL(url);
       blobUrls.clear();
     },
@@ -293,18 +299,28 @@ export async function loadGltfModel(data, options = {}) {
       }
       let totalExternalBytes = 0;
       let next = 0;
+      let stopError = null;
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      if (options.signal?.aborted === true) controller.abort();
+      else options.signal?.addEventListener('abort', onAbort, { once: true });
+      const stop = (error) => {
+        if (stopError === null) stopError = error;
+        controller.abort();
+      };
       const workers = Array.from({ length: Math.min(4, entries.length) }, async () => {
-        while (next < entries.length) {
+        while (stopError === null && next < entries.length) {
           const entry = entries[next];
           next += 1;
-          if (options.signal?.aborted === true) throw abortError();
+          if (controller.signal.aborted) throw abortError();
           try {
             const byteLimit = entry.kind === 'image' ? MAX_TEXTURE_BYTES : MAX_MODEL_BYTES;
             const result = await options.readWorkspaceFile(options.resourceAddress, decodeLocalPath(entry.uri), {
-              signal: options.signal,
+              signal: controller.signal,
               maxBytes: byteLimit,
             });
-            if (options.signal?.aborted === true) throw abortError();
+            if (stopError !== null) return;
+            if (controller.signal.aborted) throw abortError();
             if (result?.ok === true) {
               if (result.value.data.byteLength > byteLimit) {
                 throw new Error(entry.kind === 'image'
@@ -315,6 +331,7 @@ export async function loadGltfModel(data, options = {}) {
               if (totalExternalBytes > MAX_TOTAL_EXTERNAL_BYTES) {
                 const error = new Error('The glTF external bytes exceed the preview total budget.');
                 error.code = 'resource-limit';
+                stop(error);
                 throw error;
               }
               if (entry.kind === 'image') {
@@ -323,6 +340,8 @@ export async function loadGltfModel(data, options = {}) {
                   assertTextureHeaderDimensions(headerFormat, result.value.data);
                 }
               }
+              if (stopError !== null) return;
+              if (controller.signal.aborted) throw abortError();
               const blob = URL.createObjectURL(new Blob([result.value.data], {
                 type: entry.kind === 'image' ? mimeOf(entry.uri) : 'application/octet-stream',
               }));
@@ -335,8 +354,12 @@ export async function loadGltfModel(data, options = {}) {
               onWarn(`[dsh-3d-viewer] Could not read glTF buffer "${entry.uri}".`);
             }
           } catch (error) {
-            if (error?.code === 'resource-limit') throw error;
-            if (options.signal?.aborted === true) throw abortError();
+            if (error?.code === 'resource-limit') {
+              stop(error);
+              throw error;
+            }
+            if (stopError !== null) return;
+            if (controller.signal.aborted) throw abortError();
             if (entry.kind === 'image') {
               onWarn(`[dsh-3d-viewer] Could not read glTF image "${entry.uri}"; using a white texture.`);
               for (const alias of entry.aliases) blobs.set(alias, WHITE_PIXEL);
@@ -346,7 +369,14 @@ export async function loadGltfModel(data, options = {}) {
           }
         }
       });
-      await Promise.all(workers);
+      try {
+        const settled = await Promise.allSettled(workers);
+        if (stopError !== null) throw stopError;
+        const rejected = settled.find((result) => result.status === 'rejected');
+        if (rejected !== undefined) throw rejected.reason;
+      } finally {
+        options.signal?.removeEventListener('abort', onAbort);
+      }
     }
 
     const manager = new LoadingManager();

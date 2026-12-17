@@ -140,6 +140,10 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     onTextureLoad,
     notifyTextureLoad,
     trackBlobUrl(url) {
+      if (disposed) {
+        URL.revokeObjectURL(url);
+        return;
+      }
       blobUrls.add(url);
     },
     dispose,
