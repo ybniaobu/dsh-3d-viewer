@@ -1,6 +1,11 @@
 import { toBytes } from './bytes.js';
 import { assertTextureDimensions } from './limits.js';
 
+// Radiance headers are typically tens to a few hundred bytes. A bounded scan
+// leaves room for unusually large metadata while preventing a header from
+// bypassing the pre-decode allocation check.
+const MAX_HDR_HEADER_BYTES = 64 * 1024;
+
 /**
  * Read a little-endian uint16.
  *
@@ -160,7 +165,9 @@ function jpegDimensions(bytes) {
  * @returns {{ width: number, height: number } | null} Dimensions.
  */
 function hdrDimensions(bytes) {
-  const preview = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+  const preview = new TextDecoder('latin1').decode(
+    bytes.subarray(0, Math.min(bytes.length, MAX_HDR_HEADER_BYTES)),
+  );
   const lines = preview.split(/\r?\n/u);
   const separator = lines.findIndex((line, index) => index > 0 && line.trim() === '');
   if (separator < 0) return null;
@@ -253,6 +260,14 @@ export function readTextureHeaderDimensions(format, data) {  const bytes = toByt
  */
 export function assertTextureHeaderDimensions(format, data) {
   const dimensions = readTextureHeaderDimensions(format, data);
-  if (dimensions !== null) assertTextureDimensions(dimensions.width, dimensions.height);
-  return dimensions;
+  if (dimensions !== null) {
+    assertTextureDimensions(dimensions.width, dimensions.height);
+    return dimensions;
+  }
+  if (format === 'hdr') {
+    throw new Error(
+      `The HDR header has no resolution line within the ${MAX_HDR_HEADER_BYTES} byte header limit.`,
+    );
+  }
+  return null;
 }

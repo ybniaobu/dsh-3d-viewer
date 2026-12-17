@@ -35,6 +35,18 @@ function hdrWithComment() {
   );
 }
 
+function hdrWithLongHeader() {
+  return new TextEncoder().encode(
+    `#?RADIANCE\n# ${'x'.repeat(5000)}\nFORMAT=32-bit_rle_rgbe\n\n-Y 20000 +X 20000\n`,
+  );
+}
+
+function hdrWithTooLongHeader() {
+  return new TextEncoder().encode(
+    `#?RADIANCE\n# ${'x'.repeat(64 * 1024 + 10)}\n\n-Y 1 +X 1\n`,
+  );
+}
+
 function exr(width, height) {
   const parts = [];
   const pushString = (value) => {
@@ -65,6 +77,11 @@ assert.deepEqual(readTextureHeaderDimensions('hdr', hdrWithComment()), {
   width: 20000,
   height: 20000,
 });
+assert.deepEqual(readTextureHeaderDimensions('hdr', hdrWithLongHeader()), {
+  width: 20000,
+  height: 20000,
+});
+assert.equal(readTextureHeaderDimensions('hdr', hdrWithTooLongHeader()), null);
 
 assert.throws(
   () => assertTextureHeaderDimensions('tga', tga(MAX_TEXTURE_DIMENSION + 1, 1)),
@@ -74,6 +91,16 @@ assert.throws(
   () => assertTextureHeaderDimensions('hdr', hdrWithComment()),
   /edge limit/,
   'comments must not spoof a smaller HDR resolution',
+);
+assert.throws(
+  () => assertTextureHeaderDimensions('hdr', hdrWithLongHeader()),
+  /edge limit/,
+  'a header beyond 4 KiB must still reach the dimension check',
+);
+assert.throws(
+  () => assertTextureHeaderDimensions('hdr', hdrWithTooLongHeader()),
+  /header limit/,
+  'an oversized HDR header must be rejected before decoding',
 );
 
 console.log('Texture header limits verified:', {
