@@ -18,8 +18,8 @@ import {
 import {
   MAX_TEXTURE_BYTES,
   MAX_TEXTURE_COUNT,
-  MAX_TOTAL_TEXTURE_BYTES,
   assertTextureDimensions,
+  totalTextureBudget,
 } from '../../core/limits.js';
 import { decodeRasterPreview } from '../../core/raster.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
@@ -263,6 +263,7 @@ export class WorkspaceTextureLoader extends Loader {
     this.onLimit = options.onLimit;
     this.totalSourceBytes = 0;
     this.totalDecodedBytes = 0;
+    this.totalTextureBudget = totalTextureBudget();
     this.requestedKeys = new Set();
     this.decodedKeys = new Set();
     this.cache = new Map();
@@ -296,7 +297,7 @@ export class WorkspaceTextureLoader extends Loader {
           throw new Error('A texture source exceeds the preview byte limit.');
         }
         this.totalSourceBytes += result.value.data.byteLength;
-        if (this.totalSourceBytes > MAX_TOTAL_TEXTURE_BYTES) {
+        if (this.totalSourceBytes > this.totalTextureBudget) {
           const error = new Error('The texture source bytes exceed the preview total budget.');
           error.code = 'resource-limit';
           this.onLimit?.(error);
@@ -389,7 +390,7 @@ export class WorkspaceTextureLoader extends Loader {
         if (!this.decodedKeys.has(key)) {
           this.decodedKeys.add(key);
           this.totalDecodedBytes += decodedBytes;
-          if (this.totalDecodedBytes > MAX_TOTAL_TEXTURE_BYTES) {
+          if (this.totalDecodedBytes > this.totalTextureBudget) {
             const error = new Error('The decoded texture bytes exceed the preview total budget.');
             error.code = 'resource-limit';
             this.onLimit?.(error);

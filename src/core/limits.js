@@ -6,8 +6,8 @@
  * malformed file cannot exhaust the process without bound.
  */
 
-/** Largest root model file read into memory. 2 GiB. */
-export const MAX_MODEL_BYTES = 2 * 1024 * 1024 * 1024;
+/** Largest root model file read into memory. 1 GiB. */
+export const MAX_MODEL_BYTES = 1 * 1024 * 1024 * 1024;
 
 /** Largest texture edge. */
 export const MAX_TEXTURE_DIMENSION = 16384;
@@ -15,11 +15,37 @@ export const MAX_TEXTURE_DIMENSION = 16384;
 /** Largest number of pixels in one texture (a full 16K square). */
 export const MAX_TEXTURE_PIXELS = MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION;
 
-/** Largest decoded bytes for one texture. 4 GiB. */
-export const MAX_TEXTURE_BYTES = 4 * 1024 * 1024 * 1024;
+/** Largest decoded bytes for one texture. 1 GiB. */
+export const MAX_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
 
-/** Aggregate decoded texture budget for one model. 16 GiB. */
-export const MAX_TOTAL_TEXTURE_BYTES = 16 * 1024 * 1024 * 1024;
+/** Hard ceiling for the aggregate decoded texture budget. 2 GiB. */
+export const MAX_TOTAL_TEXTURE_BYTES = 2 * 1024 * 1024 * 1024;
+
+const BALANCED_TOTAL_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
+const LOW_TOTAL_TEXTURE_BYTES = 512 * 1024 * 1024;
+
+/**
+ * Pick a per-model aggregate decoded texture budget from the same device
+ * hints used by the renderer quality profile. Unknown devices get the
+ * balanced budget instead of the high ceiling.
+ *
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Navigator-like capability source.
+ * @returns {number} Aggregate decoded texture budget in bytes.
+ */
+export function totalTextureBudget(navigatorLike = globalThis.navigator) {
+  const memory = Number(navigatorLike?.deviceMemory);
+  const cores = Number(navigatorLike?.hardwareConcurrency);
+  const knownMemory = Number.isFinite(memory) && memory > 0;
+  const knownCores = Number.isFinite(cores) && cores > 0;
+
+  if ((knownMemory && memory <= 4) || (knownCores && cores <= 2)) {
+    return LOW_TOTAL_TEXTURE_BYTES;
+  }
+  if (knownCores && cores >= 8 && (!knownMemory || memory >= 8)) {
+    return MAX_TOTAL_TEXTURE_BYTES;
+  }
+  return BALANCED_TOTAL_TEXTURE_BYTES;
+}
 
 /** Aggregate external buffer/image source budget for one glTF/DAE document. */
 export const MAX_TOTAL_EXTERNAL_BYTES = 16 * 1024 * 1024 * 1024;

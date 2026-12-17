@@ -3,8 +3,8 @@ import {
   MAX_TEXTURE_DIMENSION,
   MAX_TEXTURE_COUNT,
   MAX_TEXTURE_BYTES,
-  MAX_TOTAL_TEXTURE_BYTES,
   assertTextureDimensions,
+  totalTextureBudget,
 } from './limits.js';
 
 /** Normalized bits used when a position component is NaN. */
@@ -253,7 +253,11 @@ function collectMaterials(material, materials) {
  * @param {number} [maxTextureDimension] Hardware texture edge limit.
  * @returns {void}
  */
-export function validateModelTextures(root, maxTextureDimension = MAX_TEXTURE_DIMENSION) {
+export function validateModelTextures(
+  root,
+  maxTextureDimension = MAX_TEXTURE_DIMENSION,
+  maxTotalTextureBytes = totalTextureBudget(),
+) {
   const materials = new Set();
   const textures = new Set();
 
@@ -302,7 +306,7 @@ export function validateModelTextures(root, maxTextureDimension = MAX_TEXTURE_DI
         throw new Error('A decoded texture exceeds the preview byte limit.');
       }
       totalBytes += bytes;
-      if (totalBytes > MAX_TOTAL_TEXTURE_BYTES) {
+      if (totalBytes > maxTotalTextureBytes) {
         throw new Error('The decoded textures exceed the preview total budget.');
       }
     }

@@ -14,9 +14,13 @@ import {
   Texture,
 } from 'three';
 import {
+  MAX_MODEL_BYTES,
+  MAX_TEXTURE_BYTES,
   MAX_TEXTURE_DIMENSION,
   MAX_TEXTURE_PIXELS,
+  MAX_TOTAL_TEXTURE_BYTES,
   assertTextureDimensions,
+  totalTextureBudget,
 } from '../../src/core/limits.js';
 import { collectModelStats, validateModelTextures } from '../../src/core/model.js';
 
@@ -24,6 +28,12 @@ assert.doesNotThrow(() => assertTextureDimensions(1024, 1024));
 assert.doesNotThrow(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION, MAX_TEXTURE_DIMENSION));
 assert.throws(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION + 1, 1), /edge limit/);
 assert.equal(MAX_TEXTURE_PIXELS, MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION);
+assert.equal(MAX_MODEL_BYTES, 1024 * 1024 * 1024);
+assert.equal(MAX_TEXTURE_BYTES, 1024 * 1024 * 1024);
+assert.equal(MAX_TOTAL_TEXTURE_BYTES, 2 * 1024 * 1024 * 1024);
+assert.equal(totalTextureBudget({ deviceMemory: 4, hardwareConcurrency: 8 }), 512 * 1024 * 1024);
+assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 4 }), 1024 * 1024 * 1024);
+assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 8 }), 2 * 1024 * 1024 * 1024);
 
 const texture = new Texture();
 texture.image = { width: MAX_TEXTURE_DIMENSION + 1, height: 1 };
@@ -37,6 +47,11 @@ assert.throws(() => validateModelTextures(group), /edge limit/);
 
 texture.image = { width: 1024, height: 1024 };
 assert.doesNotThrow(() => validateModelTextures(group));
+assert.throws(
+  () => validateModelTextures(group, undefined, 1024 * 1024),
+  /total budget/,
+  'an explicit aggregate texture budget must be enforced',
+);
 
 mesh.geometry.dispose();
 material.dispose();
