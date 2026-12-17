@@ -34,4 +34,41 @@ assert.equal(blobs.length, 1);
 assert.equal(urls.get('textures/a.png'), blobs[0]);
 
 URL.revokeObjectURL(blobs[0]);
+
+const nfcName = 'textures/\u00e9.png';
+const nfdName = 'textures/e\u0301.png';
+const paddedText = `<COLLADA><library_images><image id="a">
+  <init_from>
+    ${nfdName}
+  </init_from>
+</image></library_images></COLLADA>`;
+const paddedReads = [];
+const paddedWarnings = [];
+const paddedBlobs = [];
+const paddedUrls = await collectDaeImageUrls(paddedText, {
+  trackBlobUrl(url) {
+    paddedBlobs.push(url);
+  },
+}, {
+  resourceAddress: 'dsh-resource://file/session/session-1/models/model.dae',
+  readWorkspaceFile: async (_address, path, options) => {
+    paddedReads.push({ path, baseFile: options.baseFile });
+    return { ok: true, value: { data: png } };
+  },
+}, (message) => {
+  paddedWarnings.push(message);
+});
+
+assert.deepEqual(paddedReads, [
+  { path: `models/${nfcName}`, baseFile: null },
+]);
+assert.deepEqual(paddedWarnings, []);
+assert.equal(paddedBlobs.length, 1);
+assert.equal(
+  paddedUrls.get(nfcName),
+  paddedBlobs[0],
+  'padded and decomposed image references must use the NFC map key',
+);
+URL.revokeObjectURL(paddedBlobs[0]);
+
 console.log('COLLADA relative texture resolution verified.');

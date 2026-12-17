@@ -26,6 +26,21 @@ import {
 import { parseFileAddress } from '../address.js';
 
 /**
+ * Normalize one COLLADA image reference before lookup or workspace reading.
+ *
+ * ColladaLoader requests the raw DOM text, while our scanner trims and
+ * decodes it. Three also normalizes URL strings to NFC in its LoadingManager.
+ * Applying the same normalization to every side of the map avoids silent
+ * placeholder textures for padded or decomposed Unicode paths.
+ *
+ * @param {unknown} value Raw image reference.
+ * @returns {string} Trimmed NFC reference.
+ */
+function normalizeDaeImageReference(value) {
+  return String(value).trim().normalize('NFC');
+}
+
+/**
  * Normalize a COLLADA image reference and resolve it against the document path.
  *
  * @param {string} reference Raw image reference.
@@ -33,7 +48,7 @@ import { parseFileAddress } from '../address.js';
  * @returns {string | null} Workspace path, or null for non-workspace URLs.
  */
 function resolveDaeImagePath(reference, resourceAddress) {
-  const value = String(reference).trim();
+  const value = normalizeDaeImageReference(reference);
   if (value === '' || isLocalPath(value) === false || value.startsWith('#')) return null;
 
   const normalized = decodeLocalPath(value);
@@ -152,7 +167,7 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
     if (references.size >= MAX_DAE_IMAGE_REFS) {
       throw new Error(`The COLLADA document has more than ${MAX_DAE_IMAGE_REFS} image references.`);
     }
-    const value = decodeDaeElementText(match[1]);
+    const value = normalizeDaeImageReference(decodeDaeElementText(match[1]));
     if (value) references.add(value);
   }
 
@@ -357,9 +372,12 @@ export async function loadDaeModel(data, options = {}) {
         signal: options.signal,
       }, onWarn);
       if (options.signal?.aborted === true) throw abortError();
-      assets.manager.setURLModifier((url) => (
-        imageUrls.get(url) ?? inlineAssetOrPlaceholder(url)
-      ));
+      assets.manager.setURLModifier((url) => {
+        const key = typeof url === 'string'
+          ? normalizeDaeImageReference(url)
+          : url;
+        return imageUrls.get(key) ?? inlineAssetOrPlaceholder(url);
+      });
     }
 
     const result = loader.parse(text, '');
