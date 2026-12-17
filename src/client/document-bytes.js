@@ -4,7 +4,7 @@ import { parseFileAddress } from '../loaders/address.js';
 // workspace-files caps a single byte window at 2 MiB. Root files are read in
 // parallel windows so a large model is not serialized into one long request.
 const READ_CHUNK_BYTES = 2 * 1024 * 1024;
-const READ_CONCURRENCY = 4;
+const READ_CONCURRENCY = 8;
 const READ_CACHE_BYTES = 64 * 1024 * 1024;
 const readCache = new Map();
 let readCacheBytes = 0;
