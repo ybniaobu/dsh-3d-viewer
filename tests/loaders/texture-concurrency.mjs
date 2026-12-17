@@ -27,6 +27,11 @@ globalThis.document = {
 };
 
 delete globalThis.createImageBitmap;
+const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { hardwareConcurrency: 8, deviceMemory: 8 },
+});
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 let active = 0;
 let maxActive = 0;
@@ -49,5 +54,8 @@ await assets.settle();
 assert.equal(reads, 8, 'all queued textures must eventually load');
 assert.equal(maxActive, 4, 'normal devices must cap texture preparation at four at a time');
 assets.dispose();
+if (originalNavigator !== undefined) {
+  Object.defineProperty(globalThis, 'navigator', originalNavigator);
+}
 
 console.log('Texture loader concurrency verified:', { reads, maxActive });
