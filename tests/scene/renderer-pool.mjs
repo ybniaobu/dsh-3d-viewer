@@ -10,6 +10,16 @@ function fakeRenderer() {
       remove() {
         this.calls.removed += 1;
       },
+      listeners: new Map(),
+      addEventListener(type, callback) {
+        this.listeners.set(type, callback);
+      },
+      removeEventListener(type) {
+        this.listeners.delete(type);
+      },
+      dispatch(type) {
+        this.listeners.get(type)?.({ preventDefault() {} });
+      },
       calls: null,
     },
     getContext() {
@@ -87,6 +97,30 @@ const replacement = contextPool.acquire();
 assert.notEqual(replacement, lostWhileIdle, 'a context-lost idle renderer is not reused');
 assert.equal(lostWhileIdle.renderer.calls.disposed, 1);
 assert.equal(lostWhileIdle.renderer.calls.lost, 1);
+
+const restoredWhileIdle = contextPool.acquire();
+const idleTarget = {
+  disposed: 0,
+  dispose() {
+    this.disposed += 1;
+  },
+};
+restoredWhileIdle.environment.targets.set('nature', idleTarget);
+contextPool.release(restoredWhileIdle);
+restoredWhileIdle.renderer.contextLost = true;
+restoredWhileIdle.renderer.domElement.dispatch('webglcontextlost');
+assert.equal(idleTarget.disposed, 1, 'context loss invalidates the shared PMREM cache');
+restoredWhileIdle.renderer.contextLost = false;
+restoredWhileIdle.renderer.domElement.dispatch('webglcontextrestored');
+const afterRestore = contextPool.acquire();
+assert.notEqual(
+  afterRestore,
+  restoredWhileIdle,
+  'an idle renderer must not be reused after its context was lost and restored',
+);
+assert.equal(restoredWhileIdle.renderer.calls.disposed, 1);
+assert.equal(restoredWhileIdle.renderer.calls.lost, 1);
+assert.equal(restoredWhileIdle.environment.targets.size, 0);
 contextPool.dispose();
 
 console.log('Renderer pool verified:', {

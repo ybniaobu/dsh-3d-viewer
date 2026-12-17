@@ -2,13 +2,44 @@ import * as React from 'react';
 
 const h = React.createElement;
 
-const COUNT_FORMATTER = (() => {
+let formatLocale;
+
+function createCountFormatter(locale) {
   try {
-    return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   } catch {
     return null;
   }
-})();
+}
+
+let countFormatter = createCountFormatter(undefined);
+
+/**
+ * Apply the active DSH locale to number formatting.
+ *
+ * @param {unknown} locale Locale id, if known.
+ * @returns {void}
+ */
+export function setFormatLocale(locale) {
+  formatLocale = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  countFormatter = createCountFormatter(formatLocale);
+}
+
+/**
+ * @param {number} value Number to format.
+ * @param {number} digits Fraction digits.
+ * @returns {string} Locale-aware decimal.
+ */
+function formatDecimal(value, digits) {
+  try {
+    return new Intl.NumberFormat(formatLocale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  } catch {
+    return value.toFixed(digits);
+  }
+}
 
 /**
  * Format a mesh/vertex/triangle count once with a shared formatter.
@@ -17,7 +48,7 @@ const COUNT_FORMATTER = (() => {
  * @returns {string} Localized count.
  */
 export function formatCount(value) {
-  return COUNT_FORMATTER === null ? String(value) : COUNT_FORMATTER.format(value);
+  return countFormatter === null ? String(value) : countFormatter.format(value);
 }
 
 /**
@@ -40,7 +71,7 @@ export function formatBytes(bytes) {
   } while (scaled >= 1024 && unit < units.length - 1);
 
   const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-  return `${scaled.toFixed(digits)} ${units[unit]}`;
+  return `${formatDecimal(scaled, digits)} ${units[unit]}`;
 }
 
 /**
@@ -52,7 +83,7 @@ export function formatBytes(bytes) {
 export function formatSeconds(value) {
   const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds < 0) return '0.00';
-  return seconds.toFixed(seconds < 10 ? 2 : 1);
+  return formatDecimal(seconds, seconds < 10 ? 2 : 1);
 }
 
 /**
@@ -65,6 +96,7 @@ export function formatSeconds(value) {
 export function errorText(failure, t) {
   if (failure === null || failure === undefined) return t('renderFailed');
   if (failure.code === 'webgl') return t('webglUnavailable');
+  if (failure.code === 'context') return t('webglContextLost');
   if (failure.code === 'parse') return t('parseFailed');
   if (failure.code === 'texture') return t('textureFailed');
   if (failure.code === 'timeout') return t('loadTimeout', failure.params);

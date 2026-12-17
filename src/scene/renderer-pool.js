@@ -56,6 +56,22 @@ function createEnvironmentCache() {
 }
 
 /**
+ * Mark a renderer's environment cache unusable after context loss. The GPU
+ * contents are gone even if the browser later emits `webglcontextrestored`.
+ *
+ * @param {ReturnType<typeof createEnvironmentCache>} environment Environment cache.
+ * @returns {void}
+ */
+function invalidateEnvironment(environment) {
+  environment.disposed = true;
+  for (const target of new Set(environment.targets.values())) {
+    target.dispose?.();
+  }
+  environment.targets.clear();
+  environment.pending.clear();
+}
+
+/**
  * Reuse WebGL contexts across document views.
  *
  * A document view borrows an entry for its lifetime. Sequential views reuse the
@@ -91,7 +107,7 @@ export class RendererPool {
       if (reusable === undefined) break;
 
       const context = reusable.renderer.getContext?.();
-      if (context?.isContextLost?.() === true) {
+      if (reusable.contextLost === true || context?.isContextLost?.() === true) {
         // A context can be lost while its renderer is idle and detached. Never
         // hand that renderer to a new view; drop its stale GPU resources first.
         this.disposeEntry(reusable);
@@ -108,7 +124,20 @@ export class RendererPool {
       canvas: renderer.domElement,
       environment: createEnvironmentCache(),
       inUse: true,
+      contextLost: false,
     };
+    entry.onContextLost = () => {
+      entry.contextLost = true;
+      invalidateEnvironment(entry.environment);
+    };
+    entry.onContextRestored = () => {
+      // A restored context still loses the render targets and compiled
+      // resources tied to the old context. Keep the entry marked so acquire
+      // drops it instead of reusing stale PMREM data.
+      entry.contextLost = true;
+    };
+    entry.canvas.addEventListener?.('webglcontextlost', entry.onContextLost);
+    entry.canvas.addEventListener?.('webglcontextrestored', entry.onContextRestored);
     this.entries.add(entry);
     return entry;
   }
@@ -124,6 +153,10 @@ export class RendererPool {
     if (entry === undefined || !entry.inUse) return;
 
     entry.inUse = false;
+    if (entry.contextLost === true) {
+      this.disposeEntry(entry);
+      return;
+    }
     entry.renderer.setRenderTarget(null);
     entry.canvas.remove();
     this.idle.push(entry);
@@ -143,10 +176,9 @@ export class RendererPool {
     if (entry === undefined) return;
 
     this.entries.delete(entry);
-    entry.environment.disposed = true;
-    for (const target of entry.environment.targets.values()) target.dispose();
-    entry.environment.targets.clear();
-    entry.environment.pending.clear();
+    entry.canvas.removeEventListener?.('webglcontextlost', entry.onContextLost);
+    entry.canvas.removeEventListener?.('webglcontextrestored', entry.onContextRestored);
+    invalidateEnvironment(entry.environment);
     entry.canvas.remove();
     entry.renderer.dispose();
     entry.renderer.forceContextLoss();

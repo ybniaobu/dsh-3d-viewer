@@ -21,6 +21,7 @@ import {
   rendererPool,
 } from './renderer-pool.js';
 import { followViewportTone } from './theme-background.js';
+import { ViewerError } from './viewer-error.js';
 
 const AUTO_ROTATE_SECONDS = 15;
 // Positive theta moves the camera clockwise when viewed from above.
@@ -76,6 +77,15 @@ const CAMERA_VIEWS = Object.freeze({
  * }} View controls.
  */
 export function createSceneView(host, object, stats, options = {}) {
+  const box = stats?.box;
+  if (stats === null || stats === undefined
+    || box?.isEmpty?.() === true
+    || !Number.isFinite(stats.maxDimension)
+    || [stats.center?.x, stats.center?.y, stats.center?.z,
+      stats.size?.x, stats.size?.y, stats.size?.z].some((value) => !Number.isFinite(value))) {
+    throw new ViewerError('scene', 'The model has no finite bounds.');
+  }
+
   const poolEntry = rendererPool.acquire();
   const renderer = poolEntry.renderer;
   try {
@@ -84,7 +94,10 @@ export function createSceneView(host, object, stats, options = {}) {
     rendererPool.release(poolEntry);
     throw error;
   }
-  configureViewerRenderer(renderer);
+  const cleanups = [];
+  cleanups.push(() => rendererPool.release(poolEntry));
+  try {
+    configureViewerRenderer(renderer);
 
   const canvas = renderer.domElement;
   canvas.className = 'dsh3dv-canvas';
@@ -98,6 +111,7 @@ export function createSceneView(host, object, stats, options = {}) {
   canvas.setAttribute('aria-label', options.ariaLabel ?? '3D model');
   canvas.style.touchAction = 'none';
   host.appendChild(canvas);
+  cleanups.push(() => canvas.remove());
 
   const initialWidth = Math.max(host.clientWidth, 1);
   const initialHeight = Math.max(host.clientHeight, 1);
@@ -113,6 +127,7 @@ export function createSceneView(host, object, stats, options = {}) {
   renderer.setSize(initialWidth, initialHeight, false);
 
   const scene = new Scene();
+  cleanups.push(() => scene.clear());
   const camera = new PerspectiveCamera(
     PERSPECTIVE_FOV,
     initialWidth / initialHeight,
@@ -128,9 +143,11 @@ export function createSceneView(host, object, stats, options = {}) {
     maxDimension,
     shadowMapSize: quality.shadowMapSize,
   });
+  cleanups.push(() => lighting.dispose());
   scene.add(object);
 
   const materials = createMaterialController(object);
+  cleanups.push(() => materials.dispose());
   let loop = null;
   const ground = createGround({
     scene,
@@ -141,6 +158,7 @@ export function createSceneView(host, object, stats, options = {}) {
       quality.maxAnisotropy,
     ),
   });
+  cleanups.push(() => ground.dispose());
   const stopTheme = followViewportTone(
     host.closest?.('.dsh3dv-root') ?? host,
     host,
@@ -151,6 +169,7 @@ export function createSceneView(host, object, stats, options = {}) {
       loop?.invalidate();
     },
   );
+  cleanups.push(stopTheme);
 
   const animationListeners = new Set();
   const cameraListeners = new Set();
@@ -166,6 +185,7 @@ export function createSceneView(host, object, stats, options = {}) {
       }
     },
   });
+  cleanups.push(() => animation.dispose());
 
   const post = createPostProcessing({
     renderer,
@@ -176,8 +196,10 @@ export function createSceneView(host, object, stats, options = {}) {
     pixelRatio: initialPixelRatio,
     samples: quality.samples,
   });
+  cleanups.push(() => post.dispose());
 
   const controls = new OrbitControls(camera, canvas);
+  cleanups.push(() => controls.dispose());
   controls.enableDamping = false;
   controls.screenSpacePanning = true;
   controls.rotateSpeed = 0.9;
@@ -256,6 +278,7 @@ export function createSceneView(host, object, stats, options = {}) {
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
     post.render(delta);
   });
+  cleanups.push(() => loop.dispose());
 
   // The environment is fetched from the Host route, so the first selection
   // finishes after the model is already framed: PMREM leaves its own render
@@ -279,6 +302,7 @@ export function createSceneView(host, object, stats, options = {}) {
       resolveEnvironmentReady();
     },
   });
+  cleanups.push(() => environment.dispose());
   environment.set(options.environment ?? DEFAULT_ENVIRONMENT);
 
   // The grid follows the orbit target; world-space UV keeps its pattern fixed
@@ -571,6 +595,22 @@ export function createSceneView(host, object, stats, options = {}) {
     else rendererPool.release(poolEntry);
   }
 
+  cleanups.push(() => {
+    if (cameraFrame !== 0) cancelAnimationFrame(cameraFrame);
+    resizeObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    controls.removeEventListener('change', onControlsChange);
+    controls.removeEventListener('start', onControlsStart);
+    controls.removeEventListener('end', onControlsEnd);
+    canvas.removeEventListener('keydown', onKeyDown);
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('webglcontextlost', handleContextLost);
+    animationListeners.clear();
+    cameraListeners.clear();
+  });
+
   controls.addEventListener('change', onControlsChange);
   controls.addEventListener('start', onControlsStart);
   controls.addEventListener('end', onControlsEnd);
@@ -623,4 +663,14 @@ export function createSceneView(host, object, stats, options = {}) {
     environmentReady,
     dispose,
   };
+  } catch (error) {
+    for (let index = cleanups.length - 1; index >= 0; index -= 1) {
+      try {
+        cleanups[index]();
+      } catch (cleanupError) {
+        console.warn('[dsh-3d-viewer] Could not clean up a partially initialized scene.', cleanupError);
+      }
+    }
+    throw error;
+  }
 }

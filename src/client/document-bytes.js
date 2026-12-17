@@ -192,6 +192,10 @@ async function readRanges(workspaceFiles, sessionId, path, ranges, signal, initi
         error = failure(new Error('The workspace returned no byte window.'));
         return;
       }
+      if (value?.offset !== undefined && value.offset !== range.offset) {
+        error = failure(new Error('The workspace returned a byte window at the wrong offset.'));
+        return;
+      }
       if (version === undefined) version = value.version;
       else if (value.version !== undefined && value.version !== version) {
         error = changedFailure();
@@ -261,6 +265,9 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
   if (!(data instanceof Uint8Array)) {
     return failure(new Error('The workspace returned no byte window.'));
   }
+  if (value?.offset !== undefined && value.offset !== 0) {
+    return failure(new Error('The workspace returned a byte window at the wrong offset.'));
+  }
   if (data.byteLength > MAX_MODEL_BYTES) return tooLargeFailure(data.byteLength);
   if (value.eof) {
     return { ok: true, value: { data, version: value.version, bytes: data.byteLength } };
@@ -290,6 +297,9 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
     const next = result.value?.data;
     if (!(next instanceof Uint8Array)) {
       return failure(new Error('The workspace returned no byte window.'));
+    }
+    if (result.value?.offset !== undefined && result.value.offset !== offset) {
+      return failure(new Error('The workspace returned a byte window at the wrong offset.'));
     }
     if (version === undefined) version = result.value.version;
     else if (result.value.version !== undefined && result.value.version !== version) {

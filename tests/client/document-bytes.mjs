@@ -18,6 +18,7 @@ const ctx = {
           ok: true,
           value: {
             data: source.slice(offset, offset + request.range.length),
+            offset,
             version: 'v1',
           },
         };
@@ -39,6 +40,30 @@ assert.equal(reads, 1, 'the complete document should be served from the version 
 
 const invalid = await readDocumentBytes(ctx, 'not-a-session-file', controller.signal);
 assert.equal(invalid.ok, false);
+
+const badAddress = 'dsh-resource://file/session/session-1/models/wrong-offset.obj';
+const bad = await readDocumentBytes({
+  remote: {
+    workspaceFiles: {
+      async stat() {
+        return { ok: true, value: { bytes: source.byteLength, version: 'v1' } };
+      },
+      async readBytes(_sessionId, _path, request) {
+        const offset = request.range.offset;
+        return {
+          ok: true,
+          value: {
+            data: source.slice(offset, offset + request.range.length),
+            offset: offset + 1,
+            version: 'v1',
+          },
+        };
+      },
+    },
+  },
+}, badAddress, controller.signal);
+assert.equal(bad.ok, false);
+assert.match(bad.error.message, /wrong offset/);
 
 console.log('Document byte reader verified:', {
   bytes: first.value.data.byteLength,

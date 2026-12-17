@@ -184,22 +184,29 @@ function TextureViewer(props) {
             return;
           }
           if (cachedImage !== null) {
-            drawPreviewImage(canvasRef.current, cachedImage.image);
-            imageRef.current = cachedImage.image;
-            bitmapOwnedRef.current = cachedImage.owned;
-            glPreviewRef.current = null;
-            sourceImageRef.current = null;
-            activeRenderer?.loaded?.(version);
-            resetView();
-            setFlipY(false);
-            setState({
-              status: 'ready',
-              failure: null,
-              width: cached.width,
-              height: cached.height,
-              bits: cached.bits,
-            });
-            return;
+            try {
+              imageRef.current = cachedImage.image;
+              bitmapOwnedRef.current = cachedImage.owned;
+              drawPreviewImage(canvasRef.current, cachedImage.image);
+              glPreviewRef.current = null;
+              sourceImageRef.current = null;
+              activeRenderer?.loaded?.(version);
+              resetView();
+              setFlipY(false);
+              setState({
+                status: 'ready',
+                failure: null,
+                width: cached.width,
+                height: cached.height,
+                bits: cached.bits,
+              });
+              return;
+            } catch (error) {
+              if (cachedImage.owned) cachedImage.image.close?.();
+              imageRef.current = null;
+              bitmapOwnedRef.current = false;
+              throw error;
+            }
           }
         }
 
@@ -270,8 +277,12 @@ function TextureViewer(props) {
         }
 
         const { texture, runtime } = decoded;
-        const info = drawTexture(canvasRef.current, texture, runtime);
-        texture.dispose();
+        let info;
+        try {
+          info = drawTexture(canvasRef.current, texture, runtime);
+        } finally {
+          texture.dispose();
+        }
         imageRef.current = info.image ?? null;
         glPreviewRef.current = info.glPreview ?? null;
         sourceImageRef.current = null;
@@ -405,6 +416,7 @@ function TextureViewer(props) {
 
     const onWheel = (event) => {
       event.preventDefault();
+      event.currentTarget.focus?.({ preventScroll: true });
       const pending = pendingViewRef.current;
       pending.kind = 'wheel';
       pending.delta += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
@@ -429,6 +441,7 @@ function TextureViewer(props) {
 
   const handlePointerDown = (event) => {
     if (viewRef.current.scale <= 1.001 || event.button !== 0) return;
+    event.currentTarget.focus?.({ preventScroll: true });
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const current = viewRef.current;
@@ -460,6 +473,7 @@ function TextureViewer(props) {
 
   const handleStageKeyDown = (event) => {
     if (!ready) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const isZoomed = viewRef.current.scale > 1.001;
     let handled = true;
     switch (event.key) {
@@ -534,7 +548,7 @@ function TextureViewer(props) {
     ref: canvasRef,
     className: 'dsh3dv-texture-image',
     role: 'img',
-    'aria-label': `${format.toUpperCase()} texture`,
+    'aria-label': t('textureCanvasLabel', { format: format.toUpperCase() }),
     style: {
       visibility: ready ? 'visible' : 'hidden',
     },
@@ -566,7 +580,7 @@ function TextureViewer(props) {
         : null,
       ready
         ? h('span', { className: 'dsh3dv-badge' },
-          `${state.width} × ${state.height} · ${state.bits}-bit · `,
+          `${state.width} × ${state.height} · ${t('textureBits', { bits: state.bits })} · `,
           h('span', { ref: zoomLabelRef }, '100%'))
         : null)),
   h(StatusOverlay, {

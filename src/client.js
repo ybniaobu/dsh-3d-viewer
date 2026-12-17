@@ -6,10 +6,13 @@ import { VIEWER_COMPONENTS } from './ui/model/model-viewer.js';
 import { createLazyTextureViewer } from './ui/texture/lazy-texture-viewer.js';
 import { en } from './ui/dictionaries/en.js';
 import { zh } from './ui/dictionaries/zh.js';
+import { setFormatLocale } from './ui/primitives.js';
 import { loadViewerRuntime } from './ui/viewer-runtime.js';
 
 const NS = 'dsh3dViewer';
 const BODY_SLOT = 'sidebar.right.tab.document';
+const STYLE_RETRY_LIMIT = 3;
+const STYLE_RETRY_DELAY_MS = 1500;
 const EXTRA_LOCALE_CHUNKS = Object.freeze({
   de: './client.locales.de.js',
   es: './client.locales.es.js',
@@ -34,8 +37,10 @@ function hasAsyncLoader() {
  */
 function loadStyleSheet(activation) {
   if (!hasAsyncLoader() || typeof document === 'undefined') return Promise.resolve(null);
+  if (activation.styleElement !== null) return Promise.resolve(activation.styleElement);
   if (activation.stylePromise === null) {
-    activation.stylePromise = asyncChunk('./client.ui.styles.js')
+    activation.styleAttempts += 1;
+    const task = asyncChunk('./client.ui.styles.js')
       .then((module) => {
         if (!activation.active || typeof module.CSS !== 'string' || module.CSS.length === 0) {
           return null;
@@ -45,12 +50,26 @@ function loadStyleSheet(activation) {
         style.textContent = module.CSS;
         document.head.append(style);
         activation.styleElement = style;
+        if (activation.styleRetryTimer !== null) {
+          clearTimeout(activation.styleRetryTimer);
+          activation.styleRetryTimer = null;
+        }
         return style;
       })
       .catch((error) => {
         console.warn('[dsh-3d-viewer] Could not load viewer styles.', error);
+        if (activation.stylePromise === task) activation.stylePromise = null;
+        if (activation.active
+          && activation.styleAttempts < STYLE_RETRY_LIMIT
+          && activation.styleRetryTimer === null) {
+          activation.styleRetryTimer = setTimeout(() => {
+            activation.styleRetryTimer = null;
+            if (activation.active) void loadStyleSheet(activation);
+          }, STYLE_RETRY_DELAY_MS);
+        }
         return null;
       });
+    activation.stylePromise = task;
   }
   return activation.stylePromise;
 }
@@ -145,6 +164,8 @@ export async function apply(ctx) {
   const activation = {
     active: true,
     stylePromise: null,
+    styleRetryTimer: null,
+    styleAttempts: 0,
     styleElement: null,
     localeRegistrations: new Map(),
     localeLoadPromises: new Map(),
@@ -159,23 +180,29 @@ export async function apply(ctx) {
     activation.styleElement?.remove();
     activation.styleElement = null;
     activation.stylePromise = null;
+    if (activation.styleRetryTimer !== null) {
+      clearTimeout(activation.styleRetryTimer);
+      activation.styleRetryTimer = null;
+    }
+    activation.styleAttempts = 0;
   }, 'dsh-3d-viewer: lazy assets');
 
   if (typeof ctx.locale.subscribe === 'function') {
     ctx.effect(() => ctx.locale.subscribe(() => {
       const active = ctx.locale.getLocale?.().active;
-      if (typeof active === 'string') void ensureLocaleDictionary(ctx, active, activation);
+      if (typeof active === 'string') {
+        setFormatLocale(active);
+        void ensureLocaleDictionary(ctx, active, activation);
+      }
     }), 'dsh-3d-viewer: locale changes');
   }
 
   const active = ctx.locale.getLocale?.().active;
-  await Promise.all([
-    typeof active === 'string'
-      ? ensureLocaleDictionary(ctx, active, activation)
-      : Promise.resolve(),
-    loadStyleSheet(activation),
-  ]);
   if (!activation.active) return;
+  if (typeof active === 'string') {
+    setFormatLocale(active);
+    void ensureLocaleDictionary(ctx, active, activation);
+  }
 
   for (const entry of FORMAT_ENTRIES) {
     registerPreview(ctx, t, entry, VIEWER_COMPONENTS[entry.format]);
@@ -183,4 +210,5 @@ export async function apply(ctx) {
   for (const entry of TEXTURE_FORMAT_ENTRIES) {
     registerPreview(ctx, t, entry, createLazyTextureViewer(entry.format));
   }
+  void loadStyleSheet(activation);
 }

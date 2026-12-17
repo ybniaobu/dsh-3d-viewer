@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { errorText, formatBytes } from '../../src/ui/primitives.js';
+import { errorText, formatBytes, setFormatLocale } from '../../src/ui/primitives.js';
 
 const t = (key, params) => {
   if (key === 'loadTimeout') return `timeout:${params?.seconds ?? 'missing'}`;
@@ -7,6 +7,7 @@ const t = (key, params) => {
 };
 
 assert.equal(errorText({ code: 'webgl' }, t), 'webglUnavailable');
+assert.equal(errorText({ code: 'context' }, t), 'webglContextLost');
 assert.equal(errorText({ code: 'parse' }, t), 'parseFailed');
 assert.equal(errorText({ code: 'texture' }, t), 'textureFailed');
 assert.equal(errorText({ code: 'timeout', params: { seconds: 900 } }, t), 'timeout:900');
@@ -19,5 +20,9 @@ assert.equal(formatBytes(1536), '1.50 KB');
 assert.equal(formatBytes(1024 * 1024 * 2.5), '2.50 MB');
 assert.equal(formatBytes(-1), '—');
 assert.equal(formatBytes(Number.NaN), '—');
+
+setFormatLocale('de-DE');
+assert.equal(formatBytes(1536), '1,50 KB', 'number formatting follows the active DSH locale');
+setFormatLocale(undefined);
 
 console.log('Viewer primitives verified.');

@@ -6,6 +6,7 @@ import {
   OrthographicCamera,
   PlaneGeometry,
   Scene,
+  ShaderMaterial,
 } from 'three';
 import { BLUE_NOISE_SIZE, createBlueNoiseTexture } from './blue-noise.js';
 
@@ -122,7 +123,10 @@ export function createPostProcessing({
 
   const renderPass = new RenderPass(scene, camera);
   const blueNoise = createBlueNoiseTexture();
-  const outputPass = new ShaderPass({
+  // ShaderPass clones plain shader uniforms (including Textures). Passing a
+  // ShaderMaterial keeps ownership of blueNoise with this composer so dispose
+  // can release the exact GPU texture that was rendered.
+  const outputPass = new ShaderPass(new ShaderMaterial({
     uniforms: {
       tDiffuse: { value: null },
       uBlueNoise: { value: blueNoise },
@@ -131,7 +135,7 @@ export function createPostProcessing({
     },
     vertexShader: POST_VERTEX_SHADER,
     fragmentShader: POST_FRAGMENT_SHADER,
-  });
+  }));
   outputPass.material.toneMapped = false;
   outputPass.renderToScreen = true;
 

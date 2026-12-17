@@ -35,6 +35,8 @@ void main() {
 `;
 
 let sharedPreview = null;
+let sharedReleaseTimer = 0;
+const SHARED_RELEASE_DELAY_MS = 30_000;
 
 /**
  * @param {WebGL2RenderingContext} gl WebGL context.
@@ -105,6 +107,32 @@ function disposeState(gl, program, buffer, textureObject) {
   gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
+function clearSharedReleaseTimer() {
+  if (sharedReleaseTimer !== 0) {
+    clearTimeout(sharedReleaseTimer);
+    sharedReleaseTimer = 0;
+  }
+}
+
+function releaseSharedPreview() {
+  clearSharedReleaseTimer();
+  const state = sharedPreview;
+  if (state === null || state.owner !== null) return;
+  sharedPreview = null;
+  disposeState(state.gl, state.program, state.buffer, state.textureObject);
+}
+
+function scheduleSharedRelease() {
+  clearSharedReleaseTimer();
+  const timer = setTimeout(() => {
+    sharedReleaseTimer = 0;
+    releaseSharedPreview();
+  }, SHARED_RELEASE_DELAY_MS);
+  // Node test processes should not stay alive solely for an idle WebGL cache.
+  if (typeof timer === 'object' && typeof timer.unref === 'function') timer.unref();
+  sharedReleaseTimer = timer;
+}
+
 /**
  * Create a standalone WebGL context with program, buffer, and texture.
  *
@@ -167,7 +195,11 @@ function createState() {
  * @returns {object} Reusable shared state.
  */
 function getSharedState() {
-  if (sharedPreview === null) sharedPreview = createState();
+  if (sharedPreview === null) {
+    sharedPreview = createState();
+  } else {
+    clearSharedReleaseTimer();
+  }
   return sharedPreview;
 }
 
@@ -258,6 +290,7 @@ function configurePreview(state, canvas, target, texture, shared) {
         }
         source.width = 1;
         source.height = 1;
+        scheduleSharedRelease();
       } else {
         disposeState(gl, program, buffer, state.textureObject);
         source.width = 1;
@@ -302,8 +335,11 @@ export function createWebGlPreview(canvas, texture) {
     return controller;
   } catch (error) {
     shared.owner = null;
-    sharedPreview = null;
-    disposeState(shared.gl, shared.program, shared.buffer, shared.textureObject);
+    if (shared.gl.isContextLost?.() === true) {
+      releaseSharedPreview();
+    } else {
+      scheduleSharedRelease();
+    }
     throw error;
   }
 }

@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+  pretendToBeVisual: true,
+  url: 'http://localhost/',
+});
+const { window } = dom;
+function setGlobal(name, value) {
+  Object.defineProperty(globalThis, name, {
+    configurable: true,
+    writable: true,
+    value,
+  });
+}
+setGlobal('window', window);
+setGlobal('document', window.document);
+setGlobal('navigator', window.navigator);
+setGlobal('HTMLElement', window.HTMLElement);
+setGlobal('Node', window.Node);
+setGlobal('Event', window.Event);
+setGlobal('MouseEvent', window.MouseEvent);
+setGlobal('requestAnimationFrame', window.requestAnimationFrame.bind(window));
+setGlobal('cancelAnimationFrame', window.cancelAnimationFrame.bind(window));
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const views = [];
+const fakeRuntime = {
+  preloadModelFormat: () => {},
+  prefetchEnvironment: () => {},
+  async loadModelBytes() {
+    return { object: {}, assets: null };
+  },
+  collectModelStats: () => ({
+    meshes: 1,
+    renderables: 1,
+    vertices: 3,
+    triangles: 1,
+    materials: 1,
+    box: {
+      min: { x: 0, y: 0, z: 0 },
+      max: { x: 1, y: 1, z: 1 },
+      isEmpty: () => false,
+    },
+    size: { x: 1, y: 1, z: 1 },
+    center: { x: 0.5, y: 0.5, z: 0.5 },
+    maxDimension: 1,
+  }),
+  createSceneView(_host, _object, _stats, options) {
+    const view = {
+      animations: [],
+      environmentReady: Promise.resolve(),
+      warmup: async () => {},
+      paint: () => {},
+      invalidate: () => {},
+      dispose: () => {},
+      subscribeCamera: () => () => {},
+      setGrid: () => {},
+      setMaterialPreset: () => {},
+      setEnvironment: () => {},
+      setWireframe: () => {},
+      setAutoRotate: () => {},
+      setCameraView: () => {},
+      reset: () => {},
+      setAnimationPlaying: () => {},
+      setAnimationClip: () => {},
+      setAnimationSpeed: () => {},
+      seekAnimation: () => {},
+      subscribeAnimation: () => () => {},
+      options,
+    };
+    views.push(view);
+    return view;
+  },
+  disposeObject: () => {},
+};
+
+globalThis.__DSH3DV_REQUIRE__ = {
+  async: async (spec) => {
+    if (spec === './client.runtime.js') return fakeRuntime;
+    throw new Error(`Unexpected chunk: ${spec}`);
+  },
+};
+
+const React = (await import('react')).default;
+const ReactDOM = await import('react-dom/client');
+const { act } = React;
+const { FbxViewer } = await import('../../src/ui/model/model-viewer.js');
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const container = document.createElement('div');
+document.body.append(container);
+const root = ReactDOM.createRoot(container);
+await act(async () => {
+  root.render(React.createElement(FbxViewer, {
+    content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
+  }));
+});
+await flush();
+await flush();
+assert.equal(views.length, 1);
+
+await act(async () => {
+  views[0].options.onContextLost();
+});
+await flush();
+await flush();
+assert.equal(views.length, 2, 'the first context loss may retry automatically');
+
+await act(async () => {
+  views[1].options.onContextLost();
+});
+await flush();
+await flush();
+assert.equal(views.length, 3, 'the second context loss may retry automatically');
+
+await act(async () => {
+  views[2].options.onContextLost();
+});
+await flush();
+await flush();
+assert.equal(views.length, 3, 'the third loss must not create another renderer');
+assert.ok(
+  container.querySelector('.dsh3dv-panel--error'),
+  'repeated context loss must enter the error state',
+);
+assert.match(container.textContent ?? '', /WebGL context was lost repeatedly/i);
+
+await act(async () => {
+  root.unmount();
+});
+
+console.log('Model viewer context-loss retry limit verified.');
