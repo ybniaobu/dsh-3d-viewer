@@ -192,7 +192,7 @@ ${chunkCode}
   console.log(`Built dist/${chunkName} (${Buffer.byteLength(chunkWrapped)} bytes) for ${pkg.name}.`);
 }
 
-// EXR/HDR parsing is CPU-heavy for large images. This lazy chunk carries a
+// EXR/HDR/TGA parsing is CPU-heavy for large images. This lazy chunk carries a
 // standalone worker bundle; the preview creates a Blob worker from its source
 // string and falls back to the main-thread decoders when workers are blocked.
 const workerBundle = resolve(root, '.build/tex-worker.iife.js');
@@ -206,7 +206,7 @@ await esbuild.build({
   minify: true,
   legalComments: 'none',
   logLevel: 'warning',
-  // EXRLoader/HDRLoader only need Three's core classes. Resolving `three` to
+  // EXRLoader/HDRLoader/TGALoader only need Three's core classes. Resolving `three` to
   // three.core.js keeps WebGLRenderer and the rest of the browser build out of
   // this worker, cutting the lazy worker by more than half.
   plugins: [{
@@ -221,7 +221,7 @@ await esbuild.build({
 });
 const workerCode = (await readFile(workerBundle, 'utf8')).trimEnd();
 const workerName = 'client.textures.worker.js';
-const workerWrapped = `/*! dsh-3d-viewer EXR/HDR worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md. */
+const workerWrapped = `/*! dsh-3d-viewer EXR/HDR/TGA worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md. */
 window.__ModuleLoader__.load({
   id: ${JSON.stringify(pkg.name)},
   chunk: ${JSON.stringify(workerName)},

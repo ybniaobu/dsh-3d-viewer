@@ -34,19 +34,20 @@ class MockWorker {
     this.posted += 1;
     this.lastTransfer = transfer;
     queueMicrotask(() => {
+      const tga = message.format === 'tga';
       this.onmessage?.({
         data: {
           id: message.id,
           ok: true,
           width: 1,
           height: 1,
-          data: new ArrayBuffer(8),
+          data: new ArrayBuffer(tga ? 4 : 8),
           format: 1023,
-          type: 1016,
+          type: tga ? 1009 : 1016,
           colorSpace: '',
-          flipY: false,
-          generateMipmaps: false,
-          minFilter: 1006,
+          flipY: tga,
+          generateMipmaps: tga,
+          minFilter: tga ? 1008 : 1006,
           magFilter: 1006,
           unpackAlignment: 1,
         },
@@ -88,6 +89,12 @@ const transferredBytes = new Uint8Array([3]);
 const transferred = await decodeTextureInWorker('exr', transferredBytes, fallback, { transfer: true });
 assert.equal(workers[0].lastTransfer[0], transferredBytes.buffer, 'owned material buffers are transferred, not copied');
 transferred.dispose();
+
+const tga = await decodeTextureInWorker('tga', new Uint8Array(18), fallback);
+assert.equal(workers[0].posted + workers[1].posted, 4, 'TGA must also be dispatched to a worker');
+assert.equal(tga.image.width, 1);
+assert.equal(tga.flipY, true);
+tga.dispose();
 
 globalThis.Worker = originalWorker;
 URL.createObjectURL = originalCreateObjectURL;

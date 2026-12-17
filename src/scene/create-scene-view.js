@@ -282,6 +282,7 @@ export function createSceneView(host, object, stats, options = {}) {
     // environment-ready invalidation must not paint an early frame.
     if (!renderEnabled) return;
     animation.update(delta, timestamp);
+    if (animation.isPlaying()) renderer.shadowMap.needsUpdate = true;
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
     post.render(delta);
   });
@@ -485,6 +486,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setMaterialPreset(id) {
     if (!materials.setPreset(id)) return false;
+    renderer.shadowMap.needsUpdate = true;
     loop.invalidate();
     return true;
   }
@@ -492,6 +494,7 @@ export function createSceneView(host, object, stats, options = {}) {
   function setWireframe(enabled) {
     if (!materials.setWireframe(enabled)) return false;
     ground.setShadowVisible(!materials.wireframe);
+    renderer.shadowMap.needsUpdate = true;
     loop.invalidate();
     return true;
   }
@@ -503,6 +506,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setAnimationClip(index) {
     if (!animation.setClip(index)) return;
+    renderer.shadowMap.needsUpdate = true;
     updateLoop();
     loop.invalidate();
   }
@@ -512,7 +516,10 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   function seekAnimation(seconds) {
-    if (animation.seek(seconds)) loop.invalidate();
+    if (animation.seek(seconds)) {
+      renderer.shadowMap.needsUpdate = true;
+      loop.invalidate();
+    }
   }
 
   function subscribeAnimation(listener) {
@@ -555,6 +562,7 @@ export function createSceneView(host, object, stats, options = {}) {
   function paint() {
     if (disposed || contextLost) return;
     renderEnabled = true;
+    renderer.shadowMap.needsUpdate = true;
     animation.update(0, performance.now());
     animation.prewarm();
     post.render(0);

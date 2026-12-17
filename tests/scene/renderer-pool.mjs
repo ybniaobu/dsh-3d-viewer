@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { RendererPool } from '../../src/scene/renderer-pool.js';
+import { RendererPool, configureViewerRenderer } from '../../src/scene/renderer-pool.js';
 
 /** A renderer stand-in that records the pool's lifecycle calls. */
 function fakeRenderer() {
   return {
     calls: { removed: 0, disposed: 0, lost: 0, renderTargets: 0 },
     contextLost: false,
+    shadowMap: {},
     domElement: {
       remove() {
         this.calls.removed += 1;
@@ -39,8 +40,14 @@ function fakeRenderer() {
     forceContextLoss() {
       this.calls.lost += 1;
     },
+    setClearColor() {},
   };
 }
+
+const configured = fakeRenderer();
+configureViewerRenderer(configured);
+assert.equal(configured.shadowMap.autoUpdate, false, 'shadow maps should be cached between scene changes');
+assert.equal(configured.shadowMap.needsUpdate, true, 'the next frame must build the initial shadow map');
 
 const created = [];
 const pool = new RendererPool(() => {

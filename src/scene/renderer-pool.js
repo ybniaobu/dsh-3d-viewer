@@ -38,6 +38,10 @@ export function configureViewerRenderer(renderer) {
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // Shadow casters rarely change while the camera orbits. Update the shadow
+  // map on explicit scene/animation changes instead of on every frame.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 }
 
 /**

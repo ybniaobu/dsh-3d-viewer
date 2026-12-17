@@ -1,17 +1,26 @@
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+import {
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  NoColorSpace,
+  RGBAFormat,
+  UnsignedByteType,
+} from 'three';
 
 /**
- * Decode one EXR or HDR image off the main thread and transfer its pixel
- * buffer back. TGA keeps using the small main-thread decoder.
+ * Decode one EXR, HDR, or TGA image off the main thread and transfer its pixel
+ * buffer back.
  *
- * @param {MessageEvent<{ id: number, format: 'exr' | 'hdr', bytes: ArrayBuffer }>} event Request.
+ * @param {MessageEvent<{ id: number, format: 'exr' | 'hdr' | 'tga', bytes: ArrayBuffer }>} event Request.
  * @returns {void}
  */
 self.onmessage = (event) => {
   const { id, format, bytes } = event.data;
   try {
-    const loader = format === 'exr' ? new EXRLoader() : new HDRLoader();
+    const isTga = format === 'tga';
+    const loader = isTga ? new TGALoader() : format === 'exr' ? new EXRLoader() : new HDRLoader();
     const texData = loader.parse(bytes);
     self.postMessage({
       id,
@@ -19,14 +28,14 @@ self.onmessage = (event) => {
       width: texData.width,
       height: texData.height,
       data: texData.data.buffer,
-      format: texData.format,
-      type: texData.type,
-      colorSpace: texData.colorSpace,
-      flipY: texData.flipY,
-      generateMipmaps: texData.generateMipmaps,
-      minFilter: texData.minFilter,
-      magFilter: texData.magFilter,
-      unpackAlignment: texData.unpackAlignment,
+      format: texData.format ?? (isTga ? RGBAFormat : undefined),
+      type: texData.type ?? (isTga ? UnsignedByteType : undefined),
+      colorSpace: texData.colorSpace ?? (isTga ? NoColorSpace : undefined),
+      flipY: texData.flipY ?? (isTga || format === 'hdr'),
+      generateMipmaps: texData.generateMipmaps ?? isTga,
+      minFilter: texData.minFilter ?? (isTga ? LinearMipmapLinearFilter : LinearFilter),
+      magFilter: texData.magFilter ?? LinearFilter,
+      unpackAlignment: texData.unpackAlignment ?? 1,
     }, [texData.data.buffer]);
   } catch (error) {
     self.postMessage({
