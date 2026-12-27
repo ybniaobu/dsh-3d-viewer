@@ -88,7 +88,7 @@ export const es = {
   settingsSaved: 'Guardado.',
   settingsSaveFailed: 'No se pudieron guardar los ajustes.',
   settingsQuality: 'Calidad de renderizado',
-  settingsQualityHelp: 'Se aplica la próxima vez que se abra una vista previa de modelo.',
+  settingsQualityHelp: 'Los cambios de MSAA y sombra se aplican la próxima vez que se abra una vista previa del modelo; los cambios de posprocesado se aplican de inmediato.',
   settingsQualityAuto: 'Automática (según el dispositivo)',
   settingsQualityHigh: 'Alta',
   settingsQualityBalanced: 'Equilibrada',

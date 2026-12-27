@@ -45,7 +45,7 @@ export const Config = Schema.object({
     .description('Rendering quality used for model previews.')
     .volatile(),
   postProcessingMode: Schema.union([...POST_PROCESSING_MODES]).default('default')
-    .description('Post-processing mode. Default uses built-in image effects. Advanced exposes tone mapping, exposure, SSAO, and Bloom.')
+    .description('Legacy post-processing mode retained for configuration compatibility. Custom rendering quality now controls tone mapping, exposure, SSAO, and Bloom.')
     .volatile(),
   appearanceTheme: Schema.union([...APPEARANCE_THEMES]).default('follow')
     .description('Light or dark appearance of model and texture previews. Follow uses the DSH theme.')

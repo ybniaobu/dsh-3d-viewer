@@ -88,7 +88,7 @@ export const fr = {
   settingsSaved: 'Enregistré.',
   settingsSaveFailed: 'Impossible d’enregistrer les paramètres.',
   settingsQuality: 'Qualité de rendu',
-  settingsQualityHelp: 'S’applique à la prochaine ouverture d’un aperçu de modèle.',
+  settingsQualityHelp: 'Les modifications MSAA et d’ombre s’appliquent à la prochaine ouverture d’un aperçu de modèle ; celles de post-traitement s’appliquent immédiatement.',
   settingsQualityAuto: 'Automatique (selon l’appareil)',
   settingsQualityHigh: 'Élevée',
   settingsQualityBalanced: 'Équilibrée',

@@ -173,14 +173,23 @@ const advancedEffects = {
   bloom: 'high',
 };
 assert.deepEqual(
-  resolveRenderEffects({ postProcessingMode: 'default', ...advancedEffects }),
+  resolveRenderEffects({ renderQuality: 'auto', ...advancedEffects }),
   RENDER_EFFECT_DEFAULTS,
-  'default mode must use the built-in image effects',
+  'non-custom rendering quality must use the built-in image effects',
 );
 assert.deepEqual(
-  resolveRenderEffects({ postProcessingMode: 'advanced', ...advancedEffects }),
+  resolveRenderEffects({
+    renderQuality: 'high',
+    postProcessingMode: 'advanced',
+    ...advancedEffects,
+  }),
+  RENDER_EFFECT_DEFAULTS,
+  'the legacy post-processing mode must not select effects outside custom rendering quality',
+);
+assert.deepEqual(
+  resolveRenderEffects({ renderQuality: 'custom', ...advancedEffects }),
   advancedEffects,
-  'advanced mode must use the configured image effects',
+  'custom rendering quality must use the configured image effects',
 );
 
 console.log('DSH plugin configuration schema verified:', {

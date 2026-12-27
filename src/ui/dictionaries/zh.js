@@ -88,7 +88,7 @@ export const zh = {
   settingsSaved: '已保存。',
   settingsSaveFailed: '保存设置失败。',
   settingsQuality: '渲染质量',
-  settingsQualityHelp: '对下次打开的模型预览生效。',
+  settingsQualityHelp: 'MSAA 和阴影更改在下次打开模型预览时生效；后处理更改立即生效。',
   settingsQualityAuto: '自动（按设备性能）',
   settingsQualityHigh: '高质量',
   settingsQualityBalanced: '均衡',

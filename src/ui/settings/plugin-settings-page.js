@@ -12,7 +12,6 @@ import {
   EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
-  POST_PROCESSING_MODES,
   PREVIEW_CACHE_BUDGETS,
   RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
@@ -444,12 +443,6 @@ function SettingsForm({ pluginConfigForm, t }) {
       value,
       label: value === 0 ? t('settingsMemoryOptionAuto') : String(value),
     })),
-    postProcessing: POST_PROCESSING_MODES.map((mode) => ({
-      value: mode,
-      label: mode === 'advanced'
-        ? t('settingsPostProcessingAdvanced')
-        : t('settingsPostProcessingDefault'),
-    })),
     toneMapping: TONE_MAPPING_MODES.map((mode) => ({
       value: mode,
       label: t(TONE_MAPPING_LABEL_KEYS[mode]),
@@ -634,7 +627,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             disabled: readOnly,
             onChange: (value) => update({ shadowMapSize: Number(value) }),
           })),
-        h('div', { className: 'dsh3ds-reset-row' },
+        h('div', { className: 'dsh3ds-reset-row', 'data-dsh3d-quality-reset': '' },
           h('button', {
             type: 'button',
             className: 'dsh3ds-reset',
@@ -643,30 +636,9 @@ function SettingsForm({ pluginConfigForm, t }) {
               msaaSamples: deviceProfile.samples,
               shadowMapSize: deviceProfile.shadowMapSize,
             }),
-          }, t('settingsRestoreDeviceDefaults'))))
-        : null,
-      h('div', { className: 'dsh3ds-row' },
-        h('div', { className: 'dsh3ds-copy' },
-          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-post-processing' }, t('settingsPostProcessing')),
-          h('p', { id: 'dsh3ds-post-processing-help', className: 'dsh3ds-help' }, t('settingsPostProcessingHelp'))),
-        h(SettingsSelect, {
-          id: 'dsh3ds-post-processing',
-          value: draft.postProcessingMode,
-          options: options.postProcessing,
-          describedBy: 'dsh3ds-post-processing-help',
-          disabled: readOnly,
-          onChange: (value) => applyDraft({
-            ...draftRef.current,
-            postProcessingMode: value,
-          }),
-        })),
-      draft.postProcessingMode === 'advanced'
-        ? h('fieldset', {
-          className: 'dsh3ds-advanced',
-          'data-dsh3d-post-processing-advanced': '',
-          disabled: readOnly,
-        },
-        h('legend', null, t('settingsPostProcessingAdvancedTitle')),
+          }, t('settingsRestoreDeviceDefaults'))),
+        h('h4', { className: 'dsh3ds-group-title' }, t('settingsPostProcessing')),
+        h('p', { className: 'dsh3ds-help' }, t('settingsPostProcessingHelp')),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-tone-mapping' }, t('settingsToneMapping')),
@@ -720,7 +692,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             disabled: readOnly,
             onChange: (value) => update({ bloom: value }),
           })),
-        h('div', { className: 'dsh3ds-reset-row' },
+        h('div', { className: 'dsh3ds-reset-row', 'data-dsh3d-post-processing-reset': '' },
           h('button', {
             type: 'button',
             className: 'dsh3ds-reset',

@@ -88,7 +88,7 @@ export const en = {
   settingsSaved: 'Saved.',
   settingsSaveFailed: 'Could not save the settings.',
   settingsQuality: 'Rendering quality',
-  settingsQualityHelp: 'Applies the next time a model preview opens.',
+  settingsQualityHelp: 'MSAA and shadow changes apply the next time a model preview opens; post-processing changes apply immediately.',
   settingsQualityAuto: 'Auto (device-based)',
   settingsQualityHigh: 'High',
   settingsQualityBalanced: 'Balanced',

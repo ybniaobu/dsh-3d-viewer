@@ -88,7 +88,7 @@ export const ja = {
   settingsSaved: '保存しました。',
   settingsSaveFailed: '設定を保存できませんでした。',
   settingsQuality: 'レンダリング品質',
-  settingsQualityHelp: '次にモデルプレビューを開いたときに適用されます。',
+  settingsQualityHelp: 'MSAA と影の変更は次にモデルプレビューを開いたときに適用され、ポストプロセスの変更はすぐに適用されます。',
   settingsQualityAuto: '自動（デバイスに応じて）',
   settingsQualityHigh: '高',
   settingsQualityBalanced: 'バランス',

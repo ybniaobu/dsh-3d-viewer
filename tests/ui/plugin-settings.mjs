@@ -189,18 +189,23 @@ const theme = container.querySelector('#dsh3ds-theme');
 assert.equal(theme.dataset.value, 'follow');
 assert.deepEqual(await optionValues(theme), ['follow', 'light', 'dark']);
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
-assert.equal(container.querySelector('[data-dsh3d-post-processing-advanced]'), null);
 assert.equal(quality.closest('fieldset'), null, 'rendering quality must be a top-level setting');
 assert.equal(
-  container.querySelector('#dsh3ds-post-processing').closest('fieldset'),
+  container.querySelector('#dsh3ds-post-processing'),
   null,
-  'post-processing must be a top-level setting',
+  'post-processing must no longer be a top-level setting',
 );
+assert.equal(container.querySelector('#dsh3ds-tone-mapping'), null);
 assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').getAttribute('aria-checked'), 'true');
 assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button must be removed');
 
 await choose(quality, 'custom');
 assert.ok(container.querySelector('[data-dsh3d-advanced]'), 'selecting Advanced must expose the custom fields');
+for (const id of ['dsh3ds-tone-mapping', 'dsh3ds-exposure', 'dsh3ds-ssao', 'dsh3ds-bloom']) {
+  const control = container.querySelector(`#${id}`);
+  assert.ok(control, `${id} must appear immediately inside custom rendering quality`);
+  assert.ok(control.closest('[data-dsh3d-advanced]'), `${id} must stay inside rendering quality`);
+}
 assert.equal(calls.length, 1, 'changing the quality mode must save automatically');
 assert.equal(calls[0].revision, 5);
 assert.deepEqual(calls[0].operations, [
@@ -230,6 +235,11 @@ assert.equal(container.querySelector('.dsh3ds-actions'), null, 'successful autos
 
 await choose(container.querySelector('#dsh3ds-quality'), 'high');
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
+assert.equal(
+  container.querySelector('#dsh3ds-tone-mapping'),
+  null,
+  'non-custom rendering quality must hide the post-processing controls',
+);
 const memoryMode = container.querySelector('#dsh3ds-memory-mode');
 assert.equal(memoryMode.dataset.value, 'auto');
 assert.equal(container.querySelector('[data-dsh3d-memory-advanced]'), null);
@@ -300,10 +310,10 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
 }, 'reset must restore the current device memory tier and clear the touched flag');
 
 await choose(container.querySelector('#dsh3ds-quality'), 'custom');
-const qualityReset = container.querySelector('[data-dsh3d-advanced] .dsh3ds-reset');
-assert.ok(qualityReset, 'advanced render quality must expose a device-default reset');
+const qualityResetButton = container.querySelector('[data-dsh3d-quality-reset] .dsh3ds-reset');
+assert.ok(qualityResetButton, 'the quality group must have its own device-default reset');
 await act(async () => {
-  qualityReset.click();
+  qualityResetButton.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
 assert.equal(calls.length, 17);
@@ -322,23 +332,16 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
 }, 'render quality reset must restore the device MSAA and shadow profile');
 
 assert.equal(
-  container.querySelector('#dsh3ds-tone-mapping'),
+  container.querySelector('#dsh3ds-post-processing'),
   null,
-  'default post-processing mode must hide the advanced effect controls',
+  'post-processing must no longer be a top-level setting',
 );
-const postProcessing = container.querySelector('#dsh3ds-post-processing');
-assert.equal(postProcessing.dataset.value, 'default');
-assert.deepEqual(await optionValues(postProcessing), ['default', 'advanced']);
-await choose(postProcessing, 'advanced');
-assert.equal(calls.length, 18);
-const postProcessingPanel = container.querySelector('[data-dsh3d-post-processing-advanced]');
-assert.equal(postProcessingPanel.tagName, 'FIELDSET');
 const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
 const exposure = container.querySelector('#dsh3ds-exposure');
 const ssao = container.querySelector('#dsh3ds-ssao');
 const bloom = container.querySelector('#dsh3ds-bloom');
 for (const effect of [toneMapping, exposure, ssao, bloom]) {
-  assert.ok(effect.closest('[data-dsh3d-post-processing-advanced]'), 'render effects must stay inside post-processing');
+  assert.ok(effect.closest('[data-dsh3d-advanced]'), 'render effects must stay inside custom rendering quality');
 }
 assert.equal(toneMapping.dataset.value, 'aces');
 assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 'reinhard']);
@@ -352,6 +355,32 @@ await choose(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
 await choose(ssao, 'high');
 await choose(bloom, 'low');
+assert.equal(calls.length, 21);
+assert.deepEqual(normalizePluginSettings(snapshot.value), {
+  ...saved,
+  renderQuality: 'custom',
+  msaaSamples: 4,
+  shadowMapSize: 1024,
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 128,
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 2,
+  memoryCustomTouched: false,
+  postProcessingMode: 'default',
+  toneMapping: 'agx',
+  exposure: 1.25,
+  ssao: 'high',
+  bloom: 'low',
+}, 'image effect edits must autosave');
+
+const postProcessingReset = container.querySelector('[data-dsh3d-post-processing-reset] .dsh3ds-reset');
+assert.ok(postProcessingReset, 'advanced post-processing must expose a restore-defaults button');
+await act(async () => {
+  postProcessingReset.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
 assert.equal(calls.length, 22);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
@@ -365,33 +394,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   documentCacheBudget: 64,
   textureWorkerCount: 2,
   memoryCustomTouched: false,
-  postProcessingMode: 'advanced',
-  toneMapping: 'agx',
-  exposure: 1.25,
-  ssao: 'high',
-  bloom: 'low',
-}, 'image effect edits must autosave');
-
-const postProcessingReset = container.querySelector('[data-dsh3d-post-processing-advanced] .dsh3ds-reset');
-assert.ok(postProcessingReset, 'advanced post-processing must expose a restore-defaults button');
-await act(async () => {
-  postProcessingReset.click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
-assert.equal(calls.length, 23);
-assert.deepEqual(normalizePluginSettings(snapshot.value), {
-  ...saved,
-  renderQuality: 'custom',
-  msaaSamples: 4,
-  shadowMapSize: 1024,
-  textureMemoryBudget: 2048,
-  textureResolutionLimit: 4096,
-  previewCacheBudget: 128,
-  modelFileLimit: 1024,
-  documentCacheBudget: 64,
-  textureWorkerCount: 2,
-  memoryCustomTouched: false,
-  postProcessingMode: 'advanced',
+  postProcessingMode: 'default',
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'auto',
@@ -404,7 +407,7 @@ await act(async () => {
   overallReset.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 24);
+assert.equal(calls.length, 23);
 assert.deepEqual(
   normalizePluginSettings(snapshot.value),
   DEFAULT_PLUGIN_SETTINGS,

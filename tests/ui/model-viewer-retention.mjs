@@ -89,7 +89,7 @@ async function flush() {
 
 const abort = new AbortController();
 let pluginConfig = {
-  postProcessingMode: 'advanced',
+  renderQuality: 'custom',
   toneMapping: 'aces',
   exposure: 1.25,
   ssao: 'auto',

@@ -88,7 +88,7 @@ export const ru = {
   settingsSaved: 'Сохранено.',
   settingsSaveFailed: 'Не удалось сохранить настройки.',
   settingsQuality: 'Качество рендеринга',
-  settingsQualityHelp: 'Применяется при следующем открытии предпросмотра модели.',
+  settingsQualityHelp: 'Изменения MSAA и теней применяются при следующем открытии предпросмотра модели; изменения постобработки применяются сразу.',
   settingsQualityAuto: 'Авто (по возможностям устройства)',
   settingsQualityHigh: 'Высокое',
   settingsQualityBalanced: 'Сбалансированное',

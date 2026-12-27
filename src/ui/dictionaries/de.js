@@ -88,7 +88,7 @@ export const de = {
   settingsSaved: 'Gespeichert.',
   settingsSaveFailed: 'Die Einstellungen konnten nicht gespeichert werden.',
   settingsQuality: 'Renderqualität',
-  settingsQualityHelp: 'Wird beim nächsten Öffnen einer Modellvorschau übernommen.',
+  settingsQualityHelp: 'MSAA- und Schattenänderungen werden beim nächsten Öffnen einer Modellvorschau wirksam; Nachbearbeitungsänderungen wirken sofort.',
   settingsQualityAuto: 'Automatisch (geräteabhängig)',
   settingsQualityHigh: 'Hoch',
   settingsQualityBalanced: 'Ausgewogen',

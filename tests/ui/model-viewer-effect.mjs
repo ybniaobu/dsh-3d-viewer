@@ -96,13 +96,13 @@ function makeProps(extra = {}) {
   return {
     content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
     getPluginSettings: () => ({
+      renderQuality: 'custom',
       memoryBudgetMode: 'custom',
       textureMemoryBudget: 1024,
       textureResolutionLimit: 2048,
       modelFileLimit: 512,
       documentCacheBudget: 0,
       textureWorkerCount: 1,
-      postProcessingMode: 'advanced',
       toneMapping: 'agx',
       exposure: 1.25,
       ssao: 'high',

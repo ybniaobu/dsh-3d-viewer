@@ -88,7 +88,7 @@ export const pt = {
   settingsSaved: 'Salvo.',
   settingsSaveFailed: 'Não foi possível salvar as configurações.',
   settingsQuality: 'Qualidade de renderização',
-  settingsQualityHelp: 'Aplica-se na próxima vez que uma prévia de modelo for aberta.',
+  settingsQualityHelp: 'Alterações de MSAA e sombra são aplicadas na próxima abertura de uma prévia de modelo; alterações de pós-processamento são aplicadas imediatamente.',
   settingsQualityAuto: 'Automática (conforme o dispositivo)',
   settingsQualityHigh: 'Alta',
   settingsQualityBalanced: 'Equilibrada',

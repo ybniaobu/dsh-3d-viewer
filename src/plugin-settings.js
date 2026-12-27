@@ -83,16 +83,17 @@ export function normalizePluginSettings(value) {
 /**
  * Resolve the image effects that should be applied to a preview.
  *
- * The stored advanced values remain available when switching back to default.
- * Default mode applies the built-in look, while advanced mode applies the
- * configured tone mapping, exposure, SSAO, and Bloom levels.
+ * Custom rendering quality applies the configured tone mapping, exposure,
+ * SSAO, and Bloom levels. Other render-quality modes use the built-in look.
+ * The legacy postProcessingMode field is retained for configuration
+ * compatibility but no longer selects effects on its own.
  *
  * @param {unknown} value Plugin configuration.
  * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'auto' | 'off' | 'low' | 'medium' | 'high', bloom: 'off' | 'low' | 'medium' | 'high' }} Active image effects.
  */
 export function resolveRenderEffects(value) {
   const settings = normalizePluginSettings(value);
-  if (settings.postProcessingMode !== 'advanced') return { ...RENDER_EFFECT_DEFAULTS };
+  if (settings.renderQuality !== 'custom') return { ...RENDER_EFFECT_DEFAULTS };
   return {
     toneMapping: settings.toneMapping,
     exposure: settings.exposure,

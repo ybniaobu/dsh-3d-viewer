@@ -59,7 +59,7 @@ export const TONE_MAPPING_MODES = Object.freeze(['aces', 'neutral', 'agx', 'rein
 /** Bounds for the final image exposure multiplier. */
 export const EXPOSURE_RANGE = Object.freeze({ min: 0.5, max: 2, step: 0.05 });
 
-/** Post-processing modes. Advanced reveals the individual effect controls. */
+/** Legacy post-processing modes retained for configuration compatibility. */
 export const POST_PROCESSING_MODES = Object.freeze(['default', 'advanced']);
 
 /** Quality levels for Bloom, in settings order. */
