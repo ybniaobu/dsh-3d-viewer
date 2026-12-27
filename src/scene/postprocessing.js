@@ -352,13 +352,15 @@ void main() {
   vec4 base = texture2D(tDiffuse, vUv);
   float alpha = clamp(base.a, 0.0, 1.0);
   vec3 linear = base.rgb / max(alpha, 1e-4);
+  // Expose the linear HDR scene before highlight compression so values above
+  // 1.0 are not clipped by tone mapping and then brightened again.
+  vec3 exposed = linear * uExposure;
   vec3 mapped;
-  if (uToneMapping < 0.5) mapped = acesFilmic(linear);
-  else if (uToneMapping < 1.5) mapped = neutral(linear);
-  else if (uToneMapping < 2.5) mapped = agx(linear);
-  else mapped = reinhard(linear);
-  vec3 exposed = clamp(mapped * uExposure, 0.0, 1.0);
-  vec3 color = sRGBTransferOETF(exposed);
+  if (uToneMapping < 0.5) mapped = acesFilmic(exposed);
+  else if (uToneMapping < 1.5) mapped = neutral(exposed);
+  else if (uToneMapping < 2.5) mapped = agx(exposed);
+  else mapped = reinhard(exposed);
+  vec3 color = sRGBTransferOETF(clamp(mapped, 0.0, 1.0));
 
   // Keep the canvas transparent so the themed host background shows through.
   // Dither only pixels that actually contain scene content.

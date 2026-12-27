@@ -61,6 +61,24 @@ function cacheSet(key, version, data, maxCacheBytes = READ_CACHE_BYTES) {
   readCacheBytes += data.byteLength;
 }
 
+/**
+ * Trim least-recently-used entries until the cache fits the effective budget.
+ *
+ * @param {number} maxCacheBytes Effective byte budget. Zero or less clears the cache.
+ * @returns {void}
+ */
+function cacheTrim(maxCacheBytes) {
+  if (maxCacheBytes <= 0) {
+    clearDocumentBytesCache();
+    return;
+  }
+  while (readCacheBytes > maxCacheBytes) {
+    const oldest = readCache.keys().next().value;
+    if (oldest === undefined) break;
+    cacheDelete(oldest);
+  }
+}
+
 /** Drop all cached root-document bytes, for example when the plugin deactivates. */
 export function clearDocumentBytesCache() {
   readCache.clear();
@@ -388,6 +406,9 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
   const cacheBytes = Number.isFinite(options.cacheBytes) && options.cacheBytes >= 0
     ? options.cacheBytes
     : READ_CACHE_BYTES;
+  // Apply a reduced or disabled budget even when this call hits the cache,
+  // only probes the version, or is rejected before reading the file.
+  cacheTrim(cacheBytes);
   const parsed = parseFileAddress(address);
   if (parsed === undefined) {
     return failure(new Error(`Not a session file address: ${String(address)}`));

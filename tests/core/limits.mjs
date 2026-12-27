@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   BufferGeometry,
+  Cache,
   Group,
   Line,
   LineBasicMaterial,
@@ -153,6 +154,105 @@ assert.deepEqual(
   'texture resolution limits must preserve aspect ratio',
 );
 assert.equal(resizedTexture.image.data.byteLength, 256 * 128 * 4);
+
+const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+const originalImageBitmap = globalThis.ImageBitmap;
+const originalDocument = globalThis.document;
+const originalRevokeObjectUrl = URL.revokeObjectURL;
+let closedBitmaps = 0;
+const revokedUrls = [];
+class FakeImageBitmap {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+  }
+
+  close() {
+    closedBitmaps += 1;
+  }
+}
+globalThis.document = undefined;
+globalThis.ImageBitmap = FakeImageBitmap;
+globalThis.OffscreenCanvas = class {
+  constructor(width, height) {
+    this.width = width;
+    this.height = height;
+  }
+
+  getContext() {
+    return {
+      drawImage() {},
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: 'low',
+    };
+  }
+};
+URL.revokeObjectURL = (url) => {
+  revokedUrls.push(url);
+};
+try {
+  const sharedBitmap = new FakeImageBitmap(1024, 512);
+  const bitmapMaterialA = new MeshStandardMaterial();
+  const bitmapMaterialB = new MeshStandardMaterial();
+  bitmapMaterialA.map = new Texture(sharedBitmap);
+  bitmapMaterialB.map = new Texture(sharedBitmap);
+  const bitmapGroup = new Group();
+  bitmapGroup.add(
+    new Mesh(new BufferGeometry(), bitmapMaterialA),
+    new Mesh(new BufferGeometry(), bitmapMaterialB),
+  );
+  limitModelTextureResolution(bitmapGroup, 256);
+  assert.deepEqual(
+    [bitmapMaterialA.map.image.width, bitmapMaterialA.map.image.height],
+    [256, 128],
+  );
+  assert.equal(closedBitmaps, 1, 'a replaced shared ImageBitmap must be closed exactly once');
+
+  const retainedBitmap = new FakeImageBitmap(1024, 512);
+  const regularMaterial = new MeshStandardMaterial();
+  regularMaterial.map = new Texture(retainedBitmap);
+  const compressedTexture = new Texture(retainedBitmap);
+  compressedTexture.isCompressedTexture = true;
+  const compressedMaterial = new MeshStandardMaterial();
+  compressedMaterial.map = compressedTexture;
+  const retainedGroup = new Group();
+  retainedGroup.add(
+    new Mesh(new BufferGeometry(), regularMaterial),
+    new Mesh(new BufferGeometry(), compressedMaterial),
+  );
+  limitModelTextureResolution(retainedGroup, 256);
+  assert.equal(
+    closedBitmaps,
+    1,
+    'a resized bitmap must remain open while another texture still references it',
+  );
+
+  const embeddedBlob = { src: 'blob:resized-fbx-texture', width: 1024, height: 512 };
+  const blobMaterial = new MeshStandardMaterial();
+  blobMaterial.map = new Texture(embeddedBlob);
+  const blobGroup = new Group();
+  blobGroup.add(new Mesh(new BufferGeometry(), blobMaterial));
+  Cache.add('image:blob:resized-fbx-texture', {});
+  Cache.add('image-bitmap:blob:resized-fbx-texture', {});
+  limitModelTextureResolution(blobGroup, 256);
+  assert.deepEqual(
+    revokedUrls,
+    ['blob:resized-fbx-texture'],
+    'a replaced embedded texture blob URL must be revoked',
+  );
+  assert.equal(Cache.get('image:blob:resized-fbx-texture'), undefined);
+  assert.equal(Cache.get('image-bitmap:blob:resized-fbx-texture'), undefined);
+  assert.equal(blobMaterial.map.image.width, 256);
+} finally {
+  if (originalOffscreenCanvas === undefined) delete globalThis.OffscreenCanvas;
+  else globalThis.OffscreenCanvas = originalOffscreenCanvas;
+  if (originalImageBitmap === undefined) delete globalThis.ImageBitmap;
+  else globalThis.ImageBitmap = originalImageBitmap;
+  if (originalDocument === undefined) delete globalThis.document;
+  else globalThis.document = originalDocument;
+  URL.revokeObjectURL = originalRevokeObjectUrl;
+}
+
 const bilinear = resizeTextureImage({
   width: 2,
   height: 2,

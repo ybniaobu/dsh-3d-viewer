@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { PerspectiveCamera, Scene } from 'three';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import {
@@ -10,6 +11,29 @@ import {
   SSAO_BLUR_RADII,
 } from '../../src/scene/postprocessing.js';
 import { createBlueNoiseTexture } from '../../src/scene/blue-noise.js';
+
+const postSource = await readFile(
+  new URL('../../src/scene/postprocessing.js', import.meta.url),
+  'utf8',
+);
+const exposureIndex = postSource.indexOf('vec3 exposed = linear * uExposure;');
+const toneMappingIndex = postSource.indexOf('if (uToneMapping < 0.5) mapped = acesFilmic(exposed);');
+assert.ok(
+  exposureIndex !== -1 && toneMappingIndex > exposureIndex,
+  'exposure must be applied to linear input before tone mapping',
+);
+for (const operator of ['acesFilmic', 'neutral', 'agx', 'reinhard']) {
+  assert.match(
+    postSource,
+    new RegExp(`mapped = ${operator}\\(exposed\\);`),
+    `${operator} must receive the exposed linear color`,
+  );
+}
+assert.match(
+  postSource,
+  /sRGBTransferOETF\(clamp\(mapped, 0\.0, 1\.0\)\)/,
+  'tone-mapped output must be clamped before display encoding',
+);
 
 const state = { target: null, compiledTarget: null, resolve: null };
 const renderer = {

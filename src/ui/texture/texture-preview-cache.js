@@ -32,10 +32,11 @@ export function previewCacheBudget(navigatorLike = globalThis.navigator) {
  * @param {string} address Resource address.
  * @param {unknown} version File version returned by the workspace reader.
  * @param {string} format Texture format.
+ * @param {number} maxDimension Effective maximum texture edge used to build the preview.
  * @returns {string} Cache key.
  */
-export function previewCacheKey(address, version, format) {
-  return `${format}\u0000${String(version)}\u0000${address}`;
+export function previewCacheKey(address, version, format, maxDimension) {
+  return `${format}\u0000${String(version)}\u0000${String(maxDimension)}\u0000${address}`;
 }
 
 /**

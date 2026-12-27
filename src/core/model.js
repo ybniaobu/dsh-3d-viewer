@@ -1,4 +1,4 @@
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, Cache, Group, Vector3 } from 'three';
 import {
   MAX_TEXTURE_BYTES,
   MAX_TEXTURE_COUNT,
@@ -445,12 +445,56 @@ function collectModelTextures(root) {
  */
 export function limitModelTextureResolution(root, maxEdge) {
   if (!(maxEdge > 0)) return;
-  for (const texture of collectModelTextures(root)) {
+  const textures = collectModelTextures(root);
+  const replacedImages = new Set();
+  const replacedBlobUrls = new Set();
+  for (const texture of textures) {
     if (texture.isCompressedTexture === true) continue;
-    const limited = resizeTextureImage(texture.image, maxEdge);
+    const source = texture.image;
+    const limited = resizeTextureImage(source, maxEdge);
     if (!limited.resized) continue;
+    replacedImages.add(source);
+    const blobUrl = source?.src;
+    if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
+      replacedBlobUrls.add(blobUrl);
+    }
     texture.image = limited.image;
     texture.needsUpdate = true;
+  }
+  if (replacedImages.size === 0) return;
+
+  // Resizing replaces the original image with a canvas or a smaller buffer.
+  // Release the original only once no texture still references that image or
+  // its embedded Blob URL.
+  const remainingImages = new Set();
+  const remainingBlobUrls = new Set();
+  for (const texture of textures) {
+    const image = texture?.image;
+    if (image === null || image === undefined) continue;
+    remainingImages.add(image);
+    const blobUrl = image.src;
+    if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
+      remainingBlobUrls.add(blobUrl);
+    }
+  }
+  const ImageBitmapType = globalThis.ImageBitmap;
+  for (const image of replacedImages) {
+    if (remainingImages.has(image)) continue;
+    if (typeof ImageBitmapType === 'function' && image instanceof ImageBitmapType) {
+      image.close?.();
+    }
+  }
+  if (typeof URL.revokeObjectURL === 'function') {
+    for (const url of replacedBlobUrls) {
+      if (remainingBlobUrls.has(url)) continue;
+      Cache.remove(`image:${url}`);
+      Cache.remove(`image-bitmap:${url}`);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // A URL already released by the browser is harmless.
+      }
+    }
   }
 }
 

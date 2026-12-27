@@ -88,19 +88,6 @@ function formatMegabytes(value) {
   return value >= 1024 ? `${value / 1024} GB` : `${value} MB`;
 }
 
-/**
- * Show the concrete SSAO tier a custom quality profile resolves to on this
- * device instead of leaving the control on Auto.
- *
- * @param {ReturnType<typeof normalizePluginSettings>} settings Settings snapshot.
- * @returns {ReturnType<typeof normalizePluginSettings>} Settings with custom SSAO resolved.
- */
-function seedCustomSsao(settings) {
-  return settings.renderQuality === 'custom' && settings.ssao === 'auto'
-    ? { ...settings, ssao: resolveSsaoLevel('auto') }
-    : settings;
-}
-
 const UNAVAILABLE = Object.freeze({
   status: 'unavailable',
   value: undefined,
@@ -179,9 +166,6 @@ export function buildSettingsOperations(baseline, draft) {
 export function changeQualityMode(draft, renderQuality, baseline, deviceProfile = null) {
   if (renderQuality === 'custom') {
     const next = { ...draft, renderQuality };
-    if (deviceProfile !== null && next.ssao === 'auto') {
-      next.ssao = resolveSsaoLevel('auto');
-    }
     const hasDefaultCustom = baseline.renderQuality !== 'custom'
       && baseline.msaaSamples === CUSTOM_QUALITY_DEFAULTS.msaaSamples
       && baseline.shadowMapSize === CUSTOM_QUALITY_DEFAULTS.shadowMapSize;
@@ -401,76 +385,78 @@ function SettingsForm({ pluginConfigForm, t }) {
     () => normalizePluginSettings(snapshot.value),
     [snapshot.value],
   );
-  const initialDraft = React.useMemo(() => seedCustomSsao(accepted), [accepted]);
   const acceptedRef = React.useRef(accepted);
   const snapshotRef = React.useRef(snapshot);
   snapshotRef.current = snapshot;
   const baselineRef = React.useRef(accepted);
-  const draftRef = React.useRef(initialDraft);
+  const draftRef = React.useRef(accepted);
   const queueRef = React.useRef(null);
   const savingRef = React.useRef(false);
   const mountedRef = React.useRef(false);
-  const options = React.useMemo(() => ({
-    quality: QUALITY_MODES.map((mode) => ({ value: mode, label: t(QUALITY_LABEL_KEYS[mode]) })),
-    theme: APPEARANCE_THEMES.map((mode) => ({ value: mode, label: t(THEME_LABEL_KEYS[mode]) })),
-    msaa: MSAA_OPTIONS.map((samples) => ({
-      value: samples,
-      label: samples === 'auto'
-        ? t('settingsQualityAuto')
-        : samples === 0 ? t('settingsOff') : `${samples}×`,
-    })),
-    shadow: SHADOW_MAP_SIZES.map((size) => ({
-      value: size,
-      label: size === 'auto'
-        ? t('settingsQualityAuto')
-        : size === 0 ? t('settingsOff') : `${size} × ${size}`,
-    })),
-    memoryMode: MEMORY_BUDGET_MODES.map((mode) => ({
-      value: mode,
-      label: t(MEMORY_MODE_LABEL_KEYS[mode]),
-    })),
-    textureMemory: TEXTURE_MEMORY_BUDGETS.map((value) => ({
-      value,
-      label: value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value),
-    })),
-    textureResolution: TEXTURE_RESOLUTION_LIMITS.map((value) => ({
-      value,
-      label: value === 'auto'
-        ? t('settingsMemoryOptionAuto')
-        : value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`,
-    })),
-    previewCache: PREVIEW_CACHE_BUDGETS.map((value) => ({
-      value,
-      label: value === 'auto'
-        ? t('settingsMemoryOptionAuto')
-        : value === 'off' ? t('settingsMemoryOptionOff') : formatMegabytes(value),
-    })),
-    modelFile: MODEL_FILE_LIMITS.map((value) => ({
-      value,
-      label: value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value),
-    })),
-    documentCache: DOCUMENT_CACHE_BUDGETS.map((value) => ({
-      value,
-      label: value === 'auto'
-        ? t('settingsMemoryOptionAuto')
-        : value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value),
-    })),
-    textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => ({
-      value,
-      label: value === 0 ? t('settingsMemoryOptionAuto') : String(value),
-    })),
-    toneMapping: TONE_MAPPING_MODES.map((mode) => ({
-      value: mode,
-      label: t(TONE_MAPPING_LABEL_KEYS[mode]),
-    })),
-    ssaoLevels: SSAO_LEVELS.map((level) => ({
-      value: level,
-      label: level === 'auto'
-        ? t('settingsQualityAuto')
-        : level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
-    })),
-  }), [t]);
-  const [draft, setDraft] = React.useState(initialDraft);
+  const options = React.useMemo(() => {
+    const autoSsao = resolveSsaoLevel('auto');
+    return {
+      quality: QUALITY_MODES.map((mode) => ({ value: mode, label: t(QUALITY_LABEL_KEYS[mode]) })),
+      theme: APPEARANCE_THEMES.map((mode) => ({ value: mode, label: t(THEME_LABEL_KEYS[mode]) })),
+      msaa: MSAA_OPTIONS.map((samples) => ({
+        value: samples,
+        label: samples === 'auto'
+          ? t('settingsQualityAuto')
+          : samples === 0 ? t('settingsOff') : `${samples}×`,
+      })),
+      shadow: SHADOW_MAP_SIZES.map((size) => ({
+        value: size,
+        label: size === 'auto'
+          ? t('settingsQualityAuto')
+          : size === 0 ? t('settingsOff') : `${size} × ${size}`,
+      })),
+      memoryMode: MEMORY_BUDGET_MODES.map((mode) => ({
+        value: mode,
+        label: t(MEMORY_MODE_LABEL_KEYS[mode]),
+      })),
+      textureMemory: TEXTURE_MEMORY_BUDGETS.map((value) => ({
+        value,
+        label: value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value),
+      })),
+      textureResolution: TEXTURE_RESOLUTION_LIMITS.map((value) => ({
+        value,
+        label: value === 'auto'
+          ? t('settingsMemoryOptionAuto')
+          : value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`,
+      })),
+      previewCache: PREVIEW_CACHE_BUDGETS.map((value) => ({
+        value,
+        label: value === 'auto'
+          ? t('settingsMemoryOptionAuto')
+          : value === 'off' ? t('settingsMemoryOptionOff') : formatMegabytes(value),
+      })),
+      modelFile: MODEL_FILE_LIMITS.map((value) => ({
+        value,
+        label: value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value),
+      })),
+      documentCache: DOCUMENT_CACHE_BUDGETS.map((value) => ({
+        value,
+        label: value === 'auto'
+          ? t('settingsMemoryOptionAuto')
+          : value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value),
+      })),
+      textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => ({
+        value,
+        label: value === 0 ? t('settingsMemoryOptionAuto') : String(value),
+      })),
+      toneMapping: TONE_MAPPING_MODES.map((mode) => ({
+        value: mode,
+        label: t(TONE_MAPPING_LABEL_KEYS[mode]),
+      })),
+      ssaoLevels: SSAO_LEVELS.map((level) => ({
+        value: level,
+        label: level === 'auto'
+          ? `${t('settingsQualityAuto')} · ${t(EFFECT_LEVEL_LABEL_KEYS[autoSsao])}`
+          : level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
+      })),
+    };
+  }, [t]);
+  const [draft, setDraft] = React.useState(accepted);
   const [notice, setNotice] = React.useState(null);
 
   React.useEffect(() => {
@@ -487,9 +473,8 @@ function SettingsForm({ pluginConfigForm, t }) {
     baselineRef.current = accepted;
     if (savingRef.current || queueRef.current !== null) return;
     if (samePluginSettings(draftRef.current, previous)) {
-      const nextDraft = seedCustomSsao(accepted);
-      draftRef.current = nextDraft;
-      setDraft(nextDraft);
+      draftRef.current = accepted;
+      setDraft(accepted);
       setNotice(null);
     }
   }, [accepted]);
@@ -689,7 +674,6 @@ function SettingsForm({ pluginConfigForm, t }) {
             onClick: () => applyDraft({
               ...draftRef.current,
               ...RENDER_EFFECT_DEFAULTS,
-              ssao: resolveSsaoLevel('auto'),
               msaaSamples: deviceProfile.samples,
               shadowMapSize: deviceProfile.shadowMapSize,
             }),

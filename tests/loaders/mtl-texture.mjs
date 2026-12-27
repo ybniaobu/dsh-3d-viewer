@@ -156,6 +156,49 @@ try {
   URL.revokeObjectURL = originalRevokeObjectUrl;
 }
 
+// Libraries in one OBJ share source and decoded-byte accounting. Two small
+// textures that would each fit a per-library budget must still fail together.
+const sharedBudgetReads = [];
+const sharedBudgetSignals = [];
+const sharedBudgetRead = async (_address, path, options) => {
+  sharedBudgetReads.push(path);
+  if (path.endsWith('.png')) sharedBudgetSignals.push(options?.signal);
+  if (path === 'a.mtl') {
+    return {
+      ok: true,
+      value: { data: encoder.encode(mtlA), absolutePath: 'F:/workspace/samples/a.mtl' },
+    };
+  }
+  if (path === 'b.mtl') {
+    return {
+      ok: true,
+      value: { data: encoder.encode(mtlB), absolutePath: 'F:/workspace/samples/b.mtl' },
+    };
+  }
+  if (path === 'a.png' || path === 'b.png') {
+    return {
+      ok: true,
+      value: { data: textureBytes, absolutePath: `F:/workspace/samples/${path}` },
+    };
+  }
+  return { ok: false, error: { message: `missing ${path}` } };
+};
+await assert.rejects(
+  loadModelBytes(encoder.encode(cumulativeObj), 'obj', {
+    resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/textured.obj',
+    readWorkspaceFile: sharedBudgetRead,
+    textureMemoryBytes: textureBytes.byteLength + 1,
+  }),
+  (error) => error?.code === 'resource-limit',
+  'OBJ material libraries must share one aggregate texture budget',
+);
+assert.ok(sharedBudgetSignals.length >= 1);
+assert.equal(
+  sharedBudgetSignals.every((signal) => signal?.aborted === true),
+  true,
+  'a shared budget failure must cancel texture reads from every MTL library',
+);
+
 const dedupeReads = [];
 const dedupeAssets = createWorkspaceAssetLoader({
   readFile: async (path) => {

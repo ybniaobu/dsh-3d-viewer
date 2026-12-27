@@ -11,7 +11,11 @@ import { fallbackTranslate } from '../primitives.js';
 import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../lazy.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
-import { normalizePluginSettings, resolveRenderEffects } from '../../plugin-settings.js';
+import {
+  modelViewCreationKey,
+  normalizePluginSettings,
+  resolveRenderEffects,
+} from '../../plugin-settings.js';
 import { usePluginSettings, useViewerLocale } from '../hooks.js';
 import {
   disposeRetainedModelView,
@@ -140,13 +144,18 @@ function ModelViewer(props) {
   const tab = tabInfo?.tab;
   const tabId = typeof tab?.id === 'string' ? tab.id : undefined;
   const tabSignal = tab?.signal;
+  const contentRevision = content?.revision ?? null;
   const cacheKey = modelViewCacheKey({
     tabId,
     format,
     address: typeof props.resourceAddress === 'string' ? props.resourceAddress : null,
-    revision: renderer?.revision ?? null,
+    revision: contentRevision,
   });
-  const [initialCached] = React.useState(() => peekRetainedModelView(cacheKey, tabSignal));
+  const creationKey = modelViewCreationKey(livePluginSettings);
+  const [initialCached] = React.useState(() => {
+    const cached = peekRetainedModelView(cacheKey, tabSignal);
+    return cached?.creationKey === creationKey ? cached : null;
+  });
   const initialReady = initialCached !== null
     && typeof initialCached.view?.attachHost === 'function'
     ? initialCached
@@ -169,6 +178,7 @@ function ModelViewer(props) {
   const hostRef = React.useRef(null);
   const viewRef = React.useRef(null);
   const activeCacheKeyRef = React.useRef(cacheKey);
+  const activeCreationKeyRef = React.useRef(creationKey);
   const skipSettingsEffectRef = React.useRef(false);
   const contextLossRetriesRef = React.useRef(0);
   const tRef = React.useRef(t);
@@ -189,11 +199,12 @@ function ModelViewer(props) {
   const rendererRef = React.useRef(renderer);
   rendererRef.current = renderer;
   activeCacheKeyRef.current = cacheKey;
+  activeCreationKeyRef.current = creationKey;
 
   React.useEffect(() => {
     contextLossRetriesRef.current = 0;
     setEnvironmentFailure(null);
-  }, [data, format, renderer?.revision]);
+  }, [data, format, contentRevision]);
 
   React.useEffect(() => {
     const host = hostRef.current;
@@ -202,7 +213,7 @@ function ModelViewer(props) {
 
     const cached = cacheKey === null ? null : takeRetainedModelView(cacheKey, tabSignal);
     if (cached !== null) {
-      if (cached.view.attachHost(host)) {
+      if (cached.creationKey === creationKey && cached.view.attachHost(host)) {
         let retainable = true;
         const lifecycle = cached.lifecycle ?? { current: null };
         lifecycle.current = {
@@ -252,6 +263,7 @@ function ModelViewer(props) {
               settings: settingsRef.current,
               stats: cached.stats,
               fileSize: cached.fileSize,
+              creationKey,
               signal: tabSignal,
               lifecycle,
             });
@@ -564,7 +576,8 @@ function ModelViewer(props) {
       if (view !== null
         && cacheable
         && cacheKey !== null
-        && activeCacheKeyRef.current === cacheKey) {
+        && activeCacheKeyRef.current === cacheKey
+        && activeCreationKeyRef.current === creationKey) {
         const retainedView = view;
         const retainedAssets = assets;
         viewLifecycle.current = null;
@@ -578,6 +591,7 @@ function ModelViewer(props) {
           settings: settingsRef.current,
           stats: loadedStats,
           fileSize: loadedFileSize,
+          creationKey,
           signal: tabSignal,
           lifecycle: viewLifecycle,
         });
@@ -586,7 +600,7 @@ function ModelViewer(props) {
       viewLifecycle.current = null;
       release();
     };
-  }, [data, attempt, format, renderer?.revision, cacheKey, tabSignal]);
+  }, [data, attempt, format, contentRevision, cacheKey, tabSignal, creationKey]);
 
   React.useEffect(() => {
     const view = viewRef.current;

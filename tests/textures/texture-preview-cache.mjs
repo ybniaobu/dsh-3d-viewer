@@ -10,7 +10,12 @@ import {
 } from '../../src/ui/texture/texture-preview-cache.js';
 
 const image = (bytes) => ({ data: { byteLength: bytes } });
-const key = (name) => previewCacheKey(`dsh-resource://file/session/s/C:/workspace/${name}`, 1, 'exr');
+const key = (name, maxDimension = 4096) => previewCacheKey(
+  `dsh-resource://file/session/s/C:/workspace/${name}`,
+  1,
+  'exr',
+  maxDimension,
+);
 
 assert.equal(previewCacheBudget({ deviceMemory: 4 }), 64 * 1024 * 1024);
 assert.equal(previewCacheBudget({ deviceMemory: 8 }), 128 * 1024 * 1024);
@@ -21,6 +26,14 @@ assert.equal(setCachedPreview(key('a.exr'), a), true);
 assert.equal(setCachedPreview(key('b.exr'), b), true);
 assert.equal(getCachedPreview(key('a.exr')), a);
 assert.equal(getCachedPreview(key('b.exr')), b);
+const limitedPreview = { image: image(4), width: 1, height: 1, bits: 16 };
+assert.equal(setCachedPreview(key('resolution.exr', 4096), limitedPreview), true);
+assert.equal(
+  getCachedPreview(key('resolution.exr', 2048)),
+  null,
+  'the effective resolution limit must be part of the preview cache key',
+);
+assert.equal(getCachedPreview(key('resolution.exr', 4096)), limitedPreview);
 
 const oversized = { image: image(256 * 1024 * 1024 + 1), width: 1, height: 1, bits: 16 };
 assert.equal(setCachedPreview(key('huge.exr'), oversized), false);

@@ -227,7 +227,12 @@ function TextureViewer(props) {
           if (version === undefined || activeRenderer === null || addressRef.current === null) {
             return null;
           }
-          cacheKey = previewCacheKey(addressRef.current, version, format);
+          cacheKey = previewCacheKey(
+            addressRef.current,
+            version,
+            format,
+            memory.textureMaxDimension,
+          );
           return acquireCachedPreview(cacheKey, previewBudget);
         };
         if (activeRenderer !== null && addressRef.current !== null) {

@@ -261,6 +261,41 @@ assert.equal(uncachedSecond.ok, true);
 assert.equal(reads, readsBeforeUncached + 2, 'a zero cache budget must disable document caching');
 assert.equal(uncachedFirst.value.transferable, true);
 
+// Lowering the budget must trim entries already in the cache, even when the
+// request itself is a cache hit or a version-only probe.
+clearDocumentBytesCache();
+const readsBeforeTrim = reads;
+await readDocumentBytes(ctx, address, controller.signal);
+await readDocumentBytes(ctx, limitedAddress, controller.signal);
+assert.equal(reads, readsBeforeTrim + 2);
+await readDocumentBytes(ctx, address, controller.signal, { cacheBytes: 5 });
+assert.equal(
+  reads,
+  readsBeforeTrim + 3,
+  'a reduced budget must evict an older entry before a cache hit is resolved',
+);
+await readDocumentBytes(ctx, limitedAddress, controller.signal, { cacheBytes: 5 });
+assert.equal(
+  reads,
+  readsBeforeTrim + 4,
+  'the cache must not keep entries that exceed the lowered aggregate budget',
+);
+const readsBeforeZeroProbe = reads;
+await readDocumentBytes(ctx, address, controller.signal);
+const readsBeforeProbeClear = reads;
+await readDocumentBytes(ctx, limitedAddress, controller.signal, {
+  versionOnly: true,
+  cacheBytes: 0,
+});
+assert.equal(reads, readsBeforeProbeClear, 'a version probe must not read the complete file');
+await readDocumentBytes(ctx, address, controller.signal);
+assert.equal(
+  reads,
+  readsBeforeProbeClear + 1,
+  'a zero-budget version probe must clear cached document bytes',
+);
+assert.equal(readsBeforeProbeClear, readsBeforeZeroProbe + 1);
+
 console.log('Document byte reader verified:', {
   bytes: first.value.data.byteLength,
   reads,

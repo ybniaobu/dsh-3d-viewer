@@ -34,12 +34,12 @@ assert.deepEqual(deviceCustomDraft, {
   renderQuality: 'custom',
   msaaSamples: 8,
   shadowMapSize: 2048,
-  ssao: 'medium',
 });
+assert.equal(deviceCustomDraft.ssao, 'auto', 'entering custom mode must preserve automatic SSAO');
 const savedCustom = { ...baseline, msaaSamples: 4, shadowMapSize: 4096 };
 assert.deepEqual(
   changeQualityMode(savedCustom, 'custom', savedCustom, deviceProfile),
-  { ...savedCustom, renderQuality: 'custom', ssao: 'medium' },
+  { ...savedCustom, renderQuality: 'custom' },
   'saved custom values must not be replaced by device defaults',
 );
 const backToHigh = changeQualityMode({
@@ -207,14 +207,18 @@ assert.equal(calls[0].revision, 5);
 assert.deepEqual(calls[0].operations, [
   { op: 'set', path: ['renderQuality'], value: 'custom' },
   { op: 'set', path: ['msaaSamples'], value: 4 },
-  { op: 'set', path: ['ssao'], value: 'medium' },
 ]);
 const msaa = container.querySelector('#dsh3ds-msaa');
 const shadow = container.querySelector('#dsh3ds-shadow');
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
-  'medium',
-  'custom quality must seed SSAO from the detected device tier',
+  'auto',
+  'custom quality must preserve automatic SSAO in the editable draft',
+);
+assert.match(
+  container.querySelector('#dsh3ds-ssao').textContent,
+  /settingsLevelMedium/,
+  'automatic SSAO must display its resolved device tier',
 );
 assert.equal(
   container.querySelector('#dsh3ds-ratio'),
@@ -295,7 +299,7 @@ assert.deepEqual(saved, {
   memoryCustomTouched: true,
   toneMapping: 'aces',
   exposure: 1,
-  ssao: 'medium',
+  ssao: 'auto',
 }, 'leaving custom mode must preserve the saved custom values');
 
 const memoryReset = container.querySelector('[data-dsh3d-memory-advanced] .dsh3ds-reset');
@@ -354,7 +358,8 @@ assert.equal(toneMapping.dataset.value, 'aces');
 assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
-assert.equal(ssao.dataset.value, 'medium');
+assert.equal(ssao.dataset.value, 'auto');
+assert.match(ssao.textContent, /settingsLevelMedium/);
 assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
 await choose(toneMapping, 'agx');
 await dispatchInput(exposure, '1.25');
@@ -387,11 +392,16 @@ assert.equal(combinedReset.msaaSamples, 4);
 assert.equal(combinedReset.shadowMapSize, 1024);
 assert.equal(combinedReset.toneMapping, 'aces');
 assert.equal(combinedReset.exposure, 1);
-assert.equal(combinedReset.ssao, 'medium');
+assert.equal(combinedReset.ssao, 'auto');
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
-  'medium',
-  'the combined device reset must resolve SSAO from the device profile',
+  'auto',
+  'the combined device reset must preserve automatic SSAO',
+);
+assert.match(
+  container.querySelector('#dsh3ds-ssao').textContent,
+  /settingsLevelMedium/,
+  'the reset control must still display the device-resolved SSAO tier',
 );
 
 const overallReset = container.querySelector('[data-dsh3d-reset-all] .dsh3ds-reset');
@@ -408,13 +418,13 @@ assert.deepEqual(
 );
 
 // Existing custom profiles may still store SSAO as Auto. Opening the page must
-// show the concrete device tier instead of leaving the control on Auto.
+// preserve that value in the draft while still showing the resolved tier.
+const customAutoSsao = normalizePluginSettings({
+  ...DEFAULT_PLUGIN_SETTINGS,
+  renderQuality: 'custom',
+  ssao: 'auto',
+});
 await act(async () => {
-  const customAutoSsao = normalizePluginSettings({
-    ...DEFAULT_PLUGIN_SETTINGS,
-    renderQuality: 'custom',
-    ssao: 'auto',
-  });
   snapshot = {
     ...snapshot,
     value: customAutoSsao,
@@ -427,8 +437,46 @@ await act(async () => {
 });
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
-  'medium',
+  'auto',
+  'an existing custom profile must preserve automatic SSAO',
+);
+assert.match(
+  container.querySelector('#dsh3ds-ssao').textContent,
+  /settingsLevelMedium/,
   'an existing custom profile must display the device-resolved SSAO tier',
+);
+assert.equal(calls.length, 25, 'opening a saved profile must not autosave the draft');
+
+await act(async () => {
+  const externalUpdate = normalizePluginSettings({ ...customAutoSsao, exposure: 1.5 });
+  snapshot = {
+    ...snapshot,
+    value: externalUpdate,
+    base: externalUpdate,
+    user: externalUpdate,
+    revision: snapshot.revision + 1,
+  };
+  for (const listener of [...listeners]) listener();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(
+  container.querySelector('#dsh3ds-exposure').value,
+  '1.5',
+  'an untouched Auto-SSAO draft must accept external settings updates',
+);
+assert.equal(calls.length, 25);
+
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.25');
+assert.equal(calls.length, 26, 'an unrelated edit must autosave');
+assert.equal(
+  calls[25].operations.some((operation) => operation.path[0] === 'ssao'),
+  false,
+  'an unrelated autosave must not replace automatic SSAO with a fixed tier',
+);
+assert.equal(
+  normalizePluginSettings(snapshot.value).ssao,
+  'auto',
+  'automatic SSAO must remain stored after an unrelated autosave',
 );
 
 await act(async () => {

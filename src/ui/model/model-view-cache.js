@@ -93,6 +93,7 @@ export function takeRetainedModelView(key, signal) {
  *   settings: object,
  *   stats: object,
  *   fileSize?: number | null,
+ *   creationKey?: string,
  *   signal?: AbortSignal,
  * }} entry Ready view state.
  * @returns {boolean} Whether the view was retained.

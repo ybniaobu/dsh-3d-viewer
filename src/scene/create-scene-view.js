@@ -619,7 +619,9 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   function attachHost(nextHost) {
-    if (disposed || nextHost === null || nextHost === undefined) return false;
+    // A retained view whose context was lost while detached cannot paint
+    // again. Reject it so the caller can dispose it and build a fresh view.
+    if (disposed || contextLost || nextHost === null || nextHost === undefined) return false;
     stopTheme();
     if (canvas.parentElement !== nextHost) {
       canvas.remove();

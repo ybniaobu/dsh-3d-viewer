@@ -2,10 +2,11 @@ import { LoadingManager } from 'three';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { abortError, decodeText, warn } from '../../core/bytes.js';
-import { MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../core/limits.js';
+import { MAX_MODEL_BYTES, MAX_TEXTURE_BYTES, totalTextureBudget } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
 import { createWorkspaceAssetLoader } from '../workspace/assets.js';
 import { readWithBasenameFallback } from '../workspace/read.js';
+import { createTextureLoadBudget } from '../workspace/texture-loader.js';
 
 /**
  * Read every `mtllib` filename in an OBJ document.
@@ -103,23 +104,33 @@ async function loadObjMaterials(text, options) {
   const libraries = materialLibraries(text);
   if (libraries.length === 0) return null;
 
+  const budget = createTextureLoadBudget({
+    limit: options.textureMemoryBytes ?? totalTextureBudget(),
+  });
+  const signal = options.signal === undefined
+    ? budget.signal
+    : AbortSignal.any([options.signal, budget.signal]);
   const readLibrary = (path) => options.readWorkspaceFile(options.resourceAddress, path, {
-    signal: options.signal,
+    signal,
     maxBytes: MAX_MODEL_BYTES,
   });
   const loadedLibraries = [];
 
   const loadCandidate = async (candidate) => {
-    if (options.signal?.aborted === true) throw abortError();
+    if (budget.error !== null) throw budget.error;
+    if (signal.aborted) throw abortError();
 
     let result;
     try {
       result = await readWithBasenameFallback(readLibrary, candidate);
     } catch (error) {
-      if (options.signal?.aborted === true) throw abortError();
+      if (budget.error !== null) throw budget.error;
+      if (signal.aborted) throw abortError();
       options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${String(error)}`);
       return null;
     }
+    if (budget.error !== null) throw budget.error;
+    if (signal.aborted) throw abortError();
     if (result === undefined || result.ok !== true) {
       options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${result?.error?.message ?? 'unknown error'}`);
       return null;
@@ -131,22 +142,25 @@ async function loadObjMaterials(text, options) {
       assets = createWorkspaceAssetLoader({
         readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
           baseFile: result.value.absolutePath,
-          signal: options.signal,
+          signal,
           maxBytes: MAX_TEXTURE_BYTES,
         }),
         signal: options.signal,
         onWarn: options.onWarn,
         textureMemoryBytes: options.textureMemoryBytes,
         textureMaxDimension: options.textureMaxDimension,
+        textureBudget: budget,
       });
 
       const loader = new MTLLoader(assets.manager);
       const materials = loader.parse(materialsText, '');
-      if (options.signal?.aborted === true) throw abortError();
+      if (budget.error !== null) throw budget.error;
+      if (signal.aborted) throw abortError();
       return { materials, assets };
     } catch (error) {
       assets?.dispose();
-      if (options.signal?.aborted === true) throw abortError();
+      if (budget.error !== null) throw budget.error;
+      if (signal.aborted) throw abortError();
       options.onWarn(`[dsh-3d-viewer] Could not parse MTL "${candidate}": ${String(error)}`);
       return null;
     }
@@ -154,7 +168,8 @@ async function loadObjMaterials(text, options) {
 
   try {
     for (const library of libraries) {
-      if (options.signal?.aborted === true) throw abortError();
+      if (budget.error !== null) throw budget.error;
+      if (signal.aborted) throw abortError();
       const whole = await loadCandidate(library.declaration);
       if (whole !== null) {
         loadedLibraries.push(whole);
@@ -163,7 +178,8 @@ async function loadObjMaterials(text, options) {
       if (library.names.length <= 1) continue;
 
       for (const name of library.names) {
-        if (options.signal?.aborted === true) throw abortError();
+        if (budget.error !== null) throw budget.error;
+        if (signal.aborted) throw abortError();
         const individual = await loadCandidate(name);
         if (individual !== null) loadedLibraries.push(individual);
       }

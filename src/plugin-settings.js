@@ -5,8 +5,8 @@ import {
   SSAO_LEVELS,
   TONE_MAPPING_MODES,
 } from '../config/plugin-options.js';
-import { normalizeQualitySettings } from './scene/quality.js';
-import { normalizeMemoryBudgetSettings } from './core/limits.js';
+import { normalizeQualitySettings, resolveQualityProfile } from './scene/quality.js';
+import { normalizeMemoryBudgetSettings, resolveMemoryBudgetProfile } from './core/limits.js';
 
 /** DSH patch row id and configuration namespace owned by this bundle. */
 export const SETTINGS_ENTRY_ID = 'dsh-3d-viewer';
@@ -58,6 +58,31 @@ export function normalizePluginSettings(value) {
       ? source.ssao
       : RENDER_EFFECT_DEFAULTS.ssao,
   };
+}
+
+/**
+ * Build a stable identity for creation-time settings that cannot be applied
+ * to an existing model view in place. Live effects are intentionally omitted.
+ *
+ * @param {unknown} value Plugin configuration.
+ * @returns {string} Effective creation-settings identity.
+ */
+export function modelViewCreationKey(value) {
+  const settings = normalizePluginSettings(value);
+  const quality = resolveQualityProfile(settings);
+  const memory = resolveMemoryBudgetProfile(settings);
+  return JSON.stringify([
+    quality.maxPixelRatio,
+    quality.samples,
+    quality.shadowMapSize,
+    quality.maxAnisotropy,
+    quality.pixelBudget,
+    memory.textureMemoryBytes,
+    memory.textureMaxDimension,
+    memory.modelFileBytes,
+    memory.documentCacheBytes,
+    memory.textureWorkers,
+  ]);
 }
 
 /**
