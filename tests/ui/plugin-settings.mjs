@@ -302,7 +302,7 @@ assert.deepEqual(saved, {
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'medium',
-  bloom: 'off',
+  bloom: false,
 }, 'leaving custom mode must preserve the saved custom values');
 
 const memoryReset = container.querySelector('[data-dsh3d-memory-advanced] .dsh3ds-reset');
@@ -368,13 +368,19 @@ assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 're
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
 assert.equal(ssao.dataset.value, 'medium');
-assert.equal(bloom.dataset.value, 'off');
+assert.equal(bloom.tagName, 'BUTTON');
+assert.equal(bloom.getAttribute('role'), 'switch');
+assert.equal(bloom.getAttribute('aria-checked'), 'false');
+assert.equal(bloom.querySelector('.dsh3ds-switch-thumb') !== null, true);
 assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
-assert.deepEqual(await optionValues(bloom), ['off', 'low', 'medium', 'high']);
 await choose(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
 await choose(ssao, 'high');
-await choose(bloom, 'low');
+await act(async () => {
+  bloom.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(container.querySelector('#dsh3ds-bloom').getAttribute('aria-checked'), 'true');
 assert.equal(calls.length, 24);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
@@ -392,7 +398,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   toneMapping: 'agx',
   exposure: 1.25,
   ssao: 'high',
-  bloom: 'low',
+  bloom: true,
 }, 'image effect edits must autosave');
 
 await act(async () => {
@@ -406,7 +412,8 @@ assert.equal(combinedReset.shadowMapSize, 1024);
 assert.equal(combinedReset.toneMapping, 'aces');
 assert.equal(combinedReset.exposure, 1);
 assert.equal(combinedReset.ssao, 'medium');
-assert.equal(combinedReset.bloom, 'off');
+assert.equal(combinedReset.bloom, false);
+assert.equal(container.querySelector('#dsh3ds-bloom').getAttribute('aria-checked'), 'false');
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
   'medium',

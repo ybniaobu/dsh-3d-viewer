@@ -27,7 +27,6 @@ import {
   PREVIEW_CACHE_BUDGETS,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
-  RENDER_EFFECT_LEVELS,
   SSAO_LEVELS,
   SHADOW_MAP_SIZES,
   TEXTURE_MEMORY_BUDGETS,
@@ -96,8 +95,8 @@ export const Config = Schema.object({
   ssao: Schema.union([...SSAO_LEVELS, true, false]).default(RENDER_EFFECT_DEFAULTS.ssao)
     .description('Screen-space ambient occlusion quality: auto, off, low, medium, or high. Auto follows the device profile. Legacy booleans map to off or medium.')
     .volatile(),
-  bloom: Schema.union([...RENDER_EFFECT_LEVELS, true, false]).default(RENDER_EFFECT_DEFAULTS.bloom)
-    .description('Bloom quality for bright areas: off, low, medium, or high. Legacy booleans map to off or medium.')
+  bloom: Schema.boolean().default(RENDER_EFFECT_DEFAULTS.bloom)
+    .description('Enable Bloom for bright areas.')
     .volatile(),
 });
 

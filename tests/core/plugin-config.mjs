@@ -16,7 +16,6 @@ import {
   POST_PROCESSING_MODES,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
-  RENDER_EFFECT_LEVELS,
   SSAO_LEVELS,
   SHADOW_MAP_SIZES,
   TEXTURE_MEMORY_BUDGETS,
@@ -33,7 +32,6 @@ assert.deepEqual(TEXTURE_MEMORY_BUDGETS, ['auto', 512, 1024, 2048, 4096]);
 assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
 assert.deepEqual(POST_PROCESSING_MODES, ['default', 'advanced']);
-assert.deepEqual(RENDER_EFFECT_LEVELS, ['off', 'low', 'medium', 'high']);
 assert.deepEqual(SSAO_LEVELS, ['auto', 'off', 'low', 'medium', 'high']);
 
 const defaults = Config({});
@@ -55,7 +53,7 @@ assert.equal(defaults.memoryCustomTouched.get(), false);
 assert.equal(defaults.toneMapping.get(), RENDER_EFFECT_DEFAULTS.toneMapping);
 assert.equal(defaults.exposure.get(), RENDER_EFFECT_DEFAULTS.exposure);
 assert.equal(defaults.ssao.get(), 'auto');
-assert.equal(defaults.bloom.get(), 'off');
+assert.equal(defaults.bloom.get(), false);
 
 const configured = Config({
   renderQuality: 'custom',
@@ -75,7 +73,7 @@ const configured = Config({
   toneMapping: 'agx',
   exposure: 1.5,
   ssao: 'high',
-  bloom: 'low',
+  bloom: true,
 });
 assert.equal(configured.renderQuality.get(), 'custom');
 assert.equal(configured.postProcessingMode.get(), 'advanced');
@@ -94,7 +92,7 @@ assert.equal(configured.memoryCustomTouched.get(), true);
 assert.equal(configured.toneMapping.get(), 'agx');
 assert.equal(configured.exposure.get(), 1.5);
 assert.equal(configured.ssao.get(), 'high');
-assert.equal(configured.bloom.get(), 'low');
+assert.equal(configured.bloom.get(), true);
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
@@ -120,6 +118,7 @@ for (const value of [
   { exposure: 0.4 },
   { ssao: 'yes' },
   { bloom: 1 },
+  { bloom: 'low' },
 ]) {
   assert.throws(() => Config(value), undefined, `invalid config must be rejected: ${JSON.stringify(value)}`);
 }
@@ -146,7 +145,7 @@ assert.deepEqual(normalizePluginSettings({
   toneMapping: 'reinhard',
   exposure: 1.25,
   ssao: 'high',
-  bloom: 'low',
+  bloom: true,
 }), {
   renderQuality: 'custom',
   postProcessingMode: 'advanced',
@@ -165,14 +164,14 @@ assert.deepEqual(normalizePluginSettings({
   toneMapping: 'reinhard',
   exposure: 1.25,
   ssao: 'high',
-  bloom: 'low',
+  bloom: true,
 });
 
 const advancedEffects = {
   toneMapping: 'agx',
   exposure: 1.5,
   ssao: 'high',
-  bloom: 'high',
+  bloom: true,
 };
 assert.deepEqual(
   resolveRenderEffects({ renderQuality: 'auto', ...advancedEffects }),

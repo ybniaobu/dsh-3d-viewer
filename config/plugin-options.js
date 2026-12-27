@@ -62,9 +62,6 @@ export const EXPOSURE_RANGE = Object.freeze({ min: 0.5, max: 2, step: 0.05 });
 /** Legacy post-processing modes retained for configuration compatibility. */
 export const POST_PROCESSING_MODES = Object.freeze(['default', 'advanced']);
 
-/** Quality levels for Bloom, in settings order. */
-export const RENDER_EFFECT_LEVELS = Object.freeze(['off', 'low', 'medium', 'high']);
-
 /** SSAO levels. Auto follows the detected device profile. */
 export const SSAO_LEVELS = Object.freeze(['auto', 'off', 'low', 'medium', 'high']);
 
@@ -73,5 +70,5 @@ export const RENDER_EFFECT_DEFAULTS = Object.freeze({
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'auto',
-  bloom: 'off',
+  bloom: false,
 });

@@ -93,7 +93,7 @@ let pluginConfig = {
   toneMapping: 'aces',
   exposure: 1.25,
   ssao: 'auto',
-  bloom: 'off',
+  bloom: false,
 };
 function makeProps() {
   return {

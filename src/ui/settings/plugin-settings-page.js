@@ -15,7 +15,6 @@ import {
   MODEL_FILE_LIMITS,
   PREVIEW_CACHE_BUDGETS,
   RENDER_EFFECT_DEFAULTS,
-  RENDER_EFFECT_LEVELS,
   SSAO_LEVELS,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
@@ -466,10 +465,6 @@ function SettingsForm({ pluginConfigForm, t }) {
       value: mode,
       label: t(TONE_MAPPING_LABEL_KEYS[mode]),
     })),
-    effectLevels: RENDER_EFFECT_LEVELS.map((level) => ({
-      value: level,
-      label: level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
-    })),
     ssaoLevels: SSAO_LEVELS.map((level) => ({
       value: level,
       label: level === 'auto'
@@ -693,14 +688,16 @@ function SettingsForm({ pluginConfigForm, t }) {
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-bloom' }, t('settingsBloom')),
             h('p', { id: 'dsh3ds-bloom-help', className: 'dsh3ds-help' }, t('settingsBloomHelp'))),
-          h(SettingsSelect, {
+          h('button', {
+            type: 'button',
             id: 'dsh3ds-bloom',
-            value: draft.bloom,
-            options: options.effectLevels,
-            describedBy: 'dsh3ds-bloom-help',
+            className: 'dsh3ds-switch',
+            role: 'switch',
+            'aria-checked': draft.bloom,
+            'aria-describedby': 'dsh3ds-bloom-help',
             disabled: readOnly,
-            onChange: (value) => update({ bloom: value }),
-          })),
+            onClick: () => update({ bloom: !draft.bloom }),
+          }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true }))),
         h('div', { className: 'dsh3ds-reset-row', 'data-dsh3d-quality-reset': '' },
           h('button', {
             type: 'button',

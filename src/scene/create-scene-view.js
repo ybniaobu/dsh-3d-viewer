@@ -61,7 +61,7 @@ const CAMERA_VIEWS = Object.freeze({
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
  *   ssao?: 'auto' | 'off' | 'low' | 'medium' | 'high',
- *   bloom?: 'off' | 'low' | 'medium' | 'high',
+ *   bloom?: boolean,
  *   textureMemoryBytes?: number,
  *   textureMaxDimension?: number,
  *   onContextLost?: () => void,
@@ -90,7 +90,7 @@ const CAMERA_VIEWS = Object.freeze({
  *   warmup: () => Promise<void>,
  *   attachHost: (host: HTMLElement) => boolean,
  *   detachHost: () => void,
- *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string, bloom?: string }) => void,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string, bloom?: boolean }) => void,
  *   environmentReady: Promise<void>,
  *   dispose: () => void,
  * }} View controls.

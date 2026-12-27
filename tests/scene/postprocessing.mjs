@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { PerspectiveCamera, Scene } from 'three';
+import { PerspectiveCamera, Scene, Vector2 } from 'three';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import {
-  BLOOM_LEVELS,
+  BLOOM_PARAMETERS,
+  configureBloomHighPass,
   configureSsaoBlur,
   configureSsaoScale,
   createPostProcessing,
@@ -12,14 +14,24 @@ import {
 } from '../../src/scene/postprocessing.js';
 import { createBlueNoiseTexture } from '../../src/scene/blue-noise.js';
 
-const bloomParameters = { strength: 0.5, radius: 0.5, threshold: 5 };
-assert.deepEqual(BLOOM_LEVELS, {
-  low: bloomParameters,
-  medium: bloomParameters,
-  high: bloomParameters,
-}, 'low, medium, and high Bloom must share the same fixed parameters');
-assert.equal(BLOOM_LEVELS.low, BLOOM_LEVELS.medium);
-assert.equal(BLOOM_LEVELS.medium, BLOOM_LEVELS.high);
+assert.deepEqual(BLOOM_PARAMETERS, {
+  strength: 0.5,
+  radius: 0.5,
+  threshold: 5,
+  thresholdKnee: 0.5,
+});
+const bloomPass = new UnrealBloomPass(new Vector2(640, 360), 0.5, 0.5, 5);
+assert.equal(configureBloomHighPass(bloomPass), true);
+assert.equal(bloomPass.thresholdKnee, 0.5);
+assert.equal(bloomPass.highPassUniforms.thresholdKnee.value, 0.5);
+assert.match(
+  bloomPass.materialHighPassFilter.fragmentShader,
+  /smoothstep\(luminosityThreshold - thresholdKnee, luminosityThreshold \+ thresholdKnee, v\)/,
+);
+assert.equal(configureBloomHighPass(bloomPass, 0), true);
+assert.equal(bloomPass.thresholdKnee, 0);
+assert.equal(bloomPass.highPassUniforms.thresholdKnee.value, 0);
+bloomPass.dispose();
 
 const state = { target: null, compiledTarget: null, resolve: null };
 const renderer = {
@@ -64,7 +76,7 @@ const effects = createPostProcessing({
   height: 360,
   pixelRatio: 1,
   ssao: 'high',
-  bloom: 'low',
+  bloom: true,
   toneMapping: 'agx',
   exposure: 1.25,
 });
@@ -74,10 +86,10 @@ effects.setRenderEffects({
   toneMapping: 'neutral',
   exposure: 1.5,
   ssao: 'low',
-  bloom: 'high',
+  bloom: true,
 });
-effects.setRenderEffects({ ssao: 'off', bloom: 'off' });
-effects.setRenderEffects({ ssao: 'auto', bloom: 'medium' });
+effects.setRenderEffects({ ssao: 'off', bloom: false });
+effects.setRenderEffects({ ssao: 'auto', bloom: true });
 effects.dispose();
 
 const noise = createBlueNoiseTexture();
