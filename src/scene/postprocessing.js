@@ -148,7 +148,6 @@ vec3 acesFilmic(vec3 color) {
     vec3(-0.53108, 1.10813, -0.07276),
     vec3(-0.07367, -0.00605, 1.07602)
   );
-  color /= 0.6;
   color = ACESInputMat * color;
   color = RRTAndODTFit(color);
   color = ACESOutputMat * color;
