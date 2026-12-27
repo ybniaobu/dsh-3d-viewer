@@ -107,7 +107,7 @@ export const ru = {
   settingsRememberAppearance: 'Запоминать материал и окружение',
   settingsRememberAppearanceHelp: 'Если включено, используются последние материал и окружение. Если выключено, используются значения по умолчанию.',
   settingsMemoryBudget: 'Бюджет памяти',
-  settingsMemoryBudgetHelp: 'Ограничивает память для текстур, файлов моделей и кэшей.',
+  settingsMemoryBudgetHelp: 'Ограничивает память для моделей, файлов текстур и кэшей.',
   settingsMemoryModeAuto: 'Авто (по устройству)',
   settingsMemoryModeLow: 'Низкий',
   settingsMemoryModeBalanced: 'Сбалансированный',

@@ -107,7 +107,7 @@ export const en = {
   settingsRememberAppearance: 'Remember material and environment',
   settingsRememberAppearanceHelp: 'When on, reuse the last material and environment. When off, start from the defaults.',
   settingsMemoryBudget: 'Memory budget',
-  settingsMemoryBudgetHelp: 'Limits texture, model-file, and cache memory.',
+  settingsMemoryBudgetHelp: 'Limits memory used by models, texture files, and caches.',
   settingsMemoryModeAuto: 'Auto (device-based)',
   settingsMemoryModeLow: 'Low',
   settingsMemoryModeBalanced: 'Balanced',

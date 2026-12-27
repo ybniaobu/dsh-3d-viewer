@@ -107,7 +107,7 @@ export const de = {
   settingsRememberAppearance: 'Material und Umgebung merken',
   settingsRememberAppearanceHelp: 'Wenn an, das letzte Material und die Umgebung wiederverwenden. Wenn aus, die Standardwerte verwenden.',
   settingsMemoryBudget: 'Speicherbudget',
-  settingsMemoryBudgetHelp: 'Begrenzt den Speicher für Texturen, Modelldateien und Caches.',
+  settingsMemoryBudgetHelp: 'Begrenzt den Speicher für Modelle, Texturdateien und Caches.',
   settingsMemoryModeAuto: 'Automatisch (gerätebasiert)',
   settingsMemoryModeLow: 'Niedrig',
   settingsMemoryModeBalanced: 'Ausgewogen',

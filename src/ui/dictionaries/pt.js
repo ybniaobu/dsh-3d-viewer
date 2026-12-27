@@ -107,7 +107,7 @@ export const pt = {
   settingsRememberAppearance: 'Lembrar material e ambiente',
   settingsRememberAppearanceHelp: 'Ativado, reutiliza o último material e ambiente. Desligado, usa os padrões.',
   settingsMemoryBudget: 'Orçamento de memória',
-  settingsMemoryBudgetHelp: 'Limita a memória de texturas, arquivos de modelo e caches.',
+  settingsMemoryBudgetHelp: 'Limita a memória de modelos, arquivos de textura e caches.',
   settingsMemoryModeAuto: 'Automático (pelo dispositivo)',
   settingsMemoryModeLow: 'Baixo',
   settingsMemoryModeBalanced: 'Equilibrado',

@@ -107,7 +107,7 @@ export const ja = {
   settingsRememberAppearance: 'マテリアルと環境を記憶',
   settingsRememberAppearanceHelp: 'オンにすると前回のマテリアルと環境を再利用します。オフにするとデフォルトを使用します。',
   settingsMemoryBudget: 'メモリ予算',
-  settingsMemoryBudgetHelp: 'テクスチャ、モデルファイル、キャッシュのメモリを制限します。',
+  settingsMemoryBudgetHelp: 'モデル、テクスチャファイル、キャッシュのメモリを制限します。',
   settingsMemoryModeAuto: '自動（デバイスに基づく）',
   settingsMemoryModeLow: '低',
   settingsMemoryModeBalanced: 'バランス',

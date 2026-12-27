@@ -107,7 +107,7 @@ export const zh = {
   settingsRememberAppearance: '记住材质与环境',
   settingsRememberAppearanceHelp: '开启后沿用上次的材质和环境，关闭后恢复默认。',
   settingsMemoryBudget: '内存预算',
-  settingsMemoryBudgetHelp: '限制纹理、模型文件和缓存占用的内存。',
+  settingsMemoryBudgetHelp: '限制模型、纹理文件和缓存占用的内存。',
   settingsMemoryModeAuto: '自动（按设备性能）',
   settingsMemoryModeLow: '低',
   settingsMemoryModeBalanced: '均衡',
