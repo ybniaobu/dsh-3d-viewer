@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { loadGltfModel } from '../../src/loaders/formats/gltf.js';
 import { collectDaeImageUrls } from '../../src/loaders/formats/dae.js';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 import { MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../src/core/limits.js';
 
 const address = 'dsh-resource://file/session/session-1/C:/workspace/models/model.gltf';

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { disposeObject } from '../../src/core/model.js';
 import * as THREE_BRIDGE from '../../src/loaders/three-bridge.js';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 import { textureImageData } from '../../src/ui/texture/texture-viewer.js';
 
 globalThis.__DSH3DV_THREE__ = { ...THREE_BRIDGE, __esModule: true };

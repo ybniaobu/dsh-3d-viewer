@@ -3,7 +3,8 @@ import { abortError, toArrayBuffer, warn } from '../../core/bytes.js';
 import { MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
 import { FBXLoader } from '../../vendor/fbx-loader-pbr.js';
-import { createWorkspaceAssetLoader, inlineAssetOrPlaceholder } from '../workspace.js';
+import { createWorkspaceAssetLoader } from '../workspace/assets.js';
+import { inlineAssetOrPlaceholder } from '../workspace/read.js';
 
 /**
  * Parse one complete FBX file with Three.js.

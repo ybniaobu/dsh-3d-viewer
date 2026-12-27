@@ -4,7 +4,8 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { abortError, decodeText, warn } from '../../core/bytes.js';
 import { MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
-import { createWorkspaceAssetLoader, readWithBasenameFallback } from '../workspace.js';
+import { createWorkspaceAssetLoader } from '../workspace/assets.js';
+import { readWithBasenameFallback } from '../workspace/read.js';
 
 /**
  * Read every `mtllib` filename in an OBJ document.

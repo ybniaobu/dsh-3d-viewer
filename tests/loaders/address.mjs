@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseFileAddress } from '../../src/loaders/address.js';
+import { parseFileAddress } from '../../src/loaders/workspace/read.js';
 
 const relative = parseFileAddress('dsh-resource://file/session/session-1/samples/test.obj');
 assert.deepEqual(relative, { scope: 'session', sessionId: 'session-1', path: 'samples/test.obj' });

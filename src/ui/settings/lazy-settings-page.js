@@ -1,9 +1,7 @@
 import * as React from 'react';
-import { createChunkLoader } from '../../core/chunk-require.js';
-import { useLazyComponent } from '../use-lazy-component.js';
+import { loadSettingsComponents, useLazyComponent } from '../lazy.js';
 
 const h = React.createElement;
-const loadSettingsComponents = createChunkLoader('./client.ui.settings.js');
 
 /**
  * Build the settings page slot body.

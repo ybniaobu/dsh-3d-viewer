@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { loadModelBytes } from '../../src/loaders/model-loader.js';
 import { loadObjModel } from '../../src/loaders/formats/obj.js';
-import { createWorkspaceAssetLoader, WHITE_PIXEL } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
+import { WHITE_PIXEL } from '../../src/loaders/workspace/read.js';
 import { disposeObject } from '../../src/core/model.js';
 
 globalThis.__DSH3DV_REQUIRE__ = {

@@ -4,11 +4,10 @@ import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../
 import { ViewerError } from '../../scene/viewer-error.js';
 import { en } from '../dictionaries/en.js';
 import { ViewerSurface } from './viewer-surface.js';
-import { loadViewerRuntime } from '../viewer-runtime.js';
+import { loadViewerRuntime } from '../lazy.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
 import { normalizePluginSettings } from '../../plugin-settings.js';
-import { usePluginSettings } from '../plugin-settings-hook.js';
-import { useViewerLocale } from '../use-viewer-locale.js';
+import { usePluginSettings, useViewerLocale } from '../hooks.js';
 
 const h = React.createElement;
 

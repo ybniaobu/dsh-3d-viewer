@@ -103,7 +103,7 @@
 | 宿主与打包 | `index.js`、`cordis.patch.yml`、`package.json` |
 | 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、Worker |
 | 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
-| 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/viewer-runtime.js`、`src/core/chunk-require.js` |
+| 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/lazy.js`、`src/ui/hooks.js`、`src/core/chunk-require.js` |
 | 懒加载 UI chunk | `client.ui.model.js`、`client.ui.styles.js`、`client.ui.texture.js`、`client.locales.*.js` |
 | UI | `src/ui/`：框架、坐标轴、控件、偏好，`ui/model/` 与 `ui/texture/` 分别为两个查看器 |
 | 场景 | `src/scene/`：渲染器、相机、材质、环境、网格、后处理 |

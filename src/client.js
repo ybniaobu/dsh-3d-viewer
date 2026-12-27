@@ -8,7 +8,7 @@ import { createLazyPluginSettingsPage } from './ui/settings/lazy-settings-page.j
 import { en } from './ui/dictionaries/en.js';
 import { zh } from './ui/dictionaries/zh.js';
 import { setFormatLocale } from './ui/primitives.js';
-import { loadViewerRuntime } from './ui/viewer-runtime.js';
+import { loadViewerRuntime } from './ui/lazy.js';
 import { SETTINGS_ENTRY_ID, normalizePluginSettings } from './plugin-settings.js';
 
 const NS = 'dsh3dViewer';

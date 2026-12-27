@@ -1,6 +1,6 @@
 import { ABSOLUTE_PATH } from '../core/bytes.js';
 import { MAX_MODEL_BYTES, formatBytesLimit } from '../core/limits.js';
-import { parseFileAddress } from '../loaders/address.js';
+import { parseFileAddress } from '../loaders/workspace/read.js';
 
 // workspace-files caps a single byte window at 2 MiB. Root files are read in
 // parallel windows so a large model is not serialized into one long request.

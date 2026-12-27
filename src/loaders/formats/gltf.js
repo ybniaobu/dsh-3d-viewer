@@ -21,7 +21,7 @@ import {
   assertTextureHeaderDimensions,
 } from '../../core/texture-header.js';
 import { textureFormatFromPath } from '../../core/texture-formats.js';
-import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace.js';
+import { WHITE_PIXEL, inlineAssetOrPlaceholder } from '../workspace/read.js';
 
 /**
  * Extract the JSON chunk of a binary GLB container.

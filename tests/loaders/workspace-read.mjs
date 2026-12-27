@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readWorkspaceFile } from '../../src/loaders/workspace.js';
+import { readWorkspaceFile } from '../../src/loaders/workspace/read.js';
 
 const address = 'dsh-resource://file/session/session-1/C:/workspace/models/model.gltf?host=dev-01';
 const source = new Uint8Array(5 * 1024 * 1024 + 123);

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 import {
   WHITE_PIXEL,
-  createWorkspaceAssetLoader,
   inlineAssetOrPlaceholder,
   readWithBasenameFallback,
-} from '../../src/loaders/workspace.js';
+} from '../../src/loaders/workspace/read.js';
 
 const calls = [];
 const fallback = await readWithBasenameFallback(async (path) => {

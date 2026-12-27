@@ -10,7 +10,7 @@ import {
   createEquirectangularTexture,
   normalizeEnvironmentId,
 } from '../../src/scene/environment.js';
-import { ENVIRONMENT_OPTIONS } from '../../src/ui/options.js';
+import { ENVIRONMENT_OPTIONS } from '../../src/ui/viewer-preferences.js';
 
 // 1. The rail and the packaged files describe the same environments.
 assert.deepEqual(

@@ -1,4 +1,15 @@
 import * as React from 'react';
+import { createChunkLoader } from '../core/chunk-require.js';
+
+/** Shared Three/scene/texture runtime chunk. */
+export const loadViewerRuntime = createChunkLoader('./client.runtime.js');
+
+/** Small texture-only runtime for standalone TGA/EXR/HDR previews. */
+export const loadTextureRuntime = createChunkLoader('./client.texture-runtime.js');
+
+export const loadModelComponents = createChunkLoader('./client.ui.model.js');
+export const loadTextureComponents = createChunkLoader('./client.ui.texture.js');
+export const loadSettingsComponents = createChunkLoader('./client.ui.settings.js');
 
 /**
  * Resolve one lazy chunk export into a React component.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const png = new Uint8Array(24);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 
 // ImageLoader needs an HTMLImageElement-shaped object for this path. No
 // pixels are decoded because the loader's concurrency queue is what is tested.

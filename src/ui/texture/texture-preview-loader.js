@@ -1,5 +1,5 @@
 import { decodeRasterPreview } from '../../core/raster.js';
-import { loadTextureRuntime } from '../viewer-runtime.js';
+import { loadTextureRuntime } from '../lazy.js';
 
 /**
  * Read bytes for a texture document.

@@ -9,15 +9,18 @@ import {
   releaseCachedPreview,
   setCachedPreview,
 } from './texture-preview-cache.js';
-import { contextFor, drawPreviewImage, drawTexture } from './texture-canvas.js';
+import {
+  contextFor,
+  drawPreviewImage,
+  drawTexture,
+  zoomAtCenter,
+} from './texture-canvas.js';
 import {
   decodeTexturePreview,
   readTextureSource,
   readTextureVersion,
 } from './texture-preview-loader.js';
-import { zoomAtCenter } from './texture-zoom.js';
-import { usePluginSettings } from '../plugin-settings-hook.js';
-import { useViewerLocale } from '../use-viewer-locale.js';
+import { usePluginSettings, useViewerLocale } from '../hooks.js';
 export { textureImageData } from './texture-canvas.js';
 
 const h = React.createElement;

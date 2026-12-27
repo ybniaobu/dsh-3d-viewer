@@ -103,7 +103,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 | Host and package | `index.js`, `cordis.patch.yml`, `package.json` |
 | Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, workers |
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
-| Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/viewer-runtime.js`, `src/core/chunk-require.js` |
+| Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/lazy.js`, `src/ui/hooks.js`, `src/core/chunk-require.js` |
 | Lazy UI chunks | `client.ui.model.js`, `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
 | UI | `src/ui/`: chrome, axis gizmo, controls, preferences, `ui/model/` and `ui/texture/` for the two viewers |
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |

@@ -19,13 +19,13 @@ import {
   assertTextureHeaderDimensions,
 } from '../../core/texture-header.js';
 import { textureFormatFromPath } from '../../core/texture-formats.js';
+import { createWorkspaceAssetLoader } from '../workspace/assets.js';
 import {
-  createWorkspaceAssetLoader,
+  WHITE_PIXEL,
   inlineAssetOrPlaceholder,
   readWithBasenameFallback,
-  WHITE_PIXEL,
-} from '../workspace.js';
-import { parseFileAddress } from '../address.js';
+} from '../workspace/read.js';
+import { parseFileAddress } from '../workspace/read.js';
 
 /**
  * Normalize one COLLADA image reference before lookup or workspace reading.

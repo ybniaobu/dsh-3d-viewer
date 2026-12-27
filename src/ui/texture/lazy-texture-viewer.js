@@ -1,10 +1,8 @@
 import * as React from 'react';
-import { createChunkLoader } from '../../core/chunk-require.js';
-import { usePluginSettings } from '../plugin-settings-hook.js';
-import { useLazyComponent } from '../use-lazy-component.js';
+import { loadTextureComponents, useLazyComponent } from '../lazy.js';
+import { usePluginSettings } from '../hooks.js';
 
 const h = React.createElement;
-const loadTextureComponents = createChunkLoader('./client.ui.texture.js');
 
 /**
  * Build a texture preview body that loads its implementation on first use.

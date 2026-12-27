@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { zoomAtCenter } from '../../src/ui/texture/texture-zoom.js';
+import { zoomAtCenter } from '../../src/ui/texture/texture-canvas.js';
 
 const view = { scale: 2, x: 10, y: -4 };
 zoomAtCenter(view, 4, 16);

@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import {
-  de,
-  en,
-  es,
-  fr,
-  ja,
-  pt,
-  ru,
-  zh,
-} from '../../src/ui/dictionaries.js';
+import { de } from '../../src/ui/dictionaries/de.js';
+import { en } from '../../src/ui/dictionaries/en.js';
+import { es } from '../../src/ui/dictionaries/es.js';
+import { fr } from '../../src/ui/dictionaries/fr.js';
+import { ja } from '../../src/ui/dictionaries/ja.js';
+import { pt } from '../../src/ui/dictionaries/pt.js';
+import { ru } from '../../src/ui/dictionaries/ru.js';
+import { zh } from '../../src/ui/dictionaries/zh.js';
 
 const languages = { de, en, es, fr, ja, pt, ru, zh };
 const expectedKeys = Object.keys(en).sort();

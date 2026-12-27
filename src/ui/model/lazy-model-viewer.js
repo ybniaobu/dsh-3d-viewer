@@ -1,11 +1,9 @@
 import * as React from 'react';
-import { createChunkLoader } from '../../core/chunk-require.js';
-import { usePluginSettings } from '../plugin-settings-hook.js';
-import { useLazyComponent } from '../use-lazy-component.js';
+import { loadModelComponents, useLazyComponent } from '../lazy.js';
+import { usePluginSettings } from '../hooks.js';
 import { LoadingPanel } from '../primitives.js';
 
 const h = React.createElement;
-const loadModelComponents = createChunkLoader('./client.ui.model.js');
 
 /**
  * Build a 3D preview body that loads its implementation on first use.

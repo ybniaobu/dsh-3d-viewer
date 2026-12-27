@@ -7,7 +7,7 @@ import {
   OrbitIcon,
   WireframeIcon,
 } from './icons.js';
-import { ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './options.js';
+import { ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './viewer-preferences.js';
 import { openPopover, trackPopover, useIsomorphicLayoutEffect } from './popover.js';
 import {
   LoadingPanel,
