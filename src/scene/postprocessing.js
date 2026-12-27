@@ -324,6 +324,13 @@ export function createPostProcessing({
     },
     vertexShader: POST_VERTEX_SHADER,
     fragmentShader: POST_FRAGMENT_SHADER,
+    // The output is composited over the already rendered, unprocessed ground.
+    // Its color is premultiplied by alpha, so use premultiplied normal blending
+    // without writing depth or clearing the shared canvas.
+    transparent: true,
+    premultipliedAlpha: true,
+    depthTest: false,
+    depthWrite: false,
   }));
   outputPass.material.toneMapped = false;
   outputPass.renderToScreen = true;

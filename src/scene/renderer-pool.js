@@ -15,8 +15,9 @@ export function createViewerRenderer() {
   try {
     return new WebGLRenderer({
       alpha: true,
-      // Scene MSAA comes from the EffectComposer target; the default
-      // framebuffer only receives the full-screen output pass.
+      // Scene MSAA comes from the EffectComposer target. The default
+      // framebuffer receives the direct ground pass and the final output
+      // overlay, so its own multisampling is unnecessary.
       antialias: false,
       powerPreference: 'high-performance',
       reversedDepthBuffer: true,

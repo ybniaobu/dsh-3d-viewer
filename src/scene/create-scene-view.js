@@ -10,7 +10,7 @@ import {
   updateClipPlanes,
 } from './camera.js';
 import { DEFAULT_ENVIRONMENT, createEnvironment, normalizeEnvironmentId } from './environment.js';
-import { createGround } from './ground.js';
+import { GROUND_LAYER, createGround } from './ground.js';
 import { createLighting } from './lighting.js';
 import { createMaterialController } from './materials.js';
 import { createPostProcessing } from './postprocessing.js';
@@ -311,6 +311,28 @@ export function createSceneView(host, object, stats, options = {}) {
     if (!disposed) emitCamera();
   }
 
+  /**
+   * Draw unprocessed ground first, then let post-processing blend the processed
+   * model over it. The output pass uses premultiplied alpha and the renderer
+   * must not clear the canvas between the two draws.
+   */
+  function renderFrame(delta) {
+    renderer.setRenderTarget(null);
+    renderer.clear(true, true, true);
+    const layers = camera.layers.mask;
+    const autoClear = renderer.autoClear;
+    camera.layers.set(GROUND_LAYER);
+    renderer.autoClear = false;
+    try {
+      renderer.render(scene, camera);
+      camera.layers.mask = layers;
+      post.render(delta);
+    } finally {
+      camera.layers.mask = layers;
+      renderer.autoClear = autoClear;
+    }
+  }
+
   loop = createRenderLoop((delta, timestamp) => {
     // The loading surface owns the panel until the first explicit paint, once
     // the environment and compiled programs are ready. In particular, the
@@ -319,7 +341,7 @@ export function createSceneView(host, object, stats, options = {}) {
     animation.update(delta, timestamp);
     if (animation.isPlaying()) renderer.shadowMap.needsUpdate = true;
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
-    post.render(delta);
+    renderFrame(delta);
   });
   cleanups.push(() => loop.dispose());
 
@@ -636,7 +658,7 @@ export function createSceneView(host, object, stats, options = {}) {
     renderer.shadowMap.needsUpdate = true;
     animation.update(0, performance.now());
     animation.prewarm();
-    post.render(0);
+    renderFrame(0);
     canvas.style.visibility = 'visible';
   }
 

@@ -20,6 +20,13 @@ const GRID_MINOR_HALF_WIDTH_RATIO = 0.016;
 const GRID_MAJOR_HALF_WIDTH_RATIO = 0.022;
 const GRID_TEXTURE_AA = 0.75;
 
+/**
+ * Dedicated camera layer for the ground. The model camera skips this layer so
+ * the ground never enters the post-processing chain, while the ground camera
+ * skips the model layer. The key light and its shadow camera include both.
+ */
+export const GROUND_LAYER = 31;
+
 const GRID_VERTEX_SHADER = `
 uniform float uCameraDistance;
 uniform float uMaxDimension;
@@ -227,6 +234,7 @@ export function createGround({
   const grid = new Mesh(gridGeometry, gridMaterial);
   grid.position.set(stats.center.x, floorY, stats.center.z);
   grid.renderOrder = 0;
+  grid.layers.set(GROUND_LAYER);
   scene.add(grid);
 
   const shadowGeometry = new PlaneGeometry(maxDimension * 20, maxDimension * 20);
@@ -241,6 +249,7 @@ export function createGround({
   shadowPlane.position.set(stats.center.x, floorY + maxDimension * 0.0002, stats.center.z);
   shadowPlane.receiveShadow = true;
   shadowPlane.renderOrder = 1;
+  shadowPlane.layers.set(GROUND_LAYER);
   scene.add(shadowPlane);
 
   function update(target, distance) {

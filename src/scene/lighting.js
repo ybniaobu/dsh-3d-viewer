@@ -1,4 +1,5 @@
 import { DirectionalLight, Vector3 } from 'three';
+import { GROUND_LAYER } from './ground.js';
 
 const KEY_OFFSET = new Vector3(-3.2, 5.0, 3.0);
 
@@ -18,6 +19,11 @@ export function createLighting({ scene, center, maxDimension, shadowMapSize = 20
 
   key.position.copy(center).addScaledVector(KEY_OFFSET, maxDimension);
   key.target.position.copy(center);
+  // The ground pass renders with its own camera layers. Keep the key visible
+  // there, and make its shadow camera explicitly include the model casters
+  // rather than inheriting the active camera's ground-only layer.
+  key.layers.enable(GROUND_LAYER);
+  key.shadow.camera.layers.enable(GROUND_LAYER);
   const shadowsEnabled = shadowMapSize > 0;
   key.castShadow = shadowsEnabled;
   if (shadowsEnabled) key.shadow.mapSize.set(shadowMapSize, shadowMapSize);
