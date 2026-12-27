@@ -152,6 +152,13 @@ const theme = container.querySelector('#dsh3ds-theme');
 assert.equal(theme.value, 'follow');
 assert.deepEqual([...theme.options].map((option) => option.value), ['follow', 'light', 'dark']);
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
+assert.equal(container.querySelector('[data-dsh3d-post-processing-advanced]'), null);
+assert.equal(quality.closest('fieldset'), null, 'rendering quality must be a top-level setting');
+assert.equal(
+  container.querySelector('#dsh3ds-post-processing').closest('fieldset'),
+  null,
+  'post-processing must be a top-level setting',
+);
 assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').getAttribute('aria-checked'), 'true');
 assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button must be removed');
 
@@ -287,13 +294,14 @@ assert.equal(postProcessing.value, 'default');
 assert.deepEqual([...postProcessing.options].map((option) => option.value), ['default', 'advanced']);
 await dispatchChange(postProcessing, 'advanced');
 assert.equal(calls.length, 18);
-assert.ok(container.querySelector('[data-dsh3d-post-processing-advanced]'));
+const postProcessingPanel = container.querySelector('[data-dsh3d-post-processing-advanced]');
+assert.equal(postProcessingPanel.tagName, 'FIELDSET');
 const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
 const exposure = container.querySelector('#dsh3ds-exposure');
 const ssao = container.querySelector('#dsh3ds-ssao');
 const bloom = container.querySelector('#dsh3ds-bloom');
 for (const effect of [toneMapping, exposure, ssao, bloom]) {
-  assert.ok(effect.closest('[data-dsh3d-quality]'), 'render effects must stay inside rendering quality');
+  assert.ok(effect.closest('[data-dsh3d-post-processing-advanced]'), 'render effects must stay inside post-processing');
 }
 assert.equal(toneMapping.value, 'aces');
 assert.deepEqual([...toneMapping.options].map((option) => option.value), ['aces', 'neutral', 'agx', 'reinhard']);

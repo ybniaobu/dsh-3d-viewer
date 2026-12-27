@@ -110,7 +110,6 @@ const SETTINGS_CSS = `
 .dsh3ds-advanced{display:flex;flex-direction:column;gap:15px;box-sizing:border-box;margin:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh3ds-advanced legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-group-title{margin:2px 0 -4px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
-.dsh3ds-group{display:flex;flex-direction:column;gap:15px}
 .dsh3ds-range-control{display:flex;flex:0 0 180px;width:180px;align-items:center;gap:8px;margin-left:auto}
 .dsh3ds-range{flex:1 1 auto;min-width:0;width:auto;accent-color:var(--dsw-alias-brand-primary)}
 .dsh3ds-value{flex:none;min-width:38px;font-variant-numeric:tabular-nums;font-size:12px;text-align:right;color:var(--dsw-alias-label-secondary)}
@@ -392,15 +391,9 @@ function SettingsForm({ pluginConfigForm, t }) {
   return h(React.Fragment, null,
     h('style', null, SETTINGS_CSS),
     h('div', { className: 'dsh3ds-root', 'data-dsh3d-settings': '' },
-      h('fieldset', {
-        className: 'dsh3ds-advanced',
-        'data-dsh3d-quality': '',
-        disabled: readOnly,
-      },
-      h('legend', null, t('settingsQuality')),
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
-          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-quality' }, t('settingsQualityMode')),
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-quality' }, t('settingsQuality')),
           h('p', { id: 'dsh3ds-quality-help', className: 'dsh3ds-help' }, t('settingsQualityHelp'))),
         h('select', {
           id: 'dsh3ds-quality',
@@ -417,10 +410,12 @@ function SettingsForm({ pluginConfigForm, t }) {
           },
         }, options.quality)),
       draft.renderQuality === 'custom'
-        ? h('div', {
-          className: 'dsh3ds-group',
+        ? h('fieldset', {
+          className: 'dsh3ds-advanced',
           'data-dsh3d-advanced': '',
+          disabled: readOnly,
         },
+        h('legend', null, t('settingsCustomTitle')),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-msaa' }, t('settingsMsaa')),
@@ -469,10 +464,12 @@ function SettingsForm({ pluginConfigForm, t }) {
           }),
         }, options.postProcessing)),
       draft.postProcessingMode === 'advanced'
-        ? h('div', {
-          className: 'dsh3ds-group',
+        ? h('fieldset', {
+          className: 'dsh3ds-advanced',
           'data-dsh3d-post-processing-advanced': '',
+          disabled: readOnly,
         },
+        h('legend', null, t('settingsPostProcessingAdvancedTitle')),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-tone-mapping' }, t('settingsToneMapping')),
@@ -523,7 +520,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             'aria-describedby': 'dsh3ds-bloom-help',
             onChange: (event) => update({ bloom: event.target.value }),
           }, options.effectLevels)))
-        : null),
+        : null,
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-memory-mode' }, t('settingsMemoryBudget')),
