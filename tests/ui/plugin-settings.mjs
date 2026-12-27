@@ -230,6 +230,7 @@ assert.deepEqual(saved, {
   documentCacheBudget: 'auto',
   textureWorkerCount: 1,
   memoryCustomTouched: true,
+  postProcessingMode: 'default',
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'medium',
@@ -276,6 +277,17 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   memoryCustomTouched: false,
 }, 'render quality reset must restore the device MSAA and shadow profile');
 
+assert.equal(
+  container.querySelector('#dsh3ds-tone-mapping'),
+  null,
+  'default post-processing mode must hide the advanced effect controls',
+);
+const postProcessing = container.querySelector('#dsh3ds-post-processing');
+assert.equal(postProcessing.value, 'default');
+assert.deepEqual([...postProcessing.options].map((option) => option.value), ['default', 'advanced']);
+await dispatchChange(postProcessing, 'advanced');
+assert.equal(calls.length, 18);
+assert.ok(container.querySelector('[data-dsh3d-post-processing-advanced]'));
 const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
 const exposure = container.querySelector('#dsh3ds-exposure');
 const ssao = container.querySelector('#dsh3ds-ssao');
@@ -295,7 +307,7 @@ await dispatchChange(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
 await dispatchChange(ssao, 'high');
 await dispatchChange(bloom, 'low');
-assert.equal(calls.length, 21);
+assert.equal(calls.length, 22);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
   renderQuality: 'custom',
@@ -308,6 +320,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   documentCacheBudget: 64,
   textureWorkerCount: 2,
   memoryCustomTouched: false,
+  postProcessingMode: 'advanced',
   toneMapping: 'agx',
   exposure: 1.25,
   ssao: 'high',

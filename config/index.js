@@ -23,6 +23,7 @@ import {
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
   MSAA_OPTIONS,
+  POST_PROCESSING_MODES,
   PREVIEW_CACHE_BUDGETS,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
@@ -41,6 +42,9 @@ import {
 export const Config = Schema.object({
   renderQuality: Schema.union([...QUALITY_MODES]).default('auto')
     .description('Rendering quality used for model previews.')
+    .volatile(),
+  postProcessingMode: Schema.union([...POST_PROCESSING_MODES]).default('default')
+    .description('Post-processing mode. Default uses built-in image effects. Advanced exposes tone mapping, exposure, SSAO, and Bloom.')
     .volatile(),
   appearanceTheme: Schema.union([...APPEARANCE_THEMES]).default('follow')
     .description('Light or dark appearance of model and texture previews. Follow uses the DSH theme.')

@@ -1,6 +1,7 @@
 import {
   APPEARANCE_THEMES,
   EXPOSURE_RANGE,
+  POST_PROCESSING_MODES,
   RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
   TONE_MAPPING_MODES,
@@ -17,6 +18,7 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
   ...normalizeMemoryBudgetSettings({}),
   appearanceTheme: 'follow',
   rememberAppearance: true,
+  postProcessingMode: 'default',
   toneMapping: RENDER_EFFECT_DEFAULTS.toneMapping,
   exposure: RENDER_EFFECT_DEFAULTS.exposure,
   ssao: RENDER_EFFECT_DEFAULTS.ssao,
@@ -64,12 +66,36 @@ export function normalizePluginSettings(value) {
     rememberAppearance: typeof source.rememberAppearance === 'boolean'
       ? source.rememberAppearance
       : DEFAULT_PLUGIN_SETTINGS.rememberAppearance,
+    postProcessingMode: POST_PROCESSING_MODES.includes(source.postProcessingMode)
+      ? source.postProcessingMode
+      : DEFAULT_PLUGIN_SETTINGS.postProcessingMode,
     toneMapping: TONE_MAPPING_MODES.includes(source.toneMapping)
       ? source.toneMapping
       : RENDER_EFFECT_DEFAULTS.toneMapping,
     exposure,
     ssao: normalizeEffectLevel(source.ssao, RENDER_EFFECT_DEFAULTS.ssao),
     bloom: normalizeEffectLevel(source.bloom, RENDER_EFFECT_DEFAULTS.bloom),
+  };
+}
+
+/**
+ * Resolve the image effects that should be applied to a preview.
+ *
+ * The stored advanced values remain available when switching back to default.
+ * Default mode applies the built-in look, while advanced mode applies the
+ * configured tone mapping, exposure, SSAO, and Bloom levels.
+ *
+ * @param {unknown} value Plugin configuration.
+ * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'off' | 'low' | 'medium' | 'high', bloom: 'off' | 'low' | 'medium' | 'high' }} Active image effects.
+ */
+export function resolveRenderEffects(value) {
+  const settings = normalizePluginSettings(value);
+  if (settings.postProcessingMode !== 'advanced') return { ...RENDER_EFFECT_DEFAULTS };
+  return {
+    toneMapping: settings.toneMapping,
+    exposure: settings.exposure,
+    ssao: settings.ssao,
+    bloom: settings.bloom,
   };
 }
 
@@ -87,6 +113,7 @@ export function samePluginSettings(left, right) {
     && left.memoryCustomTouched === right.memoryCustomTouched
     && left.appearanceTheme === right.appearanceTheme
     && left.rememberAppearance === right.rememberAppearance
+    && left.postProcessingMode === right.postProcessingMode
     && left.toneMapping === right.toneMapping
     && left.exposure === right.exposure
     && left.ssao === right.ssao

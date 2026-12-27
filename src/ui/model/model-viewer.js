@@ -11,7 +11,7 @@ import { en } from '../dictionaries/en.js';
 import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../lazy.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
-import { normalizePluginSettings } from '../../plugin-settings.js';
+import { normalizePluginSettings, resolveRenderEffects } from '../../plugin-settings.js';
 import { usePluginSettings, useViewerLocale } from '../hooks.js';
 
 const h = React.createElement;
@@ -352,6 +352,7 @@ function ModelViewer(props) {
 
         const current = settingsRef.current;
         const pluginSettings = normalizePluginSettings(pluginSettingsRef.current?.());
+        const renderEffects = resolveRenderEffects(pluginSettings);
         let textureDirty = false;
         assets?.onTextureLoad(() => {
           if (disposed) return;
@@ -364,10 +365,10 @@ function ModelViewer(props) {
           renderQuality: pluginSettings.renderQuality,
           msaaSamples: pluginSettings.msaaSamples,
           shadowMapSize: pluginSettings.shadowMapSize,
-          toneMapping: pluginSettings.toneMapping,
-          exposure: pluginSettings.exposure,
-          ssao: pluginSettings.ssao,
-          bloom: pluginSettings.bloom,
+          toneMapping: renderEffects.toneMapping,
+          exposure: renderEffects.exposure,
+          ssao: renderEffects.ssao,
+          bloom: renderEffects.bloom,
           textureMemoryBytes: memory.textureMemoryBytes,
           textureMaxDimension: memory.textureMaxDimension,
           onEnvironmentApplied: (id) => {

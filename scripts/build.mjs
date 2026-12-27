@@ -265,9 +265,9 @@ const SIZE_BUDGETS = Object.freeze({
   'client.textures.tga.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.locales.de.js': { raw: 8 * 1024, gzip: 4 * 1024 },
   'client.locales.es.js': { raw: 8 * 1024, gzip: 4 * 1024 },
-  'client.locales.fr.js': { raw: 8 * 1024, gzip: 4 * 1024 },
+  'client.locales.fr.js': { raw: 9 * 1024, gzip: 4 * 1024 },
   'client.locales.ja.js': { raw: 14 * 1024, gzip: 5 * 1024 },
-  'client.locales.pt.js': { raw: 8 * 1024, gzip: 4 * 1024 },
+  'client.locales.pt.js': { raw: 9 * 1024, gzip: 4 * 1024 },
   'client.locales.ru.js': { raw: 22 * 1024, gzip: 6 * 1024 },
 });
 const TOTAL_SIZE_BUDGET = Object.freeze({

@@ -88,6 +88,7 @@ function makeProps(extra = {}) {
       modelFileLimit: 512,
       documentCacheBudget: 0,
       textureWorkerCount: 1,
+      postProcessingMode: 'advanced',
       toneMapping: 'agx',
       exposure: 1.25,
       ssao: 'high',

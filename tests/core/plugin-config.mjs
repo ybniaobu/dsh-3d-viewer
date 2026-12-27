@@ -4,6 +4,7 @@ import {
   DEFAULT_PLUGIN_SETTINGS,
   SETTINGS_ENTRY_ID,
   normalizePluginSettings,
+  resolveRenderEffects,
 } from '../../src/plugin-settings.js';
 import {
   APPEARANCE_THEMES,
@@ -12,6 +13,7 @@ import {
   EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MSAA_OPTIONS,
+  POST_PROCESSING_MODES,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
@@ -27,10 +29,12 @@ assert.deepEqual(MSAA_OPTIONS, [0, 2, 4, 8]);
 assert.deepEqual(SHADOW_MAP_SIZES, [0, 512, 1024, 2048, 4096]);
 assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
+assert.deepEqual(POST_PROCESSING_MODES, ['default', 'advanced']);
 assert.deepEqual(RENDER_EFFECT_LEVELS, ['off', 'low', 'medium', 'high']);
 
 const defaults = Config({});
 assert.equal(defaults.renderQuality.get(), 'auto');
+assert.equal(defaults.postProcessingMode.get(), 'default');
 assert.equal(defaults.appearanceTheme.get(), 'follow');
 assert.equal(defaults.rememberAppearance.get(), true);
 assert.equal(defaults.maxPixelRatio, undefined, 'maximum pixel ratio must not be user-configurable');
@@ -51,6 +55,7 @@ assert.equal(defaults.bloom.get(), 'off');
 
 const configured = Config({
   renderQuality: 'custom',
+  postProcessingMode: 'advanced',
   appearanceTheme: 'dark',
   rememberAppearance: false,
   msaaSamples: 8,
@@ -69,6 +74,7 @@ const configured = Config({
   bloom: 'low',
 });
 assert.equal(configured.renderQuality.get(), 'custom');
+assert.equal(configured.postProcessingMode.get(), 'advanced');
 assert.equal(configured.appearanceTheme.get(), 'dark');
 assert.equal(configured.rememberAppearance.get(), false);
 assert.equal(configured.msaaSamples.get(), 8);
@@ -88,12 +94,13 @@ assert.equal(configured.bloom.get(), 'low');
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
-  17,
+  18,
   'every configurable field must be volatile so the DSH Settings form exposes it',
 );
 
 for (const value of [
   { renderQuality: 'ultra' },
+  { postProcessingMode: 'custom' },
   { appearanceTheme: 'midnight' },
   { rememberAppearance: 'yes' },
   { msaaSamples: 3 },
@@ -118,6 +125,7 @@ assert.deepEqual(normalizePluginSettings(null), {
 });
 assert.deepEqual(normalizePluginSettings({
   renderQuality: 'custom',
+  postProcessingMode: 'advanced',
   appearanceTheme: 'light',
   rememberAppearance: false,
   maxPixelRatio: 3,
@@ -137,6 +145,7 @@ assert.deepEqual(normalizePluginSettings({
   bloom: 'low',
 }), {
   renderQuality: 'custom',
+  postProcessingMode: 'advanced',
   appearanceTheme: 'light',
   rememberAppearance: false,
   msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
@@ -154,6 +163,23 @@ assert.deepEqual(normalizePluginSettings({
   ssao: 'high',
   bloom: 'low',
 });
+
+const advancedEffects = {
+  toneMapping: 'agx',
+  exposure: 1.5,
+  ssao: 'high',
+  bloom: 'high',
+};
+assert.deepEqual(
+  resolveRenderEffects({ postProcessingMode: 'default', ...advancedEffects }),
+  RENDER_EFFECT_DEFAULTS,
+  'default mode must use the built-in image effects',
+);
+assert.deepEqual(
+  resolveRenderEffects({ postProcessingMode: 'advanced', ...advancedEffects }),
+  advancedEffects,
+  'advanced mode must use the configured image effects',
+);
 
 console.log('DSH plugin configuration schema verified:', {
   defaults: normalizePluginSettings(null),
