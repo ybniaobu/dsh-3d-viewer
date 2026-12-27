@@ -84,7 +84,6 @@ Large files and the first environment switch may take a few seconds. If no previ
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
-- Preview images are cached by resource address, file version, and format. The cache keeps at most four entries. Its byte budget follows the device tier: 64 MiB on low-memory devices, 128 MiB on balanced devices, and 256 MiB on high-end devices.
 
 ## Development
 
