@@ -195,24 +195,19 @@ export function createSceneView(host, object, stats, options = {}) {
   const cameraListeners = new Set();
   const cameraState = { x: 0, y: 0, z: 0, w: 1 };
   let animationTickState = null;
-  const notifyAnimationListener = (listener) => {
-    try {
-      listener(animationTickState);
-    } catch (error) {
-      console.error('[dsh-3d-viewer] Animation listener failed.', error);
-    }
-  };
-  const notifyCameraListener = (listener) => {
-    try {
-      listener(cameraState);
-    } catch (error) {
-      console.error('[dsh-3d-viewer] Camera listener failed.', error);
+  const notifyListeners = (listeners, state, label) => {
+    for (const listener of listeners) {
+      try {
+        listener(state);
+      } catch (error) {
+        console.error(`[dsh-3d-viewer] ${label} listener failed.`, error);
+      }
     }
   };
   const animation = createAnimationController(object, {
     onTick(state) {
       animationTickState = state;
-      animationListeners.forEach(notifyAnimationListener);
+      notifyListeners(animationListeners, state, 'Animation');
     },
   });
   cleanups.push(() => animation.dispose());
@@ -252,9 +247,9 @@ export function createSceneView(host, object, stats, options = {}) {
   let renderEnabled = false;
   let onScreen = true;
   let cameraFrame = 0;
-  let lastWidth = 0;
-  let lastHeight = 0;
-  let lastPixelRatio = 0;
+  let lastWidth = initialWidth;
+  let lastHeight = initialHeight;
+  let lastPixelRatio = initialPixelRatio;
   let resizeObserver;
   let intersectionObserver;
 
@@ -282,7 +277,7 @@ export function createSceneView(host, object, stats, options = {}) {
     cameraState.y = quaternion.y;
     cameraState.z = quaternion.z;
     cameraState.w = quaternion.w;
-    cameraListeners.forEach(notifyCameraListener);
+    notifyListeners(cameraListeners, cameraState, 'Camera');
   }
 
   function scheduleCamera() {
@@ -541,24 +536,22 @@ export function createSceneView(host, object, stats, options = {}) {
     }
   }
 
-  function subscribeAnimation(listener) {
+  function subscribe(listeners, listener, announce) {
     if (typeof listener !== 'function' || disposed) return () => {};
 
-    animationListeners.add(listener);
-    listener(animation.snapshot());
+    listeners.add(listener);
+    announce();
     return () => {
-      animationListeners.delete(listener);
+      listeners.delete(listener);
     };
   }
 
-  function subscribeCamera(listener) {
-    if (typeof listener !== 'function' || disposed) return () => {};
+  function subscribeAnimation(listener) {
+    return subscribe(animationListeners, listener, () => listener(animation.snapshot()));
+  }
 
-    cameraListeners.add(listener);
-    emitCamera();
-    return () => {
-      cameraListeners.delete(listener);
-    };
+  function subscribeCamera(listener) {
+    return subscribe(cameraListeners, listener, emitCamera);
   }
 
   function reset() {
@@ -611,18 +604,7 @@ export function createSceneView(host, object, stats, options = {}) {
     options.onContextLost?.();
   }
 
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    if (cameraFrame !== 0) {
-      cancelAnimationFrame(cameraFrame);
-      cameraFrame = 0;
-    }
-    clearEnvironmentTimer();
-    resolveEnvironmentReady();
-
-    loop.dispose();
-    stopTheme();
+  function detachView() {
     resizeObserver?.disconnect();
     intersectionObserver?.disconnect();
     window.removeEventListener('resize', resize);
@@ -635,6 +617,21 @@ export function createSceneView(host, object, stats, options = {}) {
     canvas.removeEventListener('webglcontextlost', handleContextLost);
     animationListeners.clear();
     cameraListeners.clear();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    if (cameraFrame !== 0) {
+      cancelAnimationFrame(cameraFrame);
+      cameraFrame = 0;
+    }
+    clearEnvironmentTimer();
+    resolveEnvironmentReady();
+
+    loop.dispose();
+    stopTheme();
+    detachView();
 
     animation.dispose();
     materials.dispose();
@@ -654,18 +651,7 @@ export function createSceneView(host, object, stats, options = {}) {
   cleanups.push(() => {
     if (cameraFrame !== 0) cancelAnimationFrame(cameraFrame);
     clearEnvironmentTimer();
-    resizeObserver?.disconnect();
-    intersectionObserver?.disconnect();
-    window.removeEventListener('resize', resize);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    controls.removeEventListener('change', onControlsChange);
-    controls.removeEventListener('start', onControlsStart);
-    controls.removeEventListener('end', onControlsEnd);
-    canvas.removeEventListener('keydown', onKeyDown);
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('webglcontextlost', handleContextLost);
-    animationListeners.clear();
-    cameraListeners.clear();
+    detachView();
   });
 
   controls.addEventListener('change', onControlsChange);
@@ -692,12 +678,10 @@ export function createSceneView(host, object, stats, options = {}) {
     intersectionObserver.observe(host);
   }
 
-  resize();
   frameModel(camera, controls, stats, maxDimension);
   syncView();
   loop.setActive(onScreen && !document.hidden);
-  if (autoRotate || animation.isPlaying()) loop.start();
-  else loop.invalidate();
+  loop.invalidate();
 
   return {
     animations: animation.animations,

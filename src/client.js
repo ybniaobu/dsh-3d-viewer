@@ -24,6 +24,10 @@ const EXTRA_LOCALE_CHUNKS = Object.freeze({
   pt: './client.locales.pt.js',
   ru: './client.locales.ru.js',
 });
+const PREVIEW_GROUPS = [
+  [FORMAT_ENTRIES, createLazyModelViewer],
+  [TEXTURE_FORMAT_ENTRIES, createLazyTextureViewer],
+];
 
 export const inject = [
   'documentPreviews',
@@ -258,29 +262,19 @@ export async function apply(ctx) {
     void ensureLocaleDictionary(ctx, active, activation);
   }
 
-  for (const entry of FORMAT_ENTRIES) {
-    registerPreview(
-      ctx,
-      t,
-      entry,
-      createLazyModelViewer(entry.format),
-      getPluginSettings,
-      subscribePluginSettings,
-      getLocale,
-      subscribeLocale,
-    );
-  }
-  for (const entry of TEXTURE_FORMAT_ENTRIES) {
-    registerPreview(
-      ctx,
-      t,
-      entry,
-      createLazyTextureViewer(entry.format),
-      getPluginSettings,
-      subscribePluginSettings,
-      getLocale,
-      subscribeLocale,
-    );
+  for (const [entries, createViewer] of PREVIEW_GROUPS) {
+    for (const entry of entries) {
+      registerPreview(
+        ctx,
+        t,
+        entry,
+        createViewer(entry.format),
+        getPluginSettings,
+        subscribePluginSettings,
+        getLocale,
+        subscribeLocale,
+      );
+    }
   }
   ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config',

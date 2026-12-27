@@ -23,6 +23,27 @@ export function collectMaterials(material, materials) {
 }
 
 /**
+ * Add every texture referenced by one material's own properties.
+ *
+ * @param {object} material Material instance.
+ * @param {Set<object>} textures Accumulating texture set.
+ * @returns {void}
+ */
+export function collectMaterialTextures(material, textures) {
+  for (const key in material) {
+    if (!Object.prototype.hasOwnProperty.call(material, key)) continue;
+    const value = material[key];
+    if (value?.isTexture === true) {
+      textures.add(value);
+    } else if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (entry?.isTexture === true) textures.add(entry);
+      }
+    }
+  }
+}
+
+/**
  * Reject textures that exceed the decoded resource ceiling.
  *
  * The loaders already wait for every texture, so image dimensions and raw
@@ -50,17 +71,7 @@ export function validateModelTextures(
   });
 
   for (const material of materials) {
-    for (const key in material) {
-      if (!Object.prototype.hasOwnProperty.call(material, key)) continue;
-      const value = material[key];
-      if (value?.isTexture === true) {
-        textures.add(value);
-      } else if (Array.isArray(value)) {
-        for (const entry of value) {
-          if (entry?.isTexture === true) textures.add(entry);
-        }
-      }
-    }
+    collectMaterialTextures(material, textures);
   }
 
   if (textures.size > MAX_TEXTURE_COUNT) {

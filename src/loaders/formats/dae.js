@@ -6,6 +6,7 @@ import {
   decodeText,
   isLocalPath,
   mimeOf,
+  raceAbort,
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
@@ -328,17 +329,7 @@ function trackColladaTextures(assets) {
   return {
     async wait(signal) {
       if (!started || signal?.aborted === true) return;
-      let stopWaiting;
-      const aborted = new Promise((resolve) => {
-        stopWaiting = resolve;
-        signal?.addEventListener('abort', resolve, { once: true });
-        if (signal?.aborted === true) resolve();
-      });
-      try {
-        await Promise.race([loaded, aborted]);
-      } finally {
-        signal?.removeEventListener('abort', stopWaiting);
-      }
+      await raceAbort(loaded, signal);
     },
   };
 }

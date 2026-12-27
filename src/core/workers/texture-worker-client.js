@@ -17,6 +17,16 @@ import { asyncChunk } from '../chunk-require.js';
 const WORKER_CHUNK = './client.textures.worker.js';
 const MAX_WORKER_COUNT = 2;
 const SHARED_STATE_KEY = Symbol.for('dsh3d.texture-worker-pool.v1');
+const TEXTURE_CHANNELS = new Map([
+  [RGBAFormat, 4],
+  [RGFormat, 2],
+  [RedFormat, 1],
+]);
+const TEXTURE_TYPES = new Map([
+  [FloatType, { bytes: 4, ArrayType: Float32Array }],
+  [HalfFloatType, { bytes: 2, ArrayType: Uint16Array }],
+  [UnsignedByteType, { bytes: 1, ArrayType: Uint8Array }],
+]);
 
 /**
  * The host and each lazy format bundle contain their own copy of this module.
@@ -294,24 +304,12 @@ function textureFromPayload(format, payload) {
   const textureFormat = payload.format ?? RGBAFormat;
   const isTga = format === 'tga';
   const textureType = payload.type ?? (isTga ? UnsignedByteType : HalfFloatType);
-  const channels = textureFormat === RGBAFormat
-    ? 4
-    : textureFormat === RGFormat
-      ? 2
-      : textureFormat === RedFormat
-        ? 1
-        : 0;
-  const bytesPerChannel = textureType === FloatType
-    ? 4
-    : textureType === HalfFloatType
-      ? 2
-      : textureType === UnsignedByteType
-        ? 1
-        : 0;
-  if (channels === 0 || bytesPerChannel === 0) {
+  const channels = TEXTURE_CHANNELS.get(textureFormat) ?? 0;
+  const type = TEXTURE_TYPES.get(textureType);
+  if (channels === 0 || type === undefined) {
     throw new Error('The texture worker returned an unsupported texture format.');
   }
-  const expectedBytes = payload.width * payload.height * channels * bytesPerChannel;
+  const expectedBytes = payload.width * payload.height * channels * type.bytes;
   if (!(payload.data instanceof ArrayBuffer) || payload.data.byteLength !== expectedBytes) {
     throw new Error('The texture worker returned an invalid pixel buffer.');
   }
@@ -319,13 +317,8 @@ function textureFromPayload(format, payload) {
     throw new Error('The decoded texture exceeds the preview byte limit.');
   }
 
-  const ArrayType = textureType === FloatType
-    ? Float32Array
-    : textureType === UnsignedByteType
-      ? Uint8Array
-      : Uint16Array;
   const texture = new DataTexture(
-    new ArrayType(payload.data),
+    new type.ArrayType(payload.data),
     payload.width,
     payload.height,
     textureFormat,

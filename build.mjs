@@ -9,6 +9,26 @@ const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const bundlePath = resolve(root, '.build/client.bundle.cjs');
 const distDir = resolve(root, 'dist');
 const TARGETS = ['chrome120', 'edge120'];
+const VERSION_DEFINE = { __DSH3D_VIEWER_VERSION__: JSON.stringify(pkg.version) };
+
+async function buildBundle({ entry, outfile, format = 'cjs', external, define, plugins }) {
+  return (await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: [resolve(root, entry)],
+    bundle: true,
+    format,
+    platform: 'browser',
+    target: TARGETS,
+    external,
+    define,
+    plugins,
+    minify: true,
+    legalComments: 'none',
+    logLevel: 'warning',
+    metafile: true,
+    outfile,
+  })).metafile;
+}
 
 await mkdir(dirname(bundlePath), { recursive: true });
 await rm(distDir, { recursive: true, force: true });
@@ -18,24 +38,13 @@ const metafiles = {};
 // Use the JS API rather than node_modules/esbuild/bin/esbuild: that path is a
 // JS shim on Windows but the native binary on Linux, so spawning it with node
 // fails in CI. The API resolves the platform binary itself.
-metafiles.entry = (await esbuild.build({
-  absWorkingDir: root,
-  entryPoints: [resolve(root, 'src/client.js')],
-  bundle: true,
-  format: 'cjs',
-  platform: 'browser',
-  target: TARGETS,
-  external: ['react'],
-  minify: true,
-  legalComments: 'none',
-  logLevel: 'warning',
-  define: {
-    // The HDRI route URL carries this, so an upgrade never reuses a cached file.
-    __DSH3D_VIEWER_VERSION__: JSON.stringify(pkg.version),
-  },
+metafiles.entry = await buildBundle({
+  entry: 'src/client.js',
   outfile: bundlePath,
-  metafile: true,
-})).metafile;
+  external: ['react'],
+  // The HDRI route URL carries this, so an upgrade never reuses a cached file.
+  define: VERSION_DEFINE,
+});
 
 const code = (await readFile(bundlePath, 'utf8')).trimEnd();
 const wrapped = `/*! dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in index.js. See THIRD_PARTY_NOTICES.md for third-party licenses. */
@@ -57,22 +66,11 @@ console.log(`Built dist/client.js (${Buffer.byteLength(wrapped)} bytes) for ${pk
 // The heavy 3D/texture runtime is loaded only when a preview opens. It owns
 // Three and installs the bridge consumed by the lazy format chunks.
 const runtimeBundle = resolve(root, '.build/runtime.cjs');
-metafiles.runtime = (await esbuild.build({
-  absWorkingDir: root,
-  entryPoints: [resolve(root, 'src/runtime.js')],
-  bundle: true,
-  format: 'cjs',
-  platform: 'browser',
-  target: TARGETS,
-  minify: true,
-  legalComments: 'none',
-  logLevel: 'warning',
-  define: {
-    __DSH3D_VIEWER_VERSION__: JSON.stringify(pkg.version),
-  },
+metafiles.runtime = await buildBundle({
+  entry: 'src/runtime.js',
   outfile: runtimeBundle,
-  metafile: true,
-})).metafile;
+  define: VERSION_DEFINE,
+});
 const runtimeCode = (await readFile(runtimeBundle, 'utf8')).trimEnd();
 const runtimeName = 'client.runtime.js';
 const runtimeWrapped = `/*! dsh-3d-viewer runtime chunk | bundles Three.js, scene, and texture preview support (MIT). See THIRD_PARTY_NOTICES.md. */
@@ -94,19 +92,10 @@ console.log(`Built dist/${runtimeName} (${Buffer.byteLength(runtimeWrapped)} byt
 // preview pass, but not the 3D scene runtime. Keep this a separate small
 // chunk so opening a texture never downloads the full model renderer.
 const textureRuntimeBundle = resolve(root, '.build/texture-runtime.cjs');
-metafiles.textureRuntime = (await esbuild.build({
-  absWorkingDir: root,
-  entryPoints: [resolve(root, 'src/texture-runtime.js')],
-  bundle: true,
-  format: 'cjs',
-  platform: 'browser',
-  target: TARGETS,
-  minify: true,
-  legalComments: 'none',
-  logLevel: 'warning',
-  metafile: true,
+metafiles.textureRuntime = await buildBundle({
+  entry: 'src/texture-runtime.js',
   outfile: textureRuntimeBundle,
-})).metafile;
+});
 const textureRuntimeCode = (await readFile(textureRuntimeBundle, 'utf8')).trimEnd();
 const textureRuntimeName = 'client.texture-runtime.js';
 const textureRuntimeWrapped = `/*! dsh-3d-viewer texture runtime chunk | bundles texture decoders and the WebGL preview pass. See THIRD_PARTY_NOTICES.md. */
@@ -135,20 +124,11 @@ async function buildModuleChunk({
   comment,
 }) {
   const chunkBundle = resolve(root, `.build/chunk-${name}.cjs`);
-  const chunkResult = await esbuild.build({
-    absWorkingDir: root,
-    entryPoints: [resolve(root, entry)],
-    bundle: true,
-    format: 'cjs',
-    platform: 'browser',
-    target: TARGETS,
+  const chunkMetafile = await buildBundle({
+    entry,
+    outfile: chunkBundle,
     external,
     plugins,
-    minify: true,
-    legalComments: 'none',
-    logLevel: 'warning',
-    metafile: true,
-    outfile: chunkBundle,
   });
 
   const chunkCode = (await readFile(chunkBundle, 'utf8')).trimEnd();
@@ -170,7 +150,7 @@ ${chunkCode}
 `;
   await writeFile(resolve(distDir, chunkName), chunkWrapped);
   console.log(`Built dist/${chunkName} (${Buffer.byteLength(chunkWrapped)} bytes) for ${pkg.name}.`);
-  return chunkResult.metafile;
+  return chunkMetafile;
 }
 
 const CHUNK_ENTRIES = Object.freeze({
@@ -229,16 +209,10 @@ for (const [name, definition] of Object.entries(AUX_CHUNK_ENTRIES)) {
 // standalone worker bundle; the preview creates a Blob worker from its source
 // string and falls back to the main-thread decoders when workers are blocked.
 const workerBundle = resolve(root, '.build/tex-worker.iife.js');
-metafiles.worker = (await esbuild.build({
-  absWorkingDir: root,
-  entryPoints: [resolve(root, 'src/loaders/chunks/tex-worker.js')],
-  bundle: true,
+metafiles.worker = await buildBundle({
+  entry: 'src/loaders/chunks/tex-worker.js',
+  outfile: workerBundle,
   format: 'iife',
-  platform: 'browser',
-  target: TARGETS,
-  minify: true,
-  legalComments: 'none',
-  logLevel: 'warning',
   // EXRLoader/HDRLoader/TGALoader only need Three's core classes. Resolving `three` to
   // three.core.js keeps WebGLRenderer and the rest of the browser build out of
   // this worker, cutting the lazy worker by more than half.
@@ -250,9 +224,7 @@ metafiles.worker = (await esbuild.build({
       }));
     },
   }],
-  outfile: workerBundle,
-  metafile: true,
-})).metafile;
+});
 const workerCode = (await readFile(workerBundle, 'utf8')).trimEnd();
 const workerName = 'client.textures.worker.js';
 const workerWrapped = `/*! dsh-3d-viewer EXR/HDR/TGA worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md. */

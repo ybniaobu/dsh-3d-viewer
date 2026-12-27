@@ -209,6 +209,28 @@ function ModelViewer(props) {
       }
     };
 
+    const settleFailure = (error) => {
+      rendererRef.current?.failed?.(error);
+      release();
+      host.replaceChildren();
+      viewRef.current = null;
+      setRuntime(errorState(error));
+    };
+
+    const fail = (error) => {
+      if (disposed) return;
+      disposed = true;
+      controller.abort();
+      stopWatchdog();
+      settleFailure(error);
+    };
+
+    const ensureActive = () => {
+      if (!disposed) return true;
+      release();
+      return false;
+    };
+
     const timeoutError = () => {
       const error = new ViewerError(
         'timeout',
@@ -226,15 +248,7 @@ function ModelViewer(props) {
 
     const failForTimeout = () => {
       if (disposed) return;
-      disposed = true;
-      controller.abort();
-      stopWatchdog();
-      const error = timeoutError();
-      rendererRef.current?.failed?.(error);
-      release();
-      host.replaceChildren();
-      viewRef.current = null;
-      setRuntime(errorState(error));
+      fail(timeoutError());
     };
 
     watchdog = setTimeout(failForTimeout, MODEL_LOAD_TIMEOUT_MS);
@@ -357,15 +371,7 @@ function ModelViewer(props) {
           onContextLost: () => {
             if (disposed) return;
             if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
-              const error = new ViewerError('context', tRef.current('webglContextLost'));
-              disposed = true;
-              controller.abort();
-              stopWatchdog();
-              rendererRef.current?.failed?.(error);
-              release();
-              host.replaceChildren();
-              viewRef.current = null;
-              setRuntime(errorState(error));
+              fail(new ViewerError('context', tRef.current('webglContextLost')));
               return;
             }
             contextLossRetriesRef.current += 1;
@@ -386,10 +392,7 @@ function ModelViewer(props) {
         if (textureDirty) view.invalidate();
         applyViewSettings(view, current);
 
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         // Wait for the IBL before the first visible frame. The environment is
         // the dominant light source for PBR materials; painting before it
@@ -398,25 +401,16 @@ function ModelViewer(props) {
         await view.environmentReady;
         assertWithinDeadline();
 
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         await view.warmup();
         assertWithinDeadline();
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         // Paint the first visible frame from warm programs, with IBL in place.
         view.paint();
 
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         viewRef.current = view;
         stopWatchdog();
@@ -431,14 +425,10 @@ function ModelViewer(props) {
         if (disposed || controller.signal.aborted) return;
 
         stopWatchdog();
-        rendererRef.current?.failed?.(error);
-        release();
         // createSceneView appends its canvas before it can fail; never leave a
         // half-initialized stage behind. A superseded effect must not clear the
         // replacement viewer's canvas (its cleanup already ran).
-        host.replaceChildren();
-        viewRef.current = null;
-        setRuntime(errorState(error));
+        settleFailure(error);
       }
     };
 

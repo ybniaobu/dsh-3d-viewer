@@ -2,6 +2,7 @@ import * as React from 'react';
 import { createChunkLoader } from '../../core/chunk-require.js';
 import { usePluginSettings } from '../plugin-settings-hook.js';
 import { useLazyComponent } from '../use-lazy-component.js';
+import { LoadingPanel } from '../primitives.js';
 
 const h = React.createElement;
 const loadModelComponents = createChunkLoader('./client.ui.model.js');
@@ -43,23 +44,6 @@ export function createLazyModelViewer(format) {
       'data-dsh3d-status': failure ? 'error' : 'loading',
     }, failure
       ? h('div', { className: 'dsh3dv-panel' }, t('errorTitle'))
-      : h('div', {
-        className: 'dsh3dv-panel dsh3dv-panel--loading',
-        role: 'status',
-        'aria-live': 'polite',
-      },
-      h('span', { className: 'dsh3dv-spinner', 'aria-hidden': true },
-        h('svg', { className: 'dsh3dv-spinner-ring', viewBox: '0 0 16 16' },
-          h('circle', {
-            cx: 8,
-            cy: 8,
-            r: 6,
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 2,
-            strokeLinecap: 'round',
-            strokeDasharray: '28 10',
-          }))),
-      h('span', null, t('loading')))));
+      : h(LoadingPanel, { label: t('loading') })));
   };
 }

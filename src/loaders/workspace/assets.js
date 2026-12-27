@@ -1,5 +1,5 @@
 import { Cache, LoadingManager } from 'three';
-import { isExternalAssetUrl, warn } from '../../core/bytes.js';
+import { isExternalAssetUrl, raceAbort, warn } from '../../core/bytes.js';
 import { WHITE_PIXEL } from './read.js';
 import { WorkspaceTextureLoader } from './texture-loader.js';
 
@@ -72,17 +72,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
   async function settle() {
     if (limitError !== null) throw limitError;
     while (pending.size > 0 && signal?.aborted !== true) {
-      let stopWaiting;
-      const aborted = new Promise((resolve) => {
-        stopWaiting = resolve;
-        signal?.addEventListener('abort', resolve, { once: true });
-        if (signal?.aborted === true) resolve();
-      });
-      try {
-        await Promise.race([Promise.allSettled([...pending]), aborted]);
-      } finally {
-        signal?.removeEventListener('abort', stopWaiting);
-      }
+      await raceAbort(Promise.allSettled([...pending]), signal);
     }
 
     // WorkspaceTextureLoader waits for its own reads above. Other resource
@@ -93,17 +83,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
       if (limitError !== null) throw limitError;
       return;
     }
-    let stopWaiting;
-    const aborted = new Promise((resolve) => {
-      stopWaiting = resolve;
-      signal?.addEventListener('abort', resolve, { once: true });
-      if (signal?.aborted === true) resolve();
-    });
-    try {
-      await Promise.race([managerLoaded, aborted]);
-    } finally {
-      signal?.removeEventListener('abort', stopWaiting);
-    }
+    await raceAbort(managerLoaded, signal);
     if (limitError !== null) throw limitError;
   }
 

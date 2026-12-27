@@ -252,19 +252,15 @@ export function createGround({
     gridUniforms.uCameraDistance.value = distance;
   }
 
-  function setGridVisible(visible) {
+  function setVisible(mesh, visible) {
     const next = Boolean(visible);
-    if (grid.visible === next) return false;
-    grid.visible = next;
+    if (mesh.visible === next) return false;
+    mesh.visible = next;
     return true;
   }
 
-  function setShadowVisible(visible) {
-    const next = Boolean(visible);
-    if (shadowPlane.visible === next) return false;
-    shadowPlane.visible = next;
-    return true;
-  }
+  const setGridVisible = (visible) => setVisible(grid, visible);
+  const setShadowVisible = (visible) => setVisible(shadowPlane, visible);
 
   function setFogColor(color) {
     const next = Number(color) & 0xffffff;

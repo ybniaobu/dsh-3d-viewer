@@ -1,14 +1,30 @@
 import * as React from 'react';
 import { PauseIcon, PlayIcon } from '../icons.js';
+import { openPopover, trackPopover, useIsomorphicLayoutEffect } from '../popover.js';
 import { formatSeconds } from '../primitives.js';
 
 const h = React.createElement;
 export const SPEEDS = Object.freeze([0.5, 0.75, 1, 1.5, 2]);
 
-/** Layout effects are client-only; SSR has no measurable menu geometry. */
-const useIsomorphicLayoutEffect = typeof window === 'undefined'
-  ? React.useEffect
-  : React.useLayoutEffect;
+function useDismiss(open, setOpen, pickerRef, buttonRef) {
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (pickerRef.current?.contains(event.target) !== true) setOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, setOpen, pickerRef, buttonRef]);
+}
 
 /**
  * Animation transport bar.
@@ -66,43 +82,8 @@ export function AnimationBar({ view, clips, t }) {
     optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
   }, [activeIndex, open]);
 
-  React.useEffect(() => {
-    if (!open) return undefined;
-
-    const onPointerDown = (event) => {
-      if (pickerRef.current?.contains(event.target) !== true) setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  React.useEffect(() => {
-    if (!speedOpen) return undefined;
-
-    const onPointerDown = (event) => {
-      if (speedPickerRef.current?.contains(event.target) !== true) setSpeedOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
-      setSpeedOpen(false);
-      speedButtonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [speedOpen]);
+  useDismiss(open, setOpen, pickerRef, buttonRef);
+  useDismiss(speedOpen, setSpeedOpen, speedPickerRef, speedButtonRef);
 
   // Pin the speed menu in the top layer. The animation bar is centered with a
   // transform and its time label changes while playing, so an absolutely
@@ -134,35 +115,8 @@ export function AnimationBar({ view, clips, t }) {
       menu.style.bottom = 'auto';
     };
 
-    menu.setAttribute('popover', 'manual');
-    let pinned = false;
-    if (typeof menu.showPopover === 'function') {
-      try {
-        menu.showPopover();
-        pinned = true;
-      } catch {
-        // Fall back to normal rendering when the top layer is unavailable.
-        menu.removeAttribute('popover');
-      }
-    } else {
-      menu.removeAttribute('popover');
-    }
-    if (!pinned) return undefined;
-
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-      if (typeof menu.hidePopover === 'function' && menu.isConnected) {
-        try {
-          menu.hidePopover();
-        } catch {
-          // Already hidden or removed from the top layer.
-        }
-      }
-    };
+    if (!openPopover(menu, true)) return undefined;
+    return trackPopover(menu, place);
   }, [speedOpen]);
 
   const updateDisplay = (seconds) => {

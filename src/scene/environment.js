@@ -300,23 +300,14 @@ export function createEnvironment({
       pending.delete(id);
       if (target === null) return null;
 
-      if (shared !== undefined) {
-        if (shared.disposed) {
-          target.dispose();
-          return null;
-        }
-        const existing = targets.get(id);
-        if (existing !== undefined) {
-          target.dispose();
-          return existing;
-        }
-        targets.set(id, target);
-        return target;
-      }
-
-      if (disposed) {
+      if (shared !== undefined ? shared.disposed : disposed) {
         target.dispose();
         return null;
+      }
+      const existing = targets.get(id);
+      if (existing !== undefined) {
+        target.dispose();
+        return existing;
       }
       targets.set(id, target);
       return target;
@@ -364,9 +355,8 @@ export function createEnvironment({
 
       if (target === null) {
         // Allow a later retry instead of treating the failed id as current.
-        const current = requestedId === next;
-        if (current) requestedId = activeId;
-        if (current) {
+        if (requestedId === next) {
+          requestedId = activeId;
           try {
             onError?.(new Error(`Could not apply the "${next}" environment.`), next);
           } catch (callbackError) {

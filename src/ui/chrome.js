@@ -8,16 +8,19 @@ import {
   WireframeIcon,
 } from './icons.js';
 import { ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './options.js';
-import { StatRow, ToolButton, errorText, formatBytes, formatCount } from './primitives.js';
+import { openPopover, trackPopover, useIsomorphicLayoutEffect } from './popover.js';
+import {
+  LoadingPanel,
+  StatRow,
+  ToolButton,
+  errorText,
+  formatBytes,
+  formatCount,
+} from './primitives.js';
 
 export { AxisGizmo } from './chrome/axis-gizmo.js';
 
 const h = React.createElement;
-
-/** Layout effects are client-only; the server render falls back to a no-op. */
-const useIsomorphicLayoutEffect = typeof window === 'undefined'
-  ? React.useEffect
-  : React.useLayoutEffect;
 
 /** Swatch shape used by the material and environment rails. */
 const PICKER_SWATCH = Object.freeze({
@@ -172,30 +175,8 @@ function Picker({
       menu.style.bottom = 'auto';
     };
 
-    menu.setAttribute('popover', 'manual');
-    if (typeof menu.showPopover === 'function') {
-      try {
-        menu.showPopover();
-      } catch {
-        // Fall back to normal rendering if the top layer refused the element.
-        menu.removeAttribute('popover');
-      }
-    }
-    place();
-
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-      if (typeof menu.hidePopover === 'function' && menu.isConnected) {
-        try {
-          menu.hidePopover();
-        } catch {
-          // Already hidden or removed from the top layer.
-        }
-      }
-    };
+    openPopover(menu, false);
+    return trackPopover(menu, place);
   }, [open]);
 
   return h('div', { className: 'dsh3dv-picker' },
@@ -315,24 +296,7 @@ export function StatusOverlay({
 }) {
   if (status === 'loading') {
     return h('div', { className: 'dsh3dv-overlay', 'data-dsh3d-status': 'loading' },
-      h('div', {
-        className: 'dsh3dv-panel dsh3dv-panel--loading',
-        role: 'status',
-        'aria-live': 'polite',
-      },
-      h('span', { className: 'dsh3dv-spinner', 'aria-hidden': true },
-        h('svg', { className: 'dsh3dv-spinner-ring', viewBox: '0 0 16 16' },
-          h('circle', {
-            cx: 8,
-            cy: 8,
-            r: 6,
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 2,
-            strokeLinecap: 'round',
-            strokeDasharray: '28 10',
-          }))),
-      h('span', null, t(loadingKey))));
+      h(LoadingPanel, { label: t(loadingKey) }));
   }
 
   if (status === 'empty') {

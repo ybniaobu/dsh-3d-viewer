@@ -1,3 +1,5 @@
+import { collectMaterialTextures, collectMaterials } from './model-textures.js';
+
 /**
  * Dispose every geometry, material, texture, skeleton, and embedded Blob URL
  * reachable from one graph. Shared resources are released once.
@@ -22,27 +24,15 @@ export function disposeObject(root) {
     const material = child.material;
     if (material === undefined || material === null) return;
 
-    const materialList = Array.isArray(material) ? material : null;
-    const materialCount = materialList === null ? 1 : materialList.length;
-    for (let materialIndex = 0; materialIndex < materialCount; materialIndex += 1) {
-      const entry = materialList === null ? material : materialList[materialIndex];
-      if (entry === undefined || entry === null) continue;
-      materials.add(entry);
-
-      for (const key in entry) {
-        if (!Object.prototype.hasOwnProperty.call(entry, key)) continue;
-        const value = entry[key];
-        if (value === null || typeof value !== 'object') continue;
-        if (value.isTexture === true) {
-          textures.add(value);
-        } else if (Array.isArray(value)) {
-          for (const nested of value) {
-            if (nested !== null && typeof nested === 'object' && nested.isTexture === true) {
-              textures.add(nested);
-            }
-          }
+    collectMaterials(material, materials);
+    if (Array.isArray(material)) {
+      for (const entry of material) {
+        if (entry !== undefined && entry !== null) {
+          collectMaterialTextures(entry, textures);
         }
       }
+    } else {
+      collectMaterialTextures(material, textures);
     }
   });
 

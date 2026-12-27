@@ -180,6 +180,28 @@ export function abortError(message = 'Model loading was cancelled.') {
 }
 
 /**
+ * Wait for a task or the caller's abort signal, removing the listener after.
+ *
+ * @template T
+ * @param {Promise<T>} task Task to wait for.
+ * @param {AbortSignal | undefined} signal Optional cancellation signal.
+ * @returns {Promise<T | void>} Task result, or undefined after abort.
+ */
+export async function raceAbort(task, signal) {
+  let stopWaiting;
+  const aborted = new Promise((resolve) => {
+    stopWaiting = resolve;
+    signal?.addEventListener('abort', resolve, { once: true });
+    if (signal?.aborted === true) resolve();
+  });
+  try {
+    return await Promise.race([task, aborted]);
+  } finally {
+    signal?.removeEventListener('abort', stopWaiting);
+  }
+}
+
+/**
  * Log a recoverable loading problem without failing the whole preview.
  *
  * @param {string} message Diagnostic message.

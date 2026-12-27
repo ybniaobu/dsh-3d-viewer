@@ -48,6 +48,10 @@ function fallbackTranslate(key, params) {
   return template.replace(/\{(\w+)\}/g, (_match, name) => String(params[name] ?? ''));
 }
 
+function loadingState() {
+  return { status: 'loading', failure: null, width: 0, height: 0, bits: 0 };
+}
+
 /**
  * Standalone TGA/EXR/HDR preview body.
  *
@@ -81,13 +85,7 @@ function TextureViewer(props) {
     ? content.data
     : null;
   const t = props.t ?? props.fallbackT ?? fallbackTranslate;
-  const [state, setState] = React.useState({
-    status: 'loading',
-    failure: null,
-    width: 0,
-    height: 0,
-    bits: 0,
-  });
+  const [state, setState] = React.useState(loadingState);
   const [attempt, setAttempt] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
   const [flipY, setFlipY] = React.useState(false);
@@ -170,7 +168,7 @@ function TextureViewer(props) {
     const run = async () => {
       const cacheToken = (cacheTokenRef.current += 1);
       flipYRef.current = false;
-      setState({ status: 'loading', failure: null, width: 0, height: 0, bits: 0 });
+      setState(loadingState());
       resetView();
       setFlipY(false);
       glPreviewRef.current?.dispose();
@@ -187,6 +185,11 @@ function TextureViewer(props) {
       sourceImageRef.current = null;
       try {
         const activeRenderer = rendererRef.current;
+        const showReady = (width, height, bits) => {
+          resetView();
+          setFlipY(false);
+          setState({ status: 'ready', failure: null, width, height, bits });
+        };
         const displayCached = (cached, cachedVersion) => {
           if (disposed || controller.signal.aborted) {
             releaseCachedPreview(cached);
@@ -200,15 +203,7 @@ function TextureViewer(props) {
             glPreviewRef.current = null;
             sourceImageRef.current = null;
             activeRenderer?.loaded?.(cachedVersion);
-            resetView();
-            setFlipY(false);
-            setState({
-              status: 'ready',
-              failure: null,
-              width: cached.width,
-              height: cached.height,
-              bits: cached.bits,
-            });
+            showReady(cached.width, cached.height, cached.bits);
           } catch (error) {
             releaseCachedPreview(cached);
             cachedLeaseRef.current = null;
@@ -287,15 +282,7 @@ function TextureViewer(props) {
             sourceImageRef.current = null;
             drawPreviewImage(canvasRef.current, preview.image);
             activeRenderer?.loaded?.(version);
-            resetView();
-            setFlipY(false);
-            setState({
-              status: 'ready',
-              failure: null,
-              width: preview.width,
-              height: preview.height,
-              bits: 8,
-            });
+            showReady(preview.width, preview.height, 8);
 
             if (cacheKey !== null
               && preview.width * preview.height * 4 <= previewCacheBudget()) {
@@ -348,15 +335,7 @@ function TextureViewer(props) {
         glPreviewRef.current = info.glPreview ?? null;
         sourceImageRef.current = null;
         activeRenderer?.loaded?.(version);
-        resetView();
-        setFlipY(false);
-        setState({
-          status: 'ready',
-          failure: null,
-          width: info.width,
-          height: info.height,
-          bits: info.bits,
-        });
+        showReady(info.width, info.height, info.bits);
 
         if (cacheKey !== null && info.image !== null && info.image !== undefined) {
           setCachedPreview(cacheKey, {
@@ -556,32 +535,19 @@ function TextureViewer(props) {
         resetView();
         break;
       case 'ArrowLeft':
-        if (!isZoomed) handled = false;
-        else {
-          viewRef.current.x += KEY_PAN_STEP;
-          applyView();
-        }
-        break;
       case 'ArrowRight':
-        if (!isZoomed) handled = false;
-        else {
-          viewRef.current.x -= KEY_PAN_STEP;
-          applyView();
-        }
-        break;
       case 'ArrowUp':
-        if (!isZoomed) handled = false;
-        else {
-          viewRef.current.y += KEY_PAN_STEP;
-          applyView();
-        }
-        break;
       case 'ArrowDown':
-        if (!isZoomed) handled = false;
-        else {
-          viewRef.current.y -= KEY_PAN_STEP;
-          applyView();
+        if (!isZoomed) {
+          handled = false;
+          break;
         }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          viewRef.current.x += event.key === 'ArrowLeft' ? KEY_PAN_STEP : -KEY_PAN_STEP;
+        } else {
+          viewRef.current.y += event.key === 'ArrowUp' ? KEY_PAN_STEP : -KEY_PAN_STEP;
+        }
+        applyView();
         break;
       default:
         handled = false;

@@ -30,6 +30,7 @@ const IMAGE_LOADER = new ImageLoader(new LoadingManager());
 
 const MAX_PREPARE_CONCURRENCY = 4;
 const LOW_PREPARE_CONCURRENCY = 2;
+const SPECIALIZED_TEXTURE_FORMATS = new Set(['tga', 'exr', 'hdr']);
 
 /**
  * Bound texture reads and decodes so a large model cannot start all of its
@@ -46,15 +47,6 @@ function prepareConcurrency(navigatorLike = globalThis.navigator) {
     return LOW_PREPARE_CONCURRENCY;
   }
   return MAX_PREPARE_CONCURRENCY;
-}
-
-/**
- * @param {string} path Texture path.
- * @returns {'tga' | 'exr' | 'hdr' | null} Specialized decoder, if any.
- */
-function textureFormatOf(path) {
-  const format = textureFormatFromPath(path);
-  return format === 'tga' || format === 'exr' || format === 'hdr' ? format : null;
 }
 
 /**
@@ -127,19 +119,6 @@ function loadImageElement(url, signal) {
       finish(reject, error);
     }
   });
-}
-
-/**
- * Load one image URL into a Texture placeholder.
- *
- * @param {Texture} texture Placeholder returned synchronously to Three.js.
- * @param {string} url Image URL.
- * @param {AbortSignal | undefined} signal Cancellation signal.
- * @returns {Promise<void>} Resolves when the image is assigned.
- */
-async function loadImage(texture, url, signal) {
-  texture.image = await loadImageElement(url, signal);
-  texture.needsUpdate = true;
 }
 
 /**
@@ -328,7 +307,8 @@ export class WorkspaceTextureLoader extends Loader {
   load(url, onLoad, onProgress, onError) {
     const resolvedUrl = this.manager.resolveURL(url);
     const localPath = isLocalPath(resolvedUrl) ? decodeLocalPath(resolvedUrl) : null;
-    const localFormat = localPath === null ? null : textureFormatOf(localPath);
+    const pathFormat = localPath === null ? null : textureFormatFromPath(localPath);
+    const localFormat = SPECIALIZED_TEXTURE_FORMATS.has(pathFormat) ? pathFormat : null;
     // TGA/EXR/HDR decode to raw pixel data; the uploader only takes the
     // DataTexture path for those, so the placeholder must be one from the start.
     const texture = localFormat === null
@@ -428,7 +408,8 @@ export class WorkspaceTextureLoader extends Loader {
             texture.needsUpdate = true;
           } else {
             try {
-              await loadImage(texture, WHITE_PIXEL, this.signal);
+              texture.image = await loadImageElement(WHITE_PIXEL, this.signal);
+              texture.needsUpdate = true;
             } catch {
               // Keep the empty placeholder when even the fallback cannot decode.
             }
