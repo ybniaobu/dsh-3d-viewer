@@ -51,17 +51,6 @@ Open the right sidebar, choose **Files** (`Cmd + P` on macOS or `Ctrl + P` on Wi
 
 Large files and the first environment switch may take a few seconds. Large FBX files yield while they parse, so closing the preview cancels the load immediately. If no preview appears, refresh the page and then restart DSH.
 
-### Plugin settings
-
-Open **Plugins** → **3D Viewer** → **Settings** to configure:
-
-- **Rendering quality** — Auto (device-based), High, Balanced, Low, or Advanced (custom). Advanced starts from the device-detected profile and exposes **MSAA** (Auto, Off, 2×, 4×, 8×), **Shadow** (Auto, Off, 512–4096), and the post-processing controls below; SSAO opens at the device profile's Low, Medium, or High level. Auto MSAA and shadow follow the detected device profile. MSAA and shadow changes apply the next time a model preview opens. The plugin controls render resolution, including the maximum pixel ratio, from the quality profile and device.
-- **Post-processing (inside Advanced rendering quality)** — **tone mapping** (ACES, Neutral, AgX, or Reinhard), **exposure** (0.5–2.0), and **SSAO** (Auto, Off, Low, Medium, or High). SSAO follows the device profile (Auto resolves to Low, Medium, or High); its sample count and the radius of its two-pass separable depth-aware blur increase with the level. Changes apply immediately to open model previews. Other rendering-quality modes use the built-in post-processing values. The ground grid and shadow plane bypass post-processing and keep their original appearance.
-- **Memory budget** — Auto (device-based), Low, Balanced, High, or Advanced (custom). Auto selects the Low, Balanced, or High tier from the device. Advanced exposes **texture memory budget** (Auto, 512 MB–4 GB), **texture resolution limit** (Auto, Original, 8K, 4K, 2K, or 1K), **texture preview cache** (Auto, Off, 64, 128, 256, or 512 MB), **model file size limit** (Auto, 512 MB, 1 GB, or 2 GB), **model file read cache** (Auto, Off, 32, 64, or 128 MB), and **texture decode concurrency** (Auto, 1, 2, 3, or 4). Every Auto option resolves from the device profile.
-- **Appearance theme** — Follow DSH, Light, or Dark for model and texture previews. Open previews update immediately.
-- **Remember material and environment** — when on, new model previews reuse the last selected material and environment. When off, each preview starts with the original material and Nature environment, and changes in one preview are not saved for the next.
-- **Restore defaults** — A single Restore device defaults button in Advanced rendering quality resets MSAA, shadow, tone mapping, exposure, and SSAO together; the button at the bottom restores every setting.
-
 ## Supported formats
 
 ### Model previews
@@ -95,7 +84,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
-- Preview images are cached by resource address, file version, and format. The cache keeps at most four entries. Its byte budget is configured under Memory budget; Auto uses 64 MiB on low-memory devices, 128 MiB on balanced devices, and 256 MiB on high-end devices.
+- Preview images are cached by resource address, file version, and format. The cache keeps at most four entries. Its byte budget follows the device tier: 64 MiB on low-memory devices, 128 MiB on balanced devices, and 256 MiB on high-end devices.
 
 ## Development
 
