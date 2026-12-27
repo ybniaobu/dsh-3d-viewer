@@ -106,5 +106,5 @@ export const fr = {
   settingsAppearanceLight: 'Clair',
   settingsAppearanceDark: 'Sombre',
   settingsRememberAppearance: 'Mémoriser le matériau et l’environnement',
-  settingsRememberAppearanceHelp: 'Activée, chaque nouveau aperçu de modèle reprend le dernier matériau et l’environnement HDR choisis. Désactivée, chaque aperçu commence avec le matériau d’origine et l’environnement Nature.',
+  settingsRememberAppearanceHelp: 'Activée, réutilise le dernier matériau et l’environnement. Désactivée, utilise les valeurs par défaut.',
 };

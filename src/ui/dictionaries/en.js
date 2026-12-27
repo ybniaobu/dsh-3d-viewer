@@ -106,5 +106,5 @@ export const en = {
   settingsAppearanceLight: 'Light',
   settingsAppearanceDark: 'Dark',
   settingsRememberAppearance: 'Remember material and environment',
-  settingsRememberAppearanceHelp: 'When on, new model previews reuse the last material and HDR environment. When off, each preview starts with the original material and Nature environment.',
+  settingsRememberAppearanceHelp: 'When on, reuse the last material and environment. When off, start from the defaults.',
 };

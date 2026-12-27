@@ -106,5 +106,5 @@ export const pt = {
   settingsAppearanceLight: 'Claro',
   settingsAppearanceDark: 'Escuro',
   settingsRememberAppearance: 'Lembrar material e ambiente',
-  settingsRememberAppearanceHelp: 'Ativado, novas prévias de modelo reaproveitam o último material e o ambiente HDR escolhidos. Desligado, cada prévia começa com o material original e o ambiente Natureza.',
+  settingsRememberAppearanceHelp: 'Ativado, reutiliza o último material e ambiente. Desligado, usa os padrões.',
 };

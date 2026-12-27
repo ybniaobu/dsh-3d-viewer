@@ -106,5 +106,5 @@ export const de = {
   settingsAppearanceLight: 'Hell',
   settingsAppearanceDark: 'Dunkel',
   settingsRememberAppearance: 'Material und Umgebung merken',
-  settingsRememberAppearanceHelp: 'Wenn an, übernehmen neue Modellvorschauen das zuletzt verwendete Material und die zuletzt verwendete HDR-Umgebung. Wenn aus, beginnt jede Vorschau mit dem Originalmaterial und der Umgebung „Natur“.',
+  settingsRememberAppearanceHelp: 'Wenn an, das letzte Material und die Umgebung wiederverwenden. Wenn aus, die Standardwerte verwenden.',
 };
