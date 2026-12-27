@@ -152,7 +152,7 @@ export const en = {
   settingsExposure: 'Exposure',
   settingsExposureHelp: 'Adjusts final image brightness.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Adds depth around creases and contact areas. Auto follows the device.',
+  settingsSsaoHelp: 'Adds depth around creases and contact areas.',
   settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Adds a soft glow around bright areas. Off by default.',
+  settingsBloomHelp: 'Adds a soft glow around bright areas.',
 };

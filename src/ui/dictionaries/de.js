@@ -152,7 +152,7 @@ export const de = {
   settingsExposure: 'Belichtung',
   settingsExposureHelp: 'Passt die Helligkeit des fertigen Bildes an.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Verleiht Fugen und Kontaktbereichen mehr Tiefe. Automatisch folgt dem Gerät.',
+  settingsSsaoHelp: 'Verleiht Fugen und Kontaktbereichen mehr Tiefe.',
   settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Erzeugt einen weichen Schein um helle Bereiche. Standardmäßig deaktiviert.',
+  settingsBloomHelp: 'Erzeugt einen weichen Schein um helle Bereiche.',
 };

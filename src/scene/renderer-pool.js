@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping,
+  NoToneMapping,
   PCFShadowMap,
   SRGBColorSpace,
   WebGLRenderer,
@@ -35,7 +35,8 @@ export function createViewerRenderer() {
  */
 export function configureViewerRenderer(renderer) {
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping;
+  // Tone mapping happens once in the post-processing output pass.
+  renderer.toneMapping = NoToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;

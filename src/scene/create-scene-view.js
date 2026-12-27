@@ -119,7 +119,6 @@ export function createSceneView(host, object, stats, options = {}) {
   cleanups.push(() => rendererPool.release(poolEntry));
   try {
     configureViewerRenderer(renderer);
-    renderer.toneMappingExposure = options.exposure ?? 1;
 
   const canvas = renderer.domElement;
   canvas.className = 'dsh3dv-canvas';
