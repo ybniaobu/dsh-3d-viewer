@@ -105,6 +105,6 @@ export const ja = {
   settingsAppearanceFollow: 'DSH に従う',
   settingsAppearanceLight: 'ライト',
   settingsAppearanceDark: 'ダーク',
-  settingsRememberAppearance: '前回の外観を記憶',
-  settingsRememberAppearanceHelp: 'オフにすると、新しいモデルプレビューは毎回、元のマテリアルと自然環境から始まります。',
+  settingsRememberAppearance: 'マテリアルと環境を記憶',
+  settingsRememberAppearanceHelp: 'オンにすると、新しいモデルプレビューで最後に選んだマテリアルと HDR 環境が引き継がれます。オフにすると、毎回、元のマテリアルと自然環境から始まります。',
 };

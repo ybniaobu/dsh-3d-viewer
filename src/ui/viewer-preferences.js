@@ -95,8 +95,8 @@ export function saveViewerPreferences(settings, storage = defaultStorage()) {
 }
 
 /**
- * Build the initial appearance for one model preview. When the plugin's
- * "remember last appearance" option is off, stored preferences are ignored.
+ * Build the initial viewer state for one model preview. When the plugin's
+ * "remember material and environment" option is off, stored preferences are ignored.
  *
  * @param {unknown} pluginSettings Plugin configuration from DSH.
  * @param {Storage | null} [storage] Storage override for tests.
@@ -111,8 +111,8 @@ export function initialViewerSettings(pluginSettings, storage = defaultStorage()
 }
 
 /**
- * Save material and environment changes only when the plugin asks to remember
- * the last appearance.
+ * Save material and environment changes only when the plugin's
+ * "remember material and environment" option is on.
  *
  * @param {unknown} pluginSettings Plugin configuration from DSH.
  * @param {{ material?: unknown, environment?: unknown }} settings Current viewer settings.

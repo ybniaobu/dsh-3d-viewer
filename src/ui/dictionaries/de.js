@@ -105,6 +105,6 @@ export const de = {
   settingsAppearanceFollow: 'DSH folgen',
   settingsAppearanceLight: 'Hell',
   settingsAppearanceDark: 'Dunkel',
-  settingsRememberAppearance: 'Letzte Darstellung merken',
-  settingsRememberAppearanceHelp: 'Wenn aus, beginnt jede neue Modellvorschau mit dem Originalmaterial und der Umgebung „Natur“.',
+  settingsRememberAppearance: 'Material und Umgebung merken',
+  settingsRememberAppearanceHelp: 'Wenn an, übernehmen neue Modellvorschauen das zuletzt verwendete Material und die zuletzt verwendete HDR-Umgebung. Wenn aus, beginnt jede Vorschau mit dem Originalmaterial und der Umgebung „Natur“.',
 };

@@ -105,6 +105,6 @@ export const ru = {
   settingsAppearanceFollow: 'Как в DSH',
   settingsAppearanceLight: 'Светлая',
   settingsAppearanceDark: 'Тёмная',
-  settingsRememberAppearance: 'Запоминать последний вид',
-  settingsRememberAppearanceHelp: 'Если выключено, каждый новый предпросмотр модели начинается с исходного материала и окружения «Природа».',
+  settingsRememberAppearance: 'Запоминать материал и окружение',
+  settingsRememberAppearanceHelp: 'Если включено, новые предпросмотры моделей используют последний выбранный материал и HDR-окружение. Если выключено, каждый предпросмотр начинается с исходного материала и окружения «Природа».',
 };

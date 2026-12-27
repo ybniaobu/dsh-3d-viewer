@@ -105,6 +105,6 @@ export const zh = {
   settingsAppearanceFollow: '跟随 DSH',
   settingsAppearanceLight: '浅色',
   settingsAppearanceDark: '深色',
-  settingsRememberAppearance: '记住上次外观',
-  settingsRememberAppearanceHelp: '关闭后，每次新打开的模型预览都从原始材质和自然环境开始。',
+  settingsRememberAppearance: '记住材质与环境',
+  settingsRememberAppearanceHelp: '开启后，新打开的模型预览会沿用上次选择的材质和 HDR 环境；关闭后，每次都从原始材质和自然环境开始。',
 };

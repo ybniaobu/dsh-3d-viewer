@@ -105,6 +105,6 @@ export const en = {
   settingsAppearanceFollow: 'Follow DSH',
   settingsAppearanceLight: 'Light',
   settingsAppearanceDark: 'Dark',
-  settingsRememberAppearance: 'Remember last appearance',
-  settingsRememberAppearanceHelp: 'When off, each new model preview starts with the original material and Nature environment.',
+  settingsRememberAppearance: 'Remember material and environment',
+  settingsRememberAppearanceHelp: 'When on, new model previews reuse the last material and HDR environment. When off, each preview starts with the original material and Nature environment.',
 };

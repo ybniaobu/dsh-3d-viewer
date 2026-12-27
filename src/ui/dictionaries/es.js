@@ -105,6 +105,6 @@ export const es = {
   settingsAppearanceFollow: 'Seguir a DSH',
   settingsAppearanceLight: 'Claro',
   settingsAppearanceDark: 'Oscuro',
-  settingsRememberAppearance: 'Recordar la última apariencia',
-  settingsRememberAppearanceHelp: 'Si está desactivado, cada nueva vista previa de modelo empieza con el material original y el entorno Naturaleza.',
+  settingsRememberAppearance: 'Recordar material y entorno',
+  settingsRememberAppearanceHelp: 'Activado, las nuevas vistas previas de modelo reutilizan el último material y el entorno HDR elegidos. Desactivado, cada vista previa empieza con el material original y el entorno Naturaleza.',
 };
