@@ -16,6 +16,8 @@ function setGlobal(name, value) {
 setGlobal('window', window);
 setGlobal('document', window.document);
 setGlobal('navigator', window.navigator);
+Object.defineProperty(window.navigator, 'hardwareConcurrency', { configurable: true, value: 4 });
+Object.defineProperty(window.navigator, 'deviceMemory', { configurable: true, value: 8 });
 setGlobal('HTMLElement', window.HTMLElement);
 setGlobal('Node', window.Node);
 setGlobal('Event', window.Event);
@@ -118,6 +120,7 @@ async function dispatchChange(element, value, type = 'change') {
     if (type === 'input') {
       element.dispatchEvent(new window.Event('change', { bubbles: true }));
     }
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
 
@@ -136,11 +139,17 @@ assert.equal(theme.value, 'follow');
 assert.deepEqual([...theme.options].map((option) => option.value), ['follow', 'light', 'dark']);
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
 assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'true');
-assert.equal(container.querySelector('.dsh3ds-save').disabled, true);
+assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button must be removed');
 
 await dispatchChange(quality, 'custom');
 const advanced = container.querySelector('[data-dsh3d-advanced]');
 assert.ok(advanced, 'selecting Advanced must expose the custom fields');
+assert.equal(calls.length, 1, 'changing the quality mode must save automatically');
+assert.equal(calls[0].revision, 5);
+assert.deepEqual(calls[0].operations, [
+  { op: 'set', path: ['renderQuality'], value: 'custom' },
+  { op: 'set', path: ['msaaSamples'], value: 4 },
+]);
 const msaa = container.querySelector('#dsh3ds-msaa');
 const shadow = container.querySelector('#dsh3ds-shadow');
 assert.equal(
@@ -152,42 +161,35 @@ assert.deepEqual([...msaa.options].map((option) => option.value), ['0', '2', '4'
 assert.deepEqual([...shadow.options].map((option) => option.value), ['0', '512', '1024', '2048', '4096']);
 
 await dispatchChange(msaa, '8');
-await dispatchChange(shadow, '4096');
-await dispatchChange(theme, 'dark');
-await act(async () => {
-  container.querySelector('[role="switch"]').click();
-});
-assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'false');
-const save = container.querySelector('.dsh3ds-save');
-assert.equal(save.disabled, false);
-assert.equal(calls.length, 0, 'editing must remain a draft until Save is pressed');
-
-await act(async () => {
-  save.click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
-
-assert.equal(calls.length, 1);
-assert.equal(calls[0].revision, 5);
-assert.deepEqual(calls[0].operations, [
-  { op: 'set', path: ['renderQuality'], value: 'custom' },
-  { op: 'set', path: ['appearanceTheme'], value: 'dark' },
-  { op: 'set', path: ['rememberAppearance'], value: false },
+assert.equal(calls.length, 2);
+assert.deepEqual(calls[1].operations, [
   { op: 'set', path: ['msaaSamples'], value: 8 },
+]);
+await dispatchChange(shadow, '4096');
+assert.equal(calls.length, 3);
+assert.deepEqual(calls[2].operations, [
   { op: 'set', path: ['shadowMapSize'], value: 4096 },
 ]);
+await dispatchChange(theme, 'dark');
+assert.equal(calls.length, 4);
+assert.deepEqual(calls[3].operations, [
+  { op: 'set', path: ['appearanceTheme'], value: 'dark' },
+]);
+await act(async () => {
+  container.querySelector('[role="switch"]').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'false');
+assert.equal(calls.length, 5);
+assert.deepEqual(calls[4].operations, [
+  { op: 'set', path: ['rememberAppearance'], value: false },
+]);
 assert.equal(container.querySelector('[data-kind="success"]').textContent, 'settingsSaved');
-assert.equal(container.querySelector('.dsh3ds-save').disabled, true);
 
 await dispatchChange(container.querySelector('#dsh3ds-quality'), 'high');
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
-assert.equal(container.querySelector('.dsh3ds-save').disabled, false);
-await act(async () => {
-  container.querySelector('.dsh3ds-save').click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
-assert.equal(calls.length, 2);
-assert.deepEqual(calls[1].operations, [
+assert.equal(calls.length, 6);
+assert.deepEqual(calls[5].operations, [
   { op: 'set', path: ['renderQuality'], value: 'high' },
 ]);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {

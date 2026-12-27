@@ -53,7 +53,7 @@ const SETTINGS_CSS = `
 .dsh3ds-label{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh3ds-select{box-sizing:border-box;flex:0 0 180px;width:180px;height:34px;margin-left:auto;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
 .dsh3ds-select:hover{border-color:var(--dsw-alias-border-l2)}
-.dsh3ds-select:focus-visible,.dsh3ds-switch:focus-visible,.dsh3ds-save:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3ds-select:focus-visible,.dsh3ds-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh3ds-help{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-advanced{display:flex;flex-direction:column;gap:15px;box-sizing:border-box;margin:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh3ds-advanced legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
@@ -62,8 +62,7 @@ const SETTINGS_CSS = `
 .dsh3ds-switch-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-switch-thumb,#fff);box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .15s ease}
 .dsh3ds-switch[aria-checked="true"] .dsh3ds-switch-thumb{transform:translateX(16px)}
 .dsh3ds-actions{display:flex;align-items:center;gap:12px;min-height:34px}
-.dsh3ds-save{box-sizing:border-box;height:32px;margin-left:auto;padding:0 16px;border:0;border-radius:8px;background:var(--dsw-alias-brand-primary);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-.dsh3ds-save:disabled,.dsh3ds-switch:disabled,.dsh3ds-select:disabled{opacity:.5;cursor:not-allowed}
+.dsh3ds-switch:disabled,.dsh3ds-select:disabled{opacity:.5;cursor:not-allowed}
 .dsh3ds-notice{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-notice[data-kind="success"]{color:var(--dsw-alias-state-success-primary)}
 .dsh3ds-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}
@@ -141,6 +140,13 @@ function SettingsForm({ pluginConfigForm, t }) {
     [snapshot.value],
   );
   const acceptedRef = React.useRef(accepted);
+  const snapshotRef = React.useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const baselineRef = React.useRef(accepted);
+  const draftRef = React.useRef(accepted);
+  const queueRef = React.useRef(null);
+  const savingRef = React.useRef(false);
+  const mountedRef = React.useRef(false);
   const options = React.useMemo(() => ({
     quality: QUALITY_MODES.map((mode) => h('option', { key: mode, value: mode }, t(QUALITY_LABEL_KEYS[mode]))),
     theme: APPEARANCE_THEMES.map((mode) => h('option', { key: mode, value: mode }, t(THEME_LABEL_KEYS[mode]))),
@@ -149,52 +155,105 @@ function SettingsForm({ pluginConfigForm, t }) {
     shadow: SHADOW_MAP_SIZES.map((size) => h('option', { key: size, value: size },
       size === 0 ? t('settingsOff') : `${size} × ${size}`)),
   }), [t]);
-  const [baseline, setBaseline] = React.useState(accepted);
   const [draft, setDraft] = React.useState(accepted);
-  const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
 
   React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
     if (samePluginSettings(acceptedRef.current, accepted)) return;
+    const previous = acceptedRef.current;
     acceptedRef.current = accepted;
-    setBaseline(accepted);
-    setDraft(accepted);
+    baselineRef.current = accepted;
+    if (savingRef.current || queueRef.current !== null) return;
+    if (samePluginSettings(draftRef.current, previous)) {
+      draftRef.current = accepted;
+      setDraft(accepted);
+      setNotice(null);
+    }
   }, [accepted]);
 
   if (snapshot.status === 'loading') return stateMessage(t, 'settingsLoading');
   if (snapshot.status === 'unavailable') return stateMessage(t, 'settingsUnavailable');
 
   const readOnly = snapshot.writable !== true;
-  let dirty = false;
-  for (const field of FIELDS) {
-    if (baseline[field] !== draft[field]) {
-      dirty = true;
-      break;
-    }
-  }
-  const update = (patch) => {
-    setDraft((previous) => ({ ...previous, ...patch }));
-    setNotice(null);
-  };
 
-  const onSave = async () => {
-    if (readOnly || saving || !dirty || typeof pluginConfigForm?.mutate !== 'function') return;
-    setSaving(true);
-    setNotice(null);
+  async function flushQueue() {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    if (mountedRef.current) setNotice('settingsSaving');
+    let failed = false;
     try {
-      const operations = buildSettingsOperations(baseline, draft);
-      const acceptedWrite = await pluginConfigForm.mutate(operations, snapshot.revision);
-      if (acceptedWrite) {
-        setBaseline(draft);
-        setNotice('settingsSaved');
-      } else {
-        setNotice('settingsSaveFailed');
+      while (queueRef.current !== null) {
+        const desired = queueRef.current;
+        queueRef.current = null;
+        if (!mountedRef.current) break;
+        const currentSnapshot = typeof pluginConfigForm?.getSnapshot === 'function'
+          ? pluginConfigForm.getSnapshot()
+          : snapshotRef.current;
+        snapshotRef.current = currentSnapshot;
+        if (
+          currentSnapshot?.status !== 'ready'
+          || currentSnapshot.writable !== true
+          || typeof pluginConfigForm?.mutate !== 'function'
+        ) {
+          failed = true;
+          break;
+        }
+        const currentAccepted = normalizePluginSettings(currentSnapshot.value);
+        acceptedRef.current = currentAccepted;
+        baselineRef.current = currentAccepted;
+        if (samePluginSettings(desired, currentAccepted)) continue;
+        const acceptedWrite = await pluginConfigForm.mutate(
+          buildSettingsOperations(currentAccepted, desired),
+          currentSnapshot.revision,
+        );
+        if (!mountedRef.current) return;
+        if (!acceptedWrite) {
+          failed = true;
+          break;
+        }
+        baselineRef.current = desired;
       }
     } catch {
-      setNotice('settingsSaveFailed');
+      failed = true;
     } finally {
-      setSaving(false);
+      savingRef.current = false;
+      if (mountedRef.current) {
+        if (failed) {
+          setNotice('settingsSaveFailed');
+          if (queueRef.current !== null) void flushQueue();
+        } else if (queueRef.current !== null) {
+          void flushQueue();
+        } else {
+          setNotice('settingsSaved');
+        }
+      }
     }
+  }
+
+  const applyDraft = (next) => {
+    draftRef.current = next;
+    setDraft(next);
+    setNotice(null);
+    if (
+      snapshotRef.current?.status !== 'ready'
+      || snapshotRef.current.writable !== true
+      || typeof pluginConfigForm?.mutate !== 'function'
+    ) {
+      return;
+    }
+    queueRef.current = next;
+    void flushQueue();
+  };
+
+  const update = (patch) => {
+    applyDraft({ ...draftRef.current, ...patch });
   };
 
   return h(React.Fragment, null,
@@ -211,7 +270,12 @@ function SettingsForm({ pluginConfigForm, t }) {
           disabled: readOnly,
           'aria-describedby': 'dsh3ds-quality-help',
           onChange: (event) => {
-            update(changeQualityMode(draft, event.target.value, baseline, deviceProfile));
+            applyDraft(changeQualityMode(
+              draftRef.current,
+              event.target.value,
+              baselineRef.current,
+              deviceProfile,
+            ));
           },
         }, options.quality)),
       draft.renderQuality === 'custom'
@@ -274,17 +338,13 @@ function SettingsForm({ pluginConfigForm, t }) {
         notice !== null
           ? h('span', {
             className: 'dsh3ds-notice',
-            'data-kind': notice === 'settingsSaved' ? 'success' : 'error',
+            'data-kind': notice === 'settingsSaved'
+              ? 'success'
+              : notice === 'settingsSaveFailed' ? 'error' : undefined,
             role: 'status',
           }, t(notice))
           : null,
-        readOnly ? h('span', { className: 'dsh3ds-notice', role: 'status' }, t('settingsReadOnly')) : null,
-        h('button', {
-          type: 'button',
-          className: 'dsh3ds-save',
-          disabled: readOnly || saving || !dirty,
-          onClick: () => { void onSave(); },
-        }, t(saving ? 'settingsSaving' : 'settingsSave')))));
+        readOnly ? h('span', { className: 'dsh3ds-notice', role: 'status' }, t('settingsReadOnly')) : null)));
 }
 
 /**
