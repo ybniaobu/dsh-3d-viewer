@@ -132,6 +132,8 @@ export const ru = {
   settingsModelMemoryGroup: 'Настройки модели',
   settingsTextureMemoryGroup: 'Настройки текстур',
   settingsRestoreDeviceDefaults: 'Восстановить настройки устройства',
+  settingsRestoreDefaults: 'Восстановить значения по умолчанию',
+  settingsRestoreAllDefaults: 'Восстановить все значения по умолчанию',
   settingsCustomTitle: 'Расширенный рендеринг',
   settingsPostProcessing: 'Постобработка',
   settingsPostProcessingHelp: 'Стандартный использует встроенные эффекты изображения. Расширенный открывает тонмаппинг, экспозицию, SSAO и Bloom.',

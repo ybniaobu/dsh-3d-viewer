@@ -132,6 +132,8 @@ export const de = {
   settingsModelMemoryGroup: 'Modelleinstellungen',
   settingsTextureMemoryGroup: 'Textureinstellungen',
   settingsRestoreDeviceDefaults: 'Gerätestandards wiederherstellen',
+  settingsRestoreDefaults: 'Standard wiederherstellen',
+  settingsRestoreAllDefaults: 'Alle Standards wiederherstellen',
   settingsCustomTitle: 'Erweitertes Rendering',
   settingsPostProcessing: 'Nachbearbeitung',
   settingsPostProcessingHelp: 'Standard verwendet die integrierten Bildeffekte. Erweitert zeigt Tonemapping, Belichtung, SSAO und Bloom.',

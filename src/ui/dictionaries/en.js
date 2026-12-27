@@ -132,6 +132,8 @@ export const en = {
   settingsModelMemoryGroup: 'Model settings',
   settingsTextureMemoryGroup: 'Texture settings',
   settingsRestoreDeviceDefaults: 'Restore device defaults',
+  settingsRestoreDefaults: 'Restore defaults',
+  settingsRestoreAllDefaults: 'Restore all defaults',
   settingsCustomTitle: 'Advanced rendering',
   settingsPostProcessing: 'Post-processing',
   settingsPostProcessingHelp: 'Default uses built-in image effects. Advanced reveals tone mapping, exposure, SSAO, and Bloom.',

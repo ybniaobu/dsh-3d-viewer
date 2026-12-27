@@ -126,9 +126,7 @@ const t = (key) => key;
 
 async function dispatchChange(element, value, type = 'change') {
   await act(async () => {
-    const prototype = element instanceof window.HTMLSelectElement
-      ? window.HTMLSelectElement.prototype
-      : window.HTMLInputElement.prototype;
+    const prototype = window.HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, 'value').set.call(element, String(value));
     element.dispatchEvent(new window.Event(type, { bubbles: true }));
     if (type === 'input') {
@@ -136,6 +134,43 @@ async function dispatchChange(element, value, type = 'change') {
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+}
+
+async function choose(triggerOrId, value) {
+  const trigger = typeof triggerOrId === 'string'
+    ? container.querySelector(triggerOrId)
+    : triggerOrId;
+  assert.ok(trigger, 'the select trigger must exist');
+  await act(async () => {
+    trigger.click();
+    await Promise.resolve();
+  });
+  const menu = document.getElementById(trigger.getAttribute('aria-controls'));
+  const option = [...(menu?.querySelectorAll('[role="option"]') ?? [])]
+    .find((item) => item.dataset.value === String(value));
+  assert.ok(option, `the option ${value} must exist`);
+  await act(async () => {
+    option.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+async function optionValues(triggerOrId) {
+  const trigger = typeof triggerOrId === 'string'
+    ? container.querySelector(triggerOrId)
+    : triggerOrId;
+  await act(async () => {
+    trigger.click();
+    await Promise.resolve();
+  });
+  const menu = document.getElementById(trigger.getAttribute('aria-controls'));
+  const values = [...(menu?.querySelectorAll('[role="option"]') ?? [])]
+    .map((option) => option.dataset.value);
+  await act(async () => {
+    trigger.click();
+    await Promise.resolve();
+  });
+  return values;
 }
 
 await act(async () => {
@@ -147,10 +182,12 @@ await act(async () => {
 });
 
 const quality = container.querySelector('#dsh3ds-quality');
-assert.equal(quality.value, 'auto');
+assert.equal(quality.dataset.value, 'auto');
+assert.equal(quality.getAttribute('role'), 'combobox');
+assert.equal(container.querySelector('select'), null, 'native square option menus must not be rendered');
 const theme = container.querySelector('#dsh3ds-theme');
-assert.equal(theme.value, 'follow');
-assert.deepEqual([...theme.options].map((option) => option.value), ['follow', 'light', 'dark']);
+assert.equal(theme.dataset.value, 'follow');
+assert.deepEqual(await optionValues(theme), ['follow', 'light', 'dark']);
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
 assert.equal(container.querySelector('[data-dsh3d-post-processing-advanced]'), null);
 assert.equal(quality.closest('fieldset'), null, 'rendering quality must be a top-level setting');
@@ -162,7 +199,7 @@ assert.equal(
 assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').getAttribute('aria-checked'), 'true');
 assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button must be removed');
 
-await dispatchChange(quality, 'custom');
+await choose(quality, 'custom');
 assert.ok(container.querySelector('[data-dsh3d-advanced]'), 'selecting Advanced must expose the custom fields');
 assert.equal(calls.length, 1, 'changing the quality mode must save automatically');
 assert.equal(calls[0].revision, 5);
@@ -177,12 +214,12 @@ assert.equal(
   null,
   'maximum pixel ratio must not be exposed as a user setting',
 );
-assert.deepEqual([...msaa.options].map((option) => option.value), ['0', '2', '4', '8']);
-assert.deepEqual([...shadow.options].map((option) => option.value), ['0', '512', '1024', '2048', '4096']);
+assert.deepEqual(await optionValues(msaa), ['0', '2', '4', '8']);
+assert.deepEqual(await optionValues(shadow), ['0', '512', '1024', '2048', '4096']);
 
-await dispatchChange(msaa, '8');
-await dispatchChange(shadow, '4096');
-await dispatchChange(theme, 'dark');
+await choose(msaa, '8');
+await choose(shadow, '4096');
+await choose(theme, 'dark');
 await act(async () => {
   container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').click();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -191,12 +228,12 @@ assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]'
 assert.equal(calls.length, 5, 'every quality and appearance edit must autosave');
 assert.equal(container.querySelector('.dsh3ds-actions'), null, 'successful autosave must not show a status area');
 
-await dispatchChange(container.querySelector('#dsh3ds-quality'), 'high');
+await choose(container.querySelector('#dsh3ds-quality'), 'high');
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
 const memoryMode = container.querySelector('#dsh3ds-memory-mode');
-assert.equal(memoryMode.value, 'auto');
+assert.equal(memoryMode.dataset.value, 'auto');
 assert.equal(container.querySelector('[data-dsh3d-memory-advanced]'), null);
-await dispatchChange(memoryMode, 'custom');
+await choose(memoryMode, 'custom');
 assert.ok(container.querySelector('[data-dsh3d-memory-advanced]'));
 assert.deepEqual(
   [...container.querySelectorAll('[data-dsh3d-memory-advanced] .dsh3ds-group-title')].map((title) => title.textContent),
@@ -208,19 +245,19 @@ const previewCache = container.querySelector('#dsh3ds-preview-cache');
 const modelFile = container.querySelector('#dsh3ds-model-file');
 const documentCache = container.querySelector('#dsh3ds-document-cache');
 const textureWorkers = container.querySelector('#dsh3ds-texture-workers');
-assert.deepEqual([...textureMemory.options].map((option) => option.value), ['512', '1024', '2048', '4096']);
-assert.deepEqual([...textureResolution.options].map((option) => option.value), ['auto', '0', '8192', '4096', '2048', '1024']);
-assert.deepEqual([...previewCache.options].map((option) => option.value), ['auto', 'off', '64', '128', '256', '512']);
-assert.deepEqual([...modelFile.options].map((option) => option.value), ['auto', '512', '1024', '2048']);
-assert.deepEqual([...documentCache.options].map((option) => option.value), ['auto', '0', '32', '64', '128']);
-assert.deepEqual([...textureWorkers.options].map((option) => option.value), ['0', '1', '2', '3', '4']);
-await dispatchChange(textureMemory, '4096');
-await dispatchChange(textureResolution, 'auto');
-await dispatchChange(previewCache, 'off');
-await dispatchChange(previewCache, '256');
-await dispatchChange(modelFile, 'auto');
-await dispatchChange(documentCache, 'auto');
-await dispatchChange(textureWorkers, '1');
+assert.deepEqual(await optionValues(textureMemory), ['512', '1024', '2048', '4096']);
+assert.deepEqual(await optionValues(textureResolution), ['auto', '0', '8192', '4096', '2048', '1024']);
+assert.deepEqual(await optionValues(previewCache), ['auto', 'off', '64', '128', '256', '512']);
+assert.deepEqual(await optionValues(modelFile), ['auto', '512', '1024', '2048']);
+assert.deepEqual(await optionValues(documentCache), ['auto', '0', '32', '64', '128']);
+assert.deepEqual(await optionValues(textureWorkers), ['0', '1', '2', '3', '4']);
+await choose(textureMemory, '4096');
+await choose(textureResolution, 'auto');
+await choose(previewCache, 'off');
+await choose(previewCache, '256');
+await choose(modelFile, 'auto');
+await choose(documentCache, 'auto');
+await choose(textureWorkers, '1');
 assert.equal(calls.length, 14, 'every memory edit must autosave');
 const saved = normalizePluginSettings(snapshot.value);
 assert.deepEqual(saved, {
@@ -262,7 +299,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   memoryCustomTouched: false,
 }, 'reset must restore the current device memory tier and clear the touched flag');
 
-await dispatchChange(container.querySelector('#dsh3ds-quality'), 'custom');
+await choose(container.querySelector('#dsh3ds-quality'), 'custom');
 const qualityReset = container.querySelector('[data-dsh3d-advanced] .dsh3ds-reset');
 assert.ok(qualityReset, 'advanced render quality must expose a device-default reset');
 await act(async () => {
@@ -290,9 +327,9 @@ assert.equal(
   'default post-processing mode must hide the advanced effect controls',
 );
 const postProcessing = container.querySelector('#dsh3ds-post-processing');
-assert.equal(postProcessing.value, 'default');
-assert.deepEqual([...postProcessing.options].map((option) => option.value), ['default', 'advanced']);
-await dispatchChange(postProcessing, 'advanced');
+assert.equal(postProcessing.dataset.value, 'default');
+assert.deepEqual(await optionValues(postProcessing), ['default', 'advanced']);
+await choose(postProcessing, 'advanced');
 assert.equal(calls.length, 18);
 const postProcessingPanel = container.querySelector('[data-dsh3d-post-processing-advanced]');
 assert.equal(postProcessingPanel.tagName, 'FIELDSET');
@@ -303,18 +340,18 @@ const bloom = container.querySelector('#dsh3ds-bloom');
 for (const effect of [toneMapping, exposure, ssao, bloom]) {
   assert.ok(effect.closest('[data-dsh3d-post-processing-advanced]'), 'render effects must stay inside post-processing');
 }
-assert.equal(toneMapping.value, 'aces');
-assert.deepEqual([...toneMapping.options].map((option) => option.value), ['aces', 'neutral', 'agx', 'reinhard']);
+assert.equal(toneMapping.dataset.value, 'aces');
+assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
-assert.equal(ssao.value, 'medium');
-assert.equal(bloom.value, 'off');
-assert.deepEqual([...ssao.options].map((option) => option.value), ['off', 'low', 'medium', 'high']);
-assert.deepEqual([...bloom.options].map((option) => option.value), ['off', 'low', 'medium', 'high']);
-await dispatchChange(toneMapping, 'agx');
+assert.equal(ssao.dataset.value, 'medium');
+assert.equal(bloom.dataset.value, 'off');
+assert.deepEqual(await optionValues(ssao), ['off', 'low', 'medium', 'high']);
+assert.deepEqual(await optionValues(bloom), ['off', 'low', 'medium', 'high']);
+await choose(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
-await dispatchChange(ssao, 'high');
-await dispatchChange(bloom, 'low');
+await choose(ssao, 'high');
+await choose(bloom, 'low');
 assert.equal(calls.length, 22);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
@@ -334,6 +371,45 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ssao: 'high',
   bloom: 'low',
 }, 'image effect edits must autosave');
+
+const postProcessingReset = container.querySelector('[data-dsh3d-post-processing-advanced] .dsh3ds-reset');
+assert.ok(postProcessingReset, 'advanced post-processing must expose a restore-defaults button');
+await act(async () => {
+  postProcessingReset.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(calls.length, 23);
+assert.deepEqual(normalizePluginSettings(snapshot.value), {
+  ...saved,
+  renderQuality: 'custom',
+  msaaSamples: 4,
+  shadowMapSize: 1024,
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 128,
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 2,
+  memoryCustomTouched: false,
+  postProcessingMode: 'advanced',
+  toneMapping: 'aces',
+  exposure: 1,
+  ssao: 'medium',
+  bloom: 'off',
+}, 'post-processing reset must restore built-in effects while staying advanced');
+
+const overallReset = container.querySelector('.dsh3ds-reset-all .dsh3ds-reset');
+assert.ok(overallReset, 'the settings page must expose an overall restore-defaults button');
+await act(async () => {
+  overallReset.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(calls.length, 24);
+assert.deepEqual(
+  normalizePluginSettings(snapshot.value),
+  DEFAULT_PLUGIN_SETTINGS,
+  'overall reset must restore every setting to its default',
+);
 
 await act(async () => {
   root.unmount();

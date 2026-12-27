@@ -247,7 +247,7 @@ await writeFile(resolve(root, '.build/metafile.json'), JSON.stringify(metafiles)
 // generous, but they catch an accidental full-Three runtime or model UI import
 // landing in the always-loaded entry.
 const SIZE_BUDGETS = Object.freeze({
-  'client.js': { raw: 36 * 1024, gzip: 12 * 1024 },
+  'client.js': { raw: 37 * 1024, gzip: 12 * 1024 },
   'client.runtime.js': { raw: 760 * 1024, gzip: 205 * 1024 },
   'client.texture-runtime.js': { raw: 300 * 1024, gzip: 75 * 1024 },
   'client.textures.worker.js': { raw: 160 * 1024, gzip: 50 * 1024 },
@@ -264,11 +264,11 @@ const SIZE_BUDGETS = Object.freeze({
   'client.textures.hdr.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.textures.tga.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.locales.de.js': { raw: 8 * 1024, gzip: 4 * 1024 },
-  'client.locales.es.js': { raw: 8 * 1024, gzip: 4 * 1024 },
+  'client.locales.es.js': { raw: 9 * 1024, gzip: 4 * 1024 },
   'client.locales.fr.js': { raw: 9 * 1024, gzip: 4 * 1024 },
   'client.locales.ja.js': { raw: 14 * 1024, gzip: 5 * 1024 },
   'client.locales.pt.js': { raw: 9 * 1024, gzip: 4 * 1024 },
-  'client.locales.ru.js': { raw: 22 * 1024, gzip: 6 * 1024 },
+  'client.locales.ru.js': { raw: 23 * 1024, gzip: 6 * 1024 },
 });
 const TOTAL_SIZE_BUDGET = Object.freeze({
   raw: Math.round(1.65 * 1024 * 1024),

@@ -132,6 +132,8 @@ export const pt = {
   settingsModelMemoryGroup: 'Configurações do modelo',
   settingsTextureMemoryGroup: 'Configurações de textura',
   settingsRestoreDeviceDefaults: 'Restaurar padrões do dispositivo',
+  settingsRestoreDefaults: 'Restaurar padrões',
+  settingsRestoreAllDefaults: 'Restaurar todos os padrões',
   settingsCustomTitle: 'Renderização avançada',
   settingsPostProcessing: 'Pós-processamento',
   settingsPostProcessingHelp: 'Padrão usa os efeitos de imagem integrados. Avançado mostra mapeamento de tons, exposição, SSAO e Bloom.',

@@ -132,6 +132,8 @@ export const fr = {
   settingsModelMemoryGroup: 'Paramètres du modèle',
   settingsTextureMemoryGroup: 'Paramètres de texture',
   settingsRestoreDeviceDefaults: 'Rétablir les valeurs de l’appareil',
+  settingsRestoreDefaults: 'Rétablir les valeurs par défaut',
+  settingsRestoreAllDefaults: 'Rétablir tous les paramètres par défaut',
   settingsCustomTitle: 'Rendu avancé',
   settingsPostProcessing: 'Post-traitement',
   settingsPostProcessingHelp: 'Par défaut utilise les effets d’image intégrés. Avancé affiche le mappage tonal, l’exposition, SSAO et Bloom.',

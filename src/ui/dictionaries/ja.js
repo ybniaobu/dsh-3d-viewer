@@ -132,6 +132,8 @@ export const ja = {
   settingsModelMemoryGroup: 'モデル設定',
   settingsTextureMemoryGroup: 'テクスチャ設定',
   settingsRestoreDeviceDefaults: 'デバイスのデフォルトに戻す',
+  settingsRestoreDefaults: '既定に戻す',
+  settingsRestoreAllDefaults: 'すべて既定に戻す',
   settingsCustomTitle: '詳細レンダリング',
   settingsPostProcessing: 'ポストプロセス',
   settingsPostProcessingHelp: '既定では組み込みの画面エフェクトを使用します。詳細ではトーンマッピング、露出、SSAO、Bloom を調整できます。',

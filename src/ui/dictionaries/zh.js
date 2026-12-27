@@ -132,6 +132,8 @@ export const zh = {
   settingsModelMemoryGroup: '模型设置',
   settingsTextureMemoryGroup: '纹理设置',
   settingsRestoreDeviceDefaults: '恢复设备默认',
+  settingsRestoreDefaults: '恢复默认',
+  settingsRestoreAllDefaults: '恢复全部默认',
   settingsCustomTitle: '高级渲染',
   settingsPostProcessing: '后处理',
   settingsPostProcessingHelp: '默认使用内置画面效果，高级可调整色调映射、曝光、SSAO 和 Bloom。',

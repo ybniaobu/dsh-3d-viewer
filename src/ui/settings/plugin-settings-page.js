@@ -14,6 +14,7 @@ import {
   MODEL_FILE_LIMITS,
   POST_PROCESSING_MODES,
   PREVIEW_CACHE_BUDGETS,
+  RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
@@ -103,9 +104,20 @@ const SETTINGS_CSS = `
 .dsh3ds-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .dsh3ds-copy{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0}
 .dsh3ds-label{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
-.dsh3ds-select{box-sizing:border-box;flex:0 0 180px;width:180px;height:34px;margin-left:auto;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
-.dsh3ds-select:hover{border-color:var(--dsw-alias-border-l2)}
-.dsh3ds-select:focus-visible,.dsh3ds-range:focus-visible,.dsh3ds-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3ds-select-wrap{position:relative;flex:0 0 180px;width:180px;margin-left:auto}
+.dsh3ds-select-button{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;height:34px;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:1.45;text-align:left;cursor:pointer}
+.dsh3ds-select-button:hover{border-color:var(--dsw-alias-border-l2)}
+.dsh3ds-select-button[aria-expanded="true"]{border-color:var(--dsw-alias-brand-primary)}
+.dsh3ds-select-button:focus-visible,.dsh3ds-range:focus-visible,.dsh3ds-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3ds-select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh3ds-select-arrow{flex:none;width:6px;height:6px;margin:-3px 2px 0 0;border-right:1.5px solid var(--dsw-alias-label-secondary);border-bottom:1.5px solid var(--dsw-alias-label-secondary);transform:rotate(45deg);transition:transform .15s ease,margin .15s ease}
+.dsh3ds-select-button[aria-expanded="true"] .dsh3ds-select-arrow{transform:rotate(225deg);margin-top:3px}
+.dsh3ds-select-menu{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:20;box-sizing:border-box;max-height:224px;overflow-y:auto;margin:0;padding:4px;border:.5px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1));box-shadow:var(--dsw-elevation-prominent,0 8px 24px rgba(0,0,0,.14));font-family:inherit;font-size:13px;line-height:20px}
+.dsh3ds-select-option{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:32px;padding:6px 8px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;text-align:left;cursor:pointer}
+.dsh3ds-select-option:hover,.dsh3ds-select-option[data-active="true"]{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}
+.dsh3ds-select-option[aria-selected="true"]{font-weight:600}
+.dsh3ds-select-option-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh3ds-select-check{flex:none;font-size:12px;line-height:1;color:var(--dsw-alias-brand-primary)}
 .dsh3ds-help{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-advanced{display:flex;flex-direction:column;gap:15px;box-sizing:border-box;margin:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh3ds-advanced legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
@@ -119,15 +131,16 @@ const SETTINGS_CSS = `
 .dsh3ds-switch[aria-checked="true"] .dsh3ds-switch-thumb{transform:translateX(16px)}
 .dsh3ds-actions{display:flex;align-items:center;gap:12px;min-height:34px}
 .dsh3ds-reset-row{display:flex;justify-content:flex-end}
+.dsh3ds-reset-all{padding-top:14px;border-top:.5px solid var(--dsw-alias-border-l2)}
 .dsh3ds-reset{box-sizing:border-box;height:30px;padding:0 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;cursor:pointer}
 .dsh3ds-reset:hover{border-color:var(--dsw-alias-border-l2)}
 .dsh3ds-reset:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh3ds-reset:disabled{opacity:.5;cursor:not-allowed}
-.dsh3ds-switch:disabled,.dsh3ds-select:disabled,.dsh3ds-range:disabled{opacity:.5;cursor:not-allowed}
+.dsh3ds-switch:disabled,.dsh3ds-select-button:disabled,.dsh3ds-range:disabled{opacity:.5;cursor:not-allowed}
 .dsh3ds-notice{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}
 .dsh3ds-state{padding:8px 0;font-size:13px;color:var(--dsw-alias-label-secondary)}
-@media (prefers-reduced-motion:reduce){.dsh3ds-switch-thumb{transition:none}}
+@media (prefers-reduced-motion:reduce){.dsh3ds-switch-thumb,.dsh3ds-select-arrow{transition:none}}
 `;
 
 /**
@@ -213,6 +226,154 @@ function stateMessage(t, key) {
     h('div', { className: 'dsh3ds-state', role: 'status' }, t(key)));
 }
 
+/**
+ * Styled select replacement whose popup follows the plugin's rounded,
+ * token-driven surface instead of the operating system's square menu.
+ *
+ * @param {{
+ *   id: string,
+ *   value: string | number,
+ *   options: Array<{ value: string | number, label: string }>,
+ *   disabled?: boolean,
+ *   describedBy?: string,
+ *   onChange: (value: string | number) => void,
+ * }} props Trigger identity, choices, and value change callback.
+ * @returns {unknown} Combobox trigger and its listbox popup.
+ */
+function SettingsSelect({
+  id,
+  value,
+  options,
+  disabled = false,
+  describedBy,
+  onChange,
+}) {
+  const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
+  const [open, setOpen] = React.useState(false);
+  const [activeIndex, setActiveIndex] = React.useState(selectedIndex);
+  const rootRef = React.useRef(null);
+  const optionRefs = React.useRef([]);
+  const menuId = `${id}-menu`;
+  const optionId = (index) => `${id}-option-${index}`;
+  const selected = options[selectedIndex] ?? options[0];
+  const active = Math.max(0, Math.min(activeIndex, options.length - 1));
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const handleOutside = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [open]);
+
+  React.useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const option = optionRefs.current[active];
+    if (typeof option?.scrollIntoView === 'function') {
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  }, [active, open]);
+
+  const openMenu = (index) => {
+    if (disabled) return;
+    setActiveIndex(Math.max(0, Math.min(index, options.length - 1)));
+    setOpen(true);
+  };
+
+  const choose = (index) => {
+    const option = options[index];
+    if (option === undefined) return;
+    setOpen(false);
+    if (option.value !== value) onChange(option.value);
+  };
+
+  const handleKeyDown = (event) => {
+    if (disabled || options.length === 0) return;
+    const last = options.length - 1;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!open) openMenu(selectedIndex);
+      else setActiveIndex(Math.min(active + 1, last));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) openMenu(selectedIndex);
+      else setActiveIndex(Math.max(active - 1, 0));
+    } else if (event.key === 'Home' && open) {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === 'End' && open) {
+      event.preventDefault();
+      setActiveIndex(last);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (open) choose(active);
+      else openMenu(selectedIndex);
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      setOpen(false);
+    } else if (event.key === 'Tab' && open) {
+      setOpen(false);
+    }
+  };
+
+  return h('div', { className: 'dsh3ds-select-wrap', ref: rootRef },
+    h('button', {
+      id,
+      type: 'button',
+      role: 'combobox',
+      className: 'dsh3ds-select-button',
+      'aria-haspopup': 'listbox',
+      'aria-expanded': open,
+      'aria-controls': open ? menuId : undefined,
+      'aria-activedescendant': open ? optionId(active) : undefined,
+      'aria-describedby': describedBy,
+      disabled,
+      'data-value': String(value),
+      onClick: () => {
+        if (open) setOpen(false);
+        else openMenu(selectedIndex);
+      },
+      onKeyDown: handleKeyDown,
+    },
+    h('span', { className: 'dsh3ds-select-value' }, selected?.label ?? ''),
+    h('span', { className: 'dsh3ds-select-arrow', 'aria-hidden': true })),
+    open
+      ? h('div', {
+        id: menuId,
+        className: 'dsh3ds-select-menu',
+        role: 'listbox',
+        'aria-label': selected?.label ?? '',
+      }, options.map((option, index) => h('div', {
+        key: String(option.value),
+        id: optionId(index),
+        ref: (node) => {
+          optionRefs.current[index] = node;
+        },
+        role: 'option',
+        className: 'dsh3ds-select-option',
+        'aria-selected': option.value === value,
+        'data-value': String(option.value),
+        'data-active': index === active ? 'true' : undefined,
+        onMouseEnter: () => setActiveIndex(index),
+        onMouseDown: (event) => event.preventDefault(),
+        onClick: () => choose(index),
+      },
+      h('span', { className: 'dsh3ds-select-option-label' }, option.label),
+      option.value === value
+        ? h('span', { className: 'dsh3ds-select-check', 'aria-hidden': true }, '✓')
+        : null)))
+      : null);
+}
+
 function SettingsForm({ pluginConfigForm, t }) {
   const subscribe = React.useCallback((listener) => (
     typeof pluginConfigForm?.subscribe === 'function'
@@ -239,38 +400,64 @@ function SettingsForm({ pluginConfigForm, t }) {
   const savingRef = React.useRef(false);
   const mountedRef = React.useRef(false);
   const options = React.useMemo(() => ({
-    quality: QUALITY_MODES.map((mode) => h('option', { key: mode, value: mode }, t(QUALITY_LABEL_KEYS[mode]))),
-    theme: APPEARANCE_THEMES.map((mode) => h('option', { key: mode, value: mode }, t(THEME_LABEL_KEYS[mode]))),
-    msaa: MSAA_OPTIONS.map((samples) => h('option', { key: samples, value: samples },
-      samples === 0 ? t('settingsOff') : `${samples}×`)),
-    shadow: SHADOW_MAP_SIZES.map((size) => h('option', { key: size, value: size },
-      size === 0 ? t('settingsOff') : `${size} × ${size}`)),
-    memoryMode: MEMORY_BUDGET_MODES.map((mode) => h('option', { key: mode, value: mode },
-      t(MEMORY_MODE_LABEL_KEYS[mode]))),
-    textureMemory: TEXTURE_MEMORY_BUDGETS.map((value) => h('option', { key: value, value },
-      formatMegabytes(value))),
-    textureResolution: TEXTURE_RESOLUTION_LIMITS.map((value) => h('option', { key: value, value },
-      value === 'auto'
+    quality: QUALITY_MODES.map((mode) => ({ value: mode, label: t(QUALITY_LABEL_KEYS[mode]) })),
+    theme: APPEARANCE_THEMES.map((mode) => ({ value: mode, label: t(THEME_LABEL_KEYS[mode]) })),
+    msaa: MSAA_OPTIONS.map((samples) => ({
+      value: samples,
+      label: samples === 0 ? t('settingsOff') : `${samples}×`,
+    })),
+    shadow: SHADOW_MAP_SIZES.map((size) => ({
+      value: size,
+      label: size === 0 ? t('settingsOff') : `${size} × ${size}`,
+    })),
+    memoryMode: MEMORY_BUDGET_MODES.map((mode) => ({
+      value: mode,
+      label: t(MEMORY_MODE_LABEL_KEYS[mode]),
+    })),
+    textureMemory: TEXTURE_MEMORY_BUDGETS.map((value) => ({
+      value,
+      label: formatMegabytes(value),
+    })),
+    textureResolution: TEXTURE_RESOLUTION_LIMITS.map((value) => ({
+      value,
+      label: value === 'auto'
         ? t('settingsMemoryOptionAuto')
-        : value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`)),
-    previewCache: PREVIEW_CACHE_BUDGETS.map((value) => h('option', { key: value, value },
-      value === 'auto'
+        : value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`,
+    })),
+    previewCache: PREVIEW_CACHE_BUDGETS.map((value) => ({
+      value,
+      label: value === 'auto'
         ? t('settingsMemoryOptionAuto')
-        : value === 'off' ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
-    modelFile: MODEL_FILE_LIMITS.map((value) => h('option', { key: value, value },
-      value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value))),
-    documentCache: DOCUMENT_CACHE_BUDGETS.map((value) => h('option', { key: value, value },
-      value === 'auto'
+        : value === 'off' ? t('settingsMemoryOptionOff') : formatMegabytes(value),
+    })),
+    modelFile: MODEL_FILE_LIMITS.map((value) => ({
+      value,
+      label: value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value),
+    })),
+    documentCache: DOCUMENT_CACHE_BUDGETS.map((value) => ({
+      value,
+      label: value === 'auto'
         ? t('settingsMemoryOptionAuto')
-        : value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
-    textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => h('option', { key: value, value },
-      value === 0 ? t('settingsMemoryOptionAuto') : String(value))),
-    postProcessing: POST_PROCESSING_MODES.map((mode) => h('option', { key: mode, value: mode },
-      mode === 'advanced' ? t('settingsPostProcessingAdvanced') : t('settingsPostProcessingDefault'))),
-    toneMapping: TONE_MAPPING_MODES.map((mode) => h('option', { key: mode, value: mode },
-      t(TONE_MAPPING_LABEL_KEYS[mode]))),
-    effectLevels: RENDER_EFFECT_LEVELS.map((level) => h('option', { key: level, value: level },
-      level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]))),
+        : value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value),
+    })),
+    textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => ({
+      value,
+      label: value === 0 ? t('settingsMemoryOptionAuto') : String(value),
+    })),
+    postProcessing: POST_PROCESSING_MODES.map((mode) => ({
+      value: mode,
+      label: mode === 'advanced'
+        ? t('settingsPostProcessingAdvanced')
+        : t('settingsPostProcessingDefault'),
+    })),
+    toneMapping: TONE_MAPPING_MODES.map((mode) => ({
+      value: mode,
+      label: t(TONE_MAPPING_LABEL_KEYS[mode]),
+    })),
+    effectLevels: RENDER_EFFECT_LEVELS.map((level) => ({
+      value: level,
+      label: level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
+    })),
   }), [t]);
   const [draft, setDraft] = React.useState(accepted);
   const [notice, setNotice] = React.useState(null);
@@ -380,13 +567,13 @@ function SettingsForm({ pluginConfigForm, t }) {
   h('div', { className: 'dsh3ds-copy' },
     h('label', { className: 'dsh3ds-label', htmlFor: `dsh3ds-${id}` }, t(labelKey)),
     h('p', { id: `dsh3ds-${id}-help`, className: 'dsh3ds-help' }, t(helpKey))),
-  h('select', {
+  h(SettingsSelect, {
     id: `dsh3ds-${id}`,
-    className: 'dsh3ds-select',
     value,
-    'aria-describedby': `dsh3ds-${id}-help`,
+    options: options[optionsKey],
+    describedBy: `dsh3ds-${id}-help`,
     onChange,
-  }, options[optionsKey]));
+  }));
 
   return h(React.Fragment, null,
     h('style', null, SETTINGS_CSS),
@@ -395,20 +582,21 @@ function SettingsForm({ pluginConfigForm, t }) {
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-quality' }, t('settingsQuality')),
           h('p', { id: 'dsh3ds-quality-help', className: 'dsh3ds-help' }, t('settingsQualityHelp'))),
-        h('select', {
+        h(SettingsSelect, {
           id: 'dsh3ds-quality',
-          className: 'dsh3ds-select',
           value: draft.renderQuality,
-          'aria-describedby': 'dsh3ds-quality-help',
-          onChange: (event) => {
+          options: options.quality,
+          describedBy: 'dsh3ds-quality-help',
+          disabled: readOnly,
+          onChange: (value) => {
             applyDraft(changeQualityMode(
               draftRef.current,
-              event.target.value,
+              value,
               baselineRef.current,
               deviceProfile,
             ));
           },
-        }, options.quality)),
+        })),
       draft.renderQuality === 'custom'
         ? h('fieldset', {
           className: 'dsh3ds-advanced',
@@ -420,24 +608,26 @@ function SettingsForm({ pluginConfigForm, t }) {
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-msaa' }, t('settingsMsaa')),
             h('p', { id: 'dsh3ds-msaa-help', className: 'dsh3ds-help' }, t('settingsMsaaHelp'))),
-          h('select', {
+          h(SettingsSelect, {
             id: 'dsh3ds-msaa',
-            className: 'dsh3ds-select',
             value: draft.msaaSamples,
-            'aria-describedby': 'dsh3ds-msaa-help',
-            onChange: (event) => update({ msaaSamples: Number(event.target.value) }),
-          }, options.msaa)),
+            options: options.msaa,
+            describedBy: 'dsh3ds-msaa-help',
+            disabled: readOnly,
+            onChange: (value) => update({ msaaSamples: Number(value) }),
+          })),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-shadow' }, t('settingsShadow')),
             h('p', { id: 'dsh3ds-shadow-help', className: 'dsh3ds-help' }, t('settingsShadowHelp'))),
-          h('select', {
+          h(SettingsSelect, {
             id: 'dsh3ds-shadow',
-            className: 'dsh3ds-select',
             value: draft.shadowMapSize,
-            'aria-describedby': 'dsh3ds-shadow-help',
-            onChange: (event) => update({ shadowMapSize: Number(event.target.value) }),
-          }, options.shadow)),
+            options: options.shadow,
+            describedBy: 'dsh3ds-shadow-help',
+            disabled: readOnly,
+            onChange: (value) => update({ shadowMapSize: Number(value) }),
+          })),
         h('div', { className: 'dsh3ds-reset-row' },
           h('button', {
             type: 'button',
@@ -453,16 +643,17 @@ function SettingsForm({ pluginConfigForm, t }) {
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-post-processing' }, t('settingsPostProcessing')),
           h('p', { id: 'dsh3ds-post-processing-help', className: 'dsh3ds-help' }, t('settingsPostProcessingHelp'))),
-        h('select', {
+        h(SettingsSelect, {
           id: 'dsh3ds-post-processing',
-          className: 'dsh3ds-select',
           value: draft.postProcessingMode,
-          'aria-describedby': 'dsh3ds-post-processing-help',
-          onChange: (event) => applyDraft({
+          options: options.postProcessing,
+          describedBy: 'dsh3ds-post-processing-help',
+          disabled: readOnly,
+          onChange: (value) => applyDraft({
             ...draftRef.current,
-            postProcessingMode: event.target.value,
+            postProcessingMode: value,
           }),
-        }, options.postProcessing)),
+        })),
       draft.postProcessingMode === 'advanced'
         ? h('fieldset', {
           className: 'dsh3ds-advanced',
@@ -474,13 +665,14 @@ function SettingsForm({ pluginConfigForm, t }) {
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-tone-mapping' }, t('settingsToneMapping')),
             h('p', { id: 'dsh3ds-tone-mapping-help', className: 'dsh3ds-help' }, t('settingsToneMappingHelp'))),
-          h('select', {
+          h(SettingsSelect, {
             id: 'dsh3ds-tone-mapping',
-            className: 'dsh3ds-select',
             value: draft.toneMapping,
-            'aria-describedby': 'dsh3ds-tone-mapping-help',
-            onChange: (event) => update({ toneMapping: event.target.value }),
-          }, options.toneMapping)),
+            options: options.toneMapping,
+            describedBy: 'dsh3ds-tone-mapping-help',
+            disabled: readOnly,
+            onChange: (value) => update({ toneMapping: value }),
+          })),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-exposure' }, t('settingsExposure')),
@@ -502,41 +694,52 @@ function SettingsForm({ pluginConfigForm, t }) {
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-ssao' }, t('settingsSsao')),
             h('p', { id: 'dsh3ds-ssao-help', className: 'dsh3ds-help' }, t('settingsSsaoHelp'))),
-          h('select', {
+          h(SettingsSelect, {
             id: 'dsh3ds-ssao',
-            className: 'dsh3ds-select',
             value: draft.ssao,
-            'aria-describedby': 'dsh3ds-ssao-help',
-            onChange: (event) => update({ ssao: event.target.value }),
-          }, options.effectLevels)),
+            options: options.effectLevels,
+            describedBy: 'dsh3ds-ssao-help',
+            disabled: readOnly,
+            onChange: (value) => update({ ssao: value }),
+          })),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-bloom' }, t('settingsBloom')),
             h('p', { id: 'dsh3ds-bloom-help', className: 'dsh3ds-help' }, t('settingsBloomHelp'))),
-          h('select', {
+          h(SettingsSelect, {
             id: 'dsh3ds-bloom',
-            className: 'dsh3ds-select',
             value: draft.bloom,
-            'aria-describedby': 'dsh3ds-bloom-help',
-            onChange: (event) => update({ bloom: event.target.value }),
-          }, options.effectLevels)))
+            options: options.effectLevels,
+            describedBy: 'dsh3ds-bloom-help',
+            disabled: readOnly,
+            onChange: (value) => update({ bloom: value }),
+          })),
+        h('div', { className: 'dsh3ds-reset-row' },
+          h('button', {
+            type: 'button',
+            className: 'dsh3ds-reset',
+            onClick: () => applyDraft({
+              ...draftRef.current,
+              ...RENDER_EFFECT_DEFAULTS,
+            }),
+          }, t('settingsRestoreDefaults'))))
         : null,
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-memory-mode' }, t('settingsMemoryBudget')),
           h('p', { id: 'dsh3ds-memory-mode-help', className: 'dsh3ds-help' }, t('settingsMemoryBudgetHelp'))),
-        h('select', {
+        h(SettingsSelect, {
           id: 'dsh3ds-memory-mode',
-          className: 'dsh3ds-select',
           value: draft.memoryBudgetMode,
+          options: options.memoryMode,
+          describedBy: 'dsh3ds-memory-mode-help',
           disabled: readOnly,
-          'aria-describedby': 'dsh3ds-memory-mode-help',
-          onChange: (event) => applyDraft(changeMemoryBudgetMode(
+          onChange: (value) => applyDraft(changeMemoryBudgetMode(
             draftRef.current,
-            event.target.value,
+            value,
             baselineRef.current,
           )),
-        }, options.memoryMode)),
+        })),
       draft.memoryBudgetMode === 'custom'
         ? h('fieldset', {
           className: 'dsh3ds-advanced',
@@ -551,8 +754,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsModelFileLimitHelp',
           'modelFile',
           draft.modelFileLimit,
-          (event) => {
-            const value = event.target.value;
+          (value) => {
             updateMemory({ modelFileLimit: value === 'auto' ? value : Number(value) });
           },
         ),
@@ -562,8 +764,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsDocumentCacheBudgetHelp',
           'documentCache',
           draft.documentCacheBudget,
-          (event) => {
-            const value = event.target.value;
+          (value) => {
             updateMemory({ documentCacheBudget: value === 'auto' ? value : Number(value) });
           },
         ),
@@ -574,7 +775,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureMemoryBudgetHelp',
           'textureMemory',
           draft.textureMemoryBudget,
-          (event) => updateMemory({ textureMemoryBudget: Number(event.target.value) }),
+          (value) => updateMemory({ textureMemoryBudget: Number(value) }),
         ),
         memoryRow(
           'texture-resolution',
@@ -582,8 +783,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureResolutionLimitHelp',
           'textureResolution',
           draft.textureResolutionLimit,
-          (event) => {
-            const value = event.target.value;
+          (value) => {
             updateMemory({ textureResolutionLimit: value === 'auto' ? value : Number(value) });
           },
         ),
@@ -593,8 +793,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsPreviewCacheBudgetHelp',
           'previewCache',
           draft.previewCacheBudget,
-          (event) => {
-            const value = event.target.value;
+          (value) => {
             updateMemory({
               previewCacheBudget: value === 'auto' || value === 'off' ? value : Number(value),
             });
@@ -606,7 +805,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureWorkersHelp',
           'textureWorkers',
           draft.textureWorkerCount,
-          (event) => updateMemory({ textureWorkerCount: Number(event.target.value) }),
+          (value) => updateMemory({ textureWorkerCount: Number(value) }),
         ),
         h('div', { className: 'dsh3ds-reset-row' },
           h('button', {
@@ -623,14 +822,14 @@ function SettingsForm({ pluginConfigForm, t }) {
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-theme' }, t('settingsAppearanceTheme')),
           h('p', { id: 'dsh3ds-theme-help', className: 'dsh3ds-help' }, t('settingsAppearanceThemeHelp'))),
-        h('select', {
+        h(SettingsSelect, {
           id: 'dsh3ds-theme',
-          className: 'dsh3ds-select',
           value: draft.appearanceTheme,
+          options: options.theme,
+          describedBy: 'dsh3ds-theme-help',
           disabled: readOnly,
-          'aria-describedby': 'dsh3ds-theme-help',
-          onChange: (event) => update({ appearanceTheme: event.target.value }),
-        }, options.theme)),
+          onChange: (value) => update({ appearanceTheme: value }),
+        })),
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
           h('div', { id: 'dsh3ds-remember-label', className: 'dsh3ds-label' }, t('settingsRememberAppearance')),
@@ -645,6 +844,13 @@ function SettingsForm({ pluginConfigForm, t }) {
           disabled: readOnly,
           onClick: () => update({ rememberAppearance: !draft.rememberAppearance }),
         }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true }))),
+      h('div', { className: 'dsh3ds-reset-row dsh3ds-reset-all' },
+        h('button', {
+          type: 'button',
+          className: 'dsh3ds-reset',
+          disabled: readOnly,
+          onClick: () => applyDraft({ ...DEFAULT_PLUGIN_SETTINGS }),
+        }, t('settingsRestoreAllDefaults'))),
       notice !== null || readOnly
         ? h('div', { className: 'dsh3ds-actions' },
           notice !== null

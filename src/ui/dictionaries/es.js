@@ -132,6 +132,8 @@ export const es = {
   settingsModelMemoryGroup: 'Ajustes del modelo',
   settingsTextureMemoryGroup: 'Ajustes de textura',
   settingsRestoreDeviceDefaults: 'Restaurar valores del dispositivo',
+  settingsRestoreDefaults: 'Restablecer predeterminados',
+  settingsRestoreAllDefaults: 'Restaurar todos los valores predeterminados',
   settingsCustomTitle: 'Renderizado avanzado',
   settingsPostProcessing: 'Posprocesado',
   settingsPostProcessingHelp: 'Predeterminado usa los efectos de imagen integrados. Avanzado muestra el mapeo de tonos, la exposición, SSAO y Bloom.',
