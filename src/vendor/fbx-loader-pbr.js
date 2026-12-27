@@ -58,21 +58,74 @@ const FBX_SCHEDULE = Object.freeze( { kind: 'schedule' } );
  * interleaving while they yield to the page; the synchronous parse below stays
  * available for callers that need an immediate result.
  */
-let fbxParseQueue = Promise.resolve();
+let fbxParseBusy = false;
+const fbxParseWaiters = [];
 
-async function fbxExclusive( task ) {
+function fbxAcquireParse( signal ) {
 
-	const previous = fbxParseQueue;
-	let release;
-	fbxParseQueue = new Promise( ( resolve ) => { release = resolve; } );
-	await previous;
+	return new Promise( ( resolve, reject ) => {
+
+		fbxThrowIfAborted( signal );
+		const waiter = { resolve, reject, signal, onAbort: null };
+		const cancel = () => {
+
+			const index = fbxParseWaiters.indexOf( waiter );
+			if ( index !== - 1 ) fbxParseWaiters.splice( index, 1 );
+			signal.removeEventListener( 'abort', cancel );
+			reject( fbxAbortError() );
+
+		};
+
+		if ( fbxParseBusy ) {
+
+			waiter.onAbort = cancel;
+			fbxParseWaiters.push( waiter );
+			signal?.addEventListener( 'abort', cancel, { once: true } );
+			if ( signal?.aborted === true ) cancel();
+			return;
+
+		}
+
+		fbxParseBusy = true;
+		resolve();
+
+	} );
+
+}
+
+function fbxReleaseParse() {
+
+	while ( fbxParseWaiters.length > 0 ) {
+
+		const waiter = fbxParseWaiters.shift();
+		waiter.signal?.removeEventListener( 'abort', waiter.onAbort );
+		if ( waiter.signal?.aborted === true ) {
+
+			waiter.reject( fbxAbortError() );
+			continue;
+
+		}
+
+		waiter.resolve();
+		return;
+
+	}
+
+	fbxParseBusy = false;
+
+}
+
+async function fbxExclusive( task, signal ) {
+
+	await fbxAcquireParse( signal );
 	try {
 
+		fbxThrowIfAborted( signal );
 		return await task();
 
 	} finally {
 
-		release();
+		fbxReleaseParse();
 
 	}
 
@@ -507,7 +560,7 @@ class FBXLoader extends Loader {
 
 			return new FBXTreeParser( textureLoader, this.manager, this.trimAnimationClips ).parseAsync( signal );
 
-		} );
+		}, options.signal );
 
 	}
 

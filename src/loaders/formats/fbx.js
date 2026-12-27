@@ -1,10 +1,11 @@
 import { LoadingManager } from 'three';
 import { abortError, toArrayBuffer, warn } from '../../core/bytes.js';
-import { MAX_TEXTURE_BYTES } from '../../core/limits.js';
+import { MAX_TEXTURE_BYTES, totalTextureBudget } from '../../core/limits.js';
 import { disposeObject } from '../../core/model.js';
 import { FBXLoader } from '../../vendor/fbx-loader-pbr.js';
 import { createWorkspaceAssetLoader } from '../workspace/assets.js';
 import { inlineAssetOrPlaceholder } from '../workspace/read.js';
+import { createTextureLoadBudget } from '../workspace/texture-loader.js';
 
 /**
  * Parse one complete FBX file with Three.js.
@@ -46,16 +47,27 @@ export async function loadFbxModel(data, options = {}) {
   const onWarn = options.onWarn ?? warn;
   const hasWorkspace = typeof options.readWorkspaceFile === 'function'
     && typeof options.resourceAddress === 'string';
+  const budget = hasWorkspace
+    ? createTextureLoadBudget({
+      limit: options.textureMemoryBytes ?? totalTextureBudget(),
+    })
+    : null;
+  const signal = budget === null
+    ? options.signal
+    : options.signal === undefined
+      ? budget.signal
+      : AbortSignal.any([options.signal, budget.signal]);
   const assets = hasWorkspace
     ? createWorkspaceAssetLoader({
       readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
-        signal: options.signal,
+        signal,
         maxBytes: MAX_TEXTURE_BYTES,
       }),
       signal: options.signal,
       onWarn,
       textureMemoryBytes: options.textureMemoryBytes,
       textureMaxDimension: options.textureMaxDimension,
+      textureBudget: budget,
     })
     : null;
   const manager = assets?.manager ?? new LoadingManager();
@@ -69,16 +81,18 @@ export async function loadFbxModel(data, options = {}) {
     const loader = new FBXLoader(manager);
     // Parsing large FBX files is CPU-heavy; the cooperative path yields to the
     // page so closing the preview aborts promptly instead of waiting it out.
-    object = await loader.parseAsync(toArrayBuffer(data), '', { signal: options.signal });
+    object = await loader.parseAsync(toArrayBuffer(data), '', { signal });
     if (assets !== null) {
       await assets.settle();
-      if (options.signal?.aborted === true) throw abortError();
+      if (signal?.aborted === true) throw abortError();
       assets.releaseBlobUrls();
     }
     return { object, assets };
   } catch (error) {
     if (object !== null) disposeObject(object);
     assets?.dispose();
-    throw error;
+    // A texture-budget failure also aborts the combined parse signal. Preserve
+    // the resource-limit error instead of reporting it as a user cancellation.
+    throw budget?.error ?? error;
   }
 }

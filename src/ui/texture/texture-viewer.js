@@ -119,12 +119,16 @@ function TextureViewer(props) {
   const loadBytesRef = React.useRef(typeof props.loadBytes === 'function' ? props.loadBytes : null);
   const addressRef = React.useRef(typeof props.resourceAddress === 'string' ? props.resourceAddress : null);
   const rendererRef = React.useRef(renderer);
-  const pluginSettingsRef = React.useRef(pluginSettings);
+  const {
+    previewCacheBytes: previewBudget,
+    documentCacheBytes,
+    textureMaxDimension,
+    textureWorkers,
+  } = resolveMemoryBudgetProfile(pluginSettings);
 
   loadBytesRef.current = typeof props.loadBytes === 'function' ? props.loadBytes : null;
   addressRef.current = typeof props.resourceAddress === 'string' ? props.resourceAddress : null;
   rendererRef.current = renderer;
-  pluginSettingsRef.current = pluginSettings;
 
   // High-frequency pan/zoom stays outside React state. Writing the transform
   // and zoom label directly avoids a new state object on every animation frame;
@@ -168,9 +172,7 @@ function TextureViewer(props) {
   React.useEffect(() => {
     const controller = new AbortController();
     let disposed = false;
-    const memory = resolveMemoryBudgetProfile(pluginSettingsRef.current);
-    const previewBudget = memory.previewCacheBytes;
-    const loadOptions = { cacheBytes: memory.documentCacheBytes };
+    const loadOptions = { cacheBytes: documentCacheBytes };
     trimTexturePreviewCache(previewBudget);
 
     const run = async () => {
@@ -231,7 +233,7 @@ function TextureViewer(props) {
             addressRef.current,
             version,
             format,
-            memory.textureMaxDimension,
+            textureMaxDimension,
           );
           return acquireCachedPreview(cacheKey, previewBudget);
         };
@@ -280,7 +282,7 @@ function TextureViewer(props) {
           format,
           bytes,
           controller.signal,
-          { transfer: transferable, workers: memory.textureWorkers },
+          { transfer: transferable, workers: textureWorkers },
         );
         if (disposed || controller.signal.aborted) {
           if (decoded.kind === 'raster') decoded.preview.image.close?.();
@@ -291,7 +293,7 @@ function TextureViewer(props) {
         if (decoded.kind === 'raster') {
           const preview = decoded.preview;
           try {
-            const limited = resizeTextureImage(preview.image, memory.textureMaxDimension);
+            const limited = resizeTextureImage(preview.image, textureMaxDimension);
             if (limited.resized) {
               preview.image.close?.();
               preview.image = limited.image;
@@ -349,7 +351,7 @@ function TextureViewer(props) {
         const { texture, runtime } = decoded;
         let info;
         try {
-          const limited = resizeTextureImage(texture.image, memory.textureMaxDimension);
+          const limited = resizeTextureImage(texture.image, textureMaxDimension);
           if (limited.resized) {
             texture.image = limited.image;
             texture.needsUpdate = true;
@@ -419,7 +421,16 @@ function TextureViewer(props) {
       disposed = true;
       controller.abort();
     };
-  }, [attempt, directData, format, renderer?.revision]);
+  }, [
+    attempt,
+    directData,
+    format,
+    renderer?.revision,
+    previewBudget,
+    documentCacheBytes,
+    textureMaxDimension,
+    textureWorkers,
+  ]);
 
   React.useEffect(() => {
     if (state.status !== 'ready') return;
