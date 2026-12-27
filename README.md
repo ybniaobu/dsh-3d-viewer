@@ -100,7 +100,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 
 | Area | Main files |
 | --- | --- |
-| Host and package | `index.js`, `config/plugin-options.js`, `cordis.patch.yml`, `package.json` |
+| Host and package | `host/index.js`, `config/plugin-options.js`, `cordis.patch.yml`, `package.json` |
 | Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, workers |
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
 | Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/lazy.js`, `src/ui/hooks.js`, `src/core/chunk-require.js` |
@@ -109,7 +109,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |
 | Loaders | `src/loaders/`: model dispatch, `workspace/` reads and texture loading, `formats/` loaders |
 | Vendored code | `src/vendor/`: modified FBX loader |
-| Build and tests | `build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
+| Build and tests | `scripts/build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
 `src/client.js` is the lightweight entry that registers document previews and reads document bytes. The model viewer UI loads lazily from `client.ui.model.js`; `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, non-baseline locales, and the texture viewer are separate package-local lazy chunks. The entry keeps only the English and Chinese dictionaries as DSH fallbacks.
 

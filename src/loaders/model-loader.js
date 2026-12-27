@@ -4,7 +4,7 @@ import { createChunkLoader } from '../core/chunk-require.js';
 /**
  * Package-local chunks and the export each one provides.
  *
- * The chunk files are emitted by `build.mjs` beside `client.js`; DSH's module
+ * The chunk files are emitted by `scripts/build.mjs` beside `client.js`; DSH's module
  * system fetches one only when that format is first opened.
  */
 const CHUNKS = Object.freeze({

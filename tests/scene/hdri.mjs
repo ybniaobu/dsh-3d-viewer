@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { HDRI_ROUTE, apply, createHdriRoute } from '../../index.js';
+import { HDRI_ROUTE, apply, createHdriRoute } from '../../host/index.js';
 import {
   ENVIRONMENT_IDS,
   ENVIRONMENT_INTENSITIES,

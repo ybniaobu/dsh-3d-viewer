@@ -100,7 +100,7 @@
 
 | 区域 | 主要文件 |
 | --- | --- |
-| 宿主与打包 | `index.js`、`config/plugin-options.js`、`cordis.patch.yml`、`package.json` |
+| 宿主与打包 | `host/index.js`、`config/plugin-options.js`、`cordis.patch.yml`、`package.json` |
 | 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、Worker |
 | 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
 | 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/lazy.js`、`src/ui/hooks.js`、`src/core/chunk-require.js` |
@@ -109,7 +109,7 @@
 | 场景 | `src/scene/`：渲染器、相机、材质、环境、网格、后处理 |
 | 加载器 | `src/loaders/`：模型分派、`workspace/` 工作区读取与纹理加载、`formats/` 格式加载器 |
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
-| 构建与测试 | `build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
+| 构建与测试 | `scripts/build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
 `src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型查看器 UI 从 `client.ui.model.js` 按需加载；`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表、非中英文语言字典和纹理查看器都拆成独立的包内懒加载 chunk。入口只保留中英文字典，作为 DSH 的回退语言。
 

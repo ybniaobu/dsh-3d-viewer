@@ -52,7 +52,7 @@ npm publish
 - The supported client is DSH Desktop 0.3.0-rc.3 or any later 0.3.x release. Verify the install
   there.
 - `npm pack --dry-run --json` lists `dist/client.js`, `dist/client.*.js`,
-  `index.js`, `cordis.patch.yml`, `locale/*.json`, the docs, `icon.svg`, and
+  `host/index.js`, `cordis.patch.yml`, `locale/*.json`, the docs, `icon.svg`, and
   `assets/hdri/*`.
 - Install the tarball or the npm package in a clean profile and open one FBX,
   OBJ, glTF, GLB, DAE, and STL file plus PNG, JPEG, TGA, EXR, and HDR textures.

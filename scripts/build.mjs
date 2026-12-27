@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import esbuild from 'esbuild';
 
-const root = dirname(fileURLToPath(import.meta.url));
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const bundlePath = resolve(root, '.build/client.bundle.cjs');
 const distDir = resolve(root, 'dist');
@@ -47,7 +47,7 @@ metafiles.entry = await buildBundle({
 });
 
 const code = (await readFile(bundlePath, 'utf8')).trimEnd();
-const wrapped = `/*! dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in index.js. See THIRD_PARTY_NOTICES.md for third-party licenses. */
+const wrapped = `/*! dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in host/index.js. See THIRD_PARTY_NOTICES.md for third-party licenses. */
 window.__ModuleLoader__.load({
   id: ${JSON.stringify(pkg.name)},
   factory(require) {
@@ -288,7 +288,7 @@ for (const file of files) {
   report.push({ file, raw, gzip });
   const budget = SIZE_BUDGETS[file];
   if (budget === undefined) {
-    throw new Error(`dist/${file} has no size budget; update build.mjs before adding a chunk.`);
+    throw new Error(`dist/${file} has no size budget; update scripts/build.mjs before adding a chunk.`);
   }
   if (raw > budget.raw || gzip > budget.gzip) {
     throw new Error(

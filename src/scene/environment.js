@@ -35,12 +35,12 @@ export const ENVIRONMENT_ROTATIONS = Object.freeze({
   studio: 0,
 });
 
-/** Host route that serves the packaged `.hdr` files. Mirrors `index.js`. */
+/** Host route that serves the packaged `.hdr` files. Mirrors the host entry. */
 const HDRI_ROUTE = '/dsh-3d-viewer/hdri/';
 const HDRI_FETCH_TIMEOUT_MS = 30_000;
 
 /**
- * Package version, injected by `build.mjs` so an upgrade changes the URL.
+ * Package version, injected by `scripts/build.mjs` so an upgrade changes the URL.
  * The `typeof` guard keeps an unbuilt Node import (tests) from throwing.
  */
 const VERSION = typeof __DSH3D_VIEWER_VERSION__ === 'string' ? __DSH3D_VIEWER_VERSION__ : 'dev';

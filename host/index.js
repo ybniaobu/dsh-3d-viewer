@@ -1,5 +1,5 @@
 /**
- * Host half of the 3D viewer bundle.
+ * Host entry of the 3D viewer bundle.
  *
  * The viewer itself runs in the browser, but its four HDRI environments are
  * packaged as `.hdr` files instead of base64 inside the client bundle: a web
@@ -21,7 +21,7 @@ import {
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
-} from './config/plugin-options.js';
+} from '../config/plugin-options.js';
 
 /**
  * Configuration exposed on the Plugins page. Every field is volatile so
@@ -92,7 +92,7 @@ function readHdriFile(file) {
   const cached = fileCache.get(file);
   if (cached !== undefined) return cached;
 
-  const task = readFile(new URL(`./assets/hdri/${file}`, import.meta.url));
+  const task = readFile(new URL(`../assets/hdri/${file}`, import.meta.url));
   task.catch(() => fileCache.delete(file));
   fileCache.set(file, task);
   return task;
