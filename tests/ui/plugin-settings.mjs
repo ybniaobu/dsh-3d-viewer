@@ -398,7 +398,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   bloom: 'off',
 }, 'post-processing reset must restore built-in effects while staying advanced');
 
-const overallReset = container.querySelector('.dsh3ds-reset-all .dsh3ds-reset');
+const overallReset = container.querySelector('[data-dsh3d-reset-all] .dsh3ds-reset');
 assert.ok(overallReset, 'the settings page must expose an overall restore-defaults button');
 await act(async () => {
   overallReset.click();
