@@ -24,7 +24,7 @@ const TONE_MAPPING_INDEX = Object.freeze({
 const SSAO_LEVELS = Object.freeze({
   low: Object.freeze({ kernelSize: 8 }),
   medium: Object.freeze({ kernelSize: 16 }),
-  high: Object.freeze({ kernelSize: 32 }),
+  high: Object.freeze({ kernelSize: 24 }),
 });
 
 const BLOOM_LEVELS = Object.freeze({
@@ -43,6 +43,73 @@ function bloomLevel(value) {
   if (Object.hasOwn(SSAO_LEVELS, value)) return value;
   if (value === true) return 'medium';
   return 'off';
+}
+
+const SSAO_RADIUS_RATIO = 0.04;
+const SSAO_DEPTH_RANGE_MARGIN = 1.25;
+const SSAO_MIN_DISTANCE_RATIO = 0.05;
+const SSAO_NOISE_SCALE_LINE = 'vec2 noiseScale = vec2( resolution.x / 4.0, resolution.y / 4.0 );';
+const SSAO_NOISE_RANDOM_LINE = 'vec3 random = vec3( texture2D( tNoise, vUv * noiseScale ).r );';
+
+/**
+ * Derive SSAO distance thresholds from the model size and camera depth range.
+ *
+ * kernelRadius is a view-space distance. minDistance and maxDistance are
+ * normalized depth differences in the SSAO shader, so world-space distances
+ * are divided by the active camera depth range.
+ *
+ * @param {import('three/addons/postprocessing/SSAOPass.js').SSAOPass} ssaoPass Active pass.
+ * @param {import('three').PerspectiveCamera} camera Active camera.
+ * @param {number} modelSize Largest model dimension.
+ * @returns {void}
+ */
+export function configureSsaoScale(ssaoPass, camera, modelSize) {
+  const size = Number.isFinite(modelSize) && modelSize > 0 ? modelSize : 1;
+  const range = camera.far - camera.near;
+  if (!Number.isFinite(range) || range <= 0) return;
+  const kernelRadius = size * SSAO_RADIUS_RATIO;
+  const maxDistance = Math.min(0.5, (kernelRadius / range) * SSAO_DEPTH_RANGE_MARGIN);
+  if (!(maxDistance > 0)) return;
+  ssaoPass.kernelRadius = kernelRadius;
+  ssaoPass.maxDistance = maxDistance;
+  ssaoPass.minDistance = maxDistance * SSAO_MIN_DISTANCE_RATIO;
+}
+
+/**
+ * Share the composer's blue-noise texture with SSAO instead of keeping the
+ * pass's separate 4x4 random texture.
+ *
+ * @param {import('three/addons/postprocessing/SSAOPass.js').SSAOPass} ssaoPass Active pass.
+ * @param {import('three').DataTexture} blueNoise Existing blue-noise texture.
+ * @returns {boolean} Whether the pass shader accepted the shared texture.
+ */
+export function shareBlueNoiseWithSsao(ssaoPass, blueNoise) {
+  const material = ssaoPass?.ssaoMaterial;
+  const shader = material?.fragmentShader;
+  if (
+    typeof shader !== 'string'
+    || !ssaoPass?.noiseTexture
+    || !blueNoise
+    || !shader.includes(SSAO_NOISE_SCALE_LINE)
+    || !shader.includes(SSAO_NOISE_RANDOM_LINE)
+  ) {
+    return false;
+  }
+  const generatedNoise = ssaoPass.noiseTexture;
+  material.fragmentShader = shader
+    .replace(
+      SSAO_NOISE_SCALE_LINE,
+      `vec2 noiseScale = vec2( resolution.x, resolution.y ) / ${BLUE_NOISE_SIZE}.0;`,
+    )
+    .replace(
+      SSAO_NOISE_RANDOM_LINE,
+      'float noiseAngle = texture2D( tNoise, vUv * noiseScale ).r * 6.283185307179586;\n\t\t\t\tvec3 random = vec3( cos( noiseAngle ), sin( noiseAngle ), 0.0 );',
+    );
+  material.needsUpdate = true;
+  material.uniforms.tNoise.value = blueNoise;
+  ssaoPass.noiseTexture = blueNoise;
+  if (generatedNoise !== blueNoise) generatedNoise.dispose?.();
+  return true;
 }
 
 const POST_VERTEX_SHADER = `
@@ -203,6 +270,7 @@ warmupScene.add(warmupMesh);
  *   width: number,
  *   height: number,
  *   pixelRatio: number,
+ *   modelSize?: number,
  *   samples?: number,
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
@@ -224,6 +292,7 @@ export function createPostProcessing({
   width,
   height,
   pixelRatio,
+  modelSize = 1,
   samples = 4,
   toneMapping = 'aces',
   exposure = 1,
@@ -270,6 +339,7 @@ export function createPostProcessing({
       Math.max(1, Math.round(height * pixelRatio)),
       SSAO_LEVELS[ssaoLevel].kernelSize,
     );
+    shareBlueNoiseWithSsao(ssaoPass, blueNoise);
     composer.addPass(ssaoPass);
   }
   let bloomPass = null;
@@ -294,6 +364,10 @@ export function createPostProcessing({
   let currentHeight = height;
   let currentPixelRatio = pixelRatio;
 
+  function updateSsaoScale() {
+    if (ssaoPass !== null) configureSsaoScale(ssaoPass, camera, modelSize);
+  }
+
   function setSize(nextWidth, nextHeight, nextPixelRatio) {
     const sizeChanged = nextWidth !== currentWidth || nextHeight !== currentHeight;
     const ratioChanged = nextPixelRatio !== currentPixelRatio;
@@ -309,6 +383,7 @@ export function createPostProcessing({
   }
 
   function render(delta) {
+    updateSsaoScale();
     composer.render(delta);
   }
 
@@ -349,9 +424,11 @@ export function createPostProcessing({
   function dispose() {
     composer.dispose();
     outputPass.dispose();
-    blueNoise.dispose();
     renderPass.dispose?.();
+    const ssaoNoise = ssaoPass?.noiseTexture;
     ssaoPass?.dispose?.();
+    if (ssaoNoise !== undefined && ssaoNoise !== blueNoise) ssaoNoise.dispose?.();
+    blueNoise.dispose();
     bloomPass?.dispose?.();
   }
 

@@ -230,6 +230,7 @@ export function createSceneView(host, object, stats, options = {}) {
     width: initialWidth,
     height: initialHeight,
     pixelRatio: initialPixelRatio,
+    modelSize: maxDimension,
     samples: quality.samples,
     toneMapping: options.toneMapping,
     exposure: options.exposure,
