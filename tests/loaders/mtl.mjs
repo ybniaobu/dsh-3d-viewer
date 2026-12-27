@@ -127,6 +127,64 @@ assert.equal(multiLoaded.object.children.find((child) => child.isMesh).material.
 multiLoaded.assets.dispose();
 disposeObject(multiLoaded.object);
 
+const blueMtl = `newmtl blue
+Kd 0 0 1
+`;
+const cumulativeObj = `# cumulative material libraries
+mtllib a.mtl b.mtl
+v 0 0 0
+v 1 0 0
+v 0 1 0
+o red
+usemtl red
+f 1 2 3
+o blue
+usemtl blue
+f 1 2 3
+`;
+const cumulativeReads = [];
+const cumulativeWarnings = [];
+const cumulativeLoaded = await loadModelBytes(encoder.encode(cumulativeObj), 'obj', {
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj',
+  readWorkspaceFile: async (_address, path) => {
+    cumulativeReads.push(path);
+    if (path === 'a.mtl') {
+      return {
+        ok: true,
+        value: { data: encoder.encode(mtl), absolutePath: 'F:/workspace/samples/a.mtl' },
+      };
+    }
+    if (path === 'b.mtl') {
+      return {
+        ok: true,
+        value: { data: encoder.encode(blueMtl), absolutePath: 'F:/workspace/samples/b.mtl' },
+      };
+    }
+    return { ok: false, error: { message: `missing ${path}` } };
+  },
+  onWarn: (message) => {
+    cumulativeWarnings.push(message);
+  },
+});
+assert.deepEqual(
+  cumulativeReads,
+  ['a.mtl b.mtl', 'a.mtl', 'b.mtl'],
+  'a multi-name declaration must try the complete path and then every individual library',
+);
+const cumulativeMaterials = [];
+cumulativeLoaded.object.traverse((node) => {
+  if (node.isMesh === true) cumulativeMaterials.push(node.material.name);
+});
+assert.deepEqual(
+  cumulativeMaterials.sort(),
+  ['blue', 'red'],
+  'materials from every successfully loaded MTL library must remain available',
+);
+assert.equal(cumulativeWarnings.length, 1, 'only the missing whole-declaration path should warn');
+assert.ok(cumulativeLoaded.assets, 'the combined OBJ loader must expose asset controls');
+cumulativeLoaded.assets.dispose();
+disposeObject(cumulativeLoaded.object);
+
 const spacedReads = [];
 const spacedObj = obj.replace('mtllib test.mtl', 'mtllib My Model.mtl');
 const spacedLoaded = await loadModelBytes(encoder.encode(spacedObj), 'obj', {

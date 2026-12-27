@@ -152,8 +152,19 @@ async function ensureLocaleDictionary(ctx, locale, activation) {
  * @param {(props: object) => unknown} component Slot body component.
  * @param {() => object} getPluginSettings Reads the current DSH plugin configuration.
  * @param {(listener: () => void) => () => void} subscribePluginSettings Subscribes to DSH plugin configuration changes.
+ * @param {() => string | undefined} getLocale Reads the active DSH locale.
+ * @param {((listener: () => void) => () => void) | undefined} subscribeLocale Subscribes to DSH locale changes.
  */
-function registerPreview(ctx, t, entry, component, getPluginSettings, subscribePluginSettings) {
+function registerPreview(
+  ctx,
+  t,
+  entry,
+  component,
+  getPluginSettings,
+  subscribePluginSettings,
+  getLocale,
+  subscribeLocale,
+) {
 
   ctx.effect(() => ctx.documentPreviews.register({
     id: entry.id,
@@ -178,6 +189,8 @@ function registerPreview(ctx, t, entry, component, getPluginSettings, subscribeP
       loadBytes: (address, signal, options) => readDocumentBytes(ctx, address, signal, options),
       getPluginSettings,
       subscribePluginSettings,
+      getLocale,
+      subscribeLocale,
     }),
   }, component)), `dsh-3d-viewer: ${entry.label} viewer body`);
 }
@@ -197,6 +210,10 @@ export async function apply(ctx) {
   const pluginConfigForm = ctx.configForms.get(SETTINGS_ENTRY_ID);
   const getPluginSettings = () => normalizePluginSettings(pluginConfigForm.getSnapshot().value);
   const subscribePluginSettings = (listener) => pluginConfigForm.subscribe(listener);
+  const getLocale = () => ctx.locale.getLocale?.().active;
+  const subscribeLocale = typeof ctx.locale.subscribe === 'function'
+    ? (listener) => ctx.locale.subscribe(listener)
+    : undefined;
   const activation = {
     active: true,
     stylePromise: null,
@@ -249,6 +266,8 @@ export async function apply(ctx) {
       createLazyModelViewer(entry.format),
       getPluginSettings,
       subscribePluginSettings,
+      getLocale,
+      subscribeLocale,
     );
   }
   for (const entry of TEXTURE_FORMAT_ENTRIES) {
@@ -259,6 +278,8 @@ export async function apply(ctx) {
       createLazyTextureViewer(entry.format),
       getPluginSettings,
       subscribePluginSettings,
+      getLocale,
+      subscribeLocale,
     );
   }
   ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({

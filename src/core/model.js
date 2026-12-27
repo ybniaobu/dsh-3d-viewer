@@ -383,6 +383,9 @@ export function stripEmbeddedSceneNodes(root) {
       // and FBX). Replace the removed node with an empty transform carrier so
       // the children keep both their hierarchy and their world transform.
       const carrier = new Group();
+      // COLLADA animation tracks bind to nodes by UUID. Keeping the removed
+      // node's UUID lets tracks continue to drive the carrier's children.
+      carrier.uuid = node.uuid;
       carrier.name = node.name;
       carrier.position.copy(node.position);
       carrier.quaternion.copy(node.quaternion);

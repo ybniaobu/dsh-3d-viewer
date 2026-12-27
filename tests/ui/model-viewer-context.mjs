@@ -110,11 +110,19 @@ const subscribePluginSettings = (listener) => {
   settingsListeners.add(listener);
   return () => settingsListeners.delete(listener);
 };
+let currentLocale = 'de-DE';
+const localeListeners = new Set();
+const subscribeLocale = (listener) => {
+  localeListeners.add(listener);
+  return () => localeListeners.delete(listener);
+};
 await act(async () => {
   root.render(React.createElement(FbxViewer, {
-    content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
+    content: { kind: 'bytes', data: new Uint8Array(1536) },
     getPluginSettings: () => currentPluginSettings,
     subscribePluginSettings,
+    getLocale: () => currentLocale,
+    subscribeLocale,
   }));
 });
 await flush();
@@ -128,6 +136,11 @@ assert.equal(
   container.querySelector('[data-dsh3d-viewer]').getAttribute('data-dsh3d-appearance'),
   'dark',
 );
+assert.match(
+  container.textContent,
+  /1,50 KB/,
+  'the model UI chunk must apply the DSH locale to its own formatter copy',
+);
 await act(async () => {
   currentPluginSettings = { ...currentPluginSettings, appearanceTheme: 'light' };
   for (const listener of [...settingsListeners]) listener();
@@ -136,6 +149,15 @@ assert.equal(
   container.querySelector('[data-dsh3d-viewer]').getAttribute('data-dsh3d-appearance'),
   'light',
   'an open model preview must follow configuration changes immediately',
+);
+await act(async () => {
+  currentLocale = 'en-US';
+  for (const listener of [...localeListeners]) listener();
+});
+assert.match(
+  container.textContent,
+  /1\.50 KB/,
+  'a locale change must update numbers already rendered by the model UI chunk',
 );
 
 await act(async () => {

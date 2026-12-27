@@ -17,6 +17,7 @@ import {
 } from './texture-preview-loader.js';
 import { zoomAtCenter } from './texture-zoom.js';
 import { usePluginSettings } from '../plugin-settings-hook.js';
+import { useViewerLocale } from '../use-viewer-locale.js';
 export { textureImageData } from './texture-canvas.js';
 
 const h = React.createElement;
@@ -58,12 +59,15 @@ function fallbackTranslate(key, params) {
  *   resourceAddress?: string,
  *   getPluginSettings?: () => object,
  *   subscribePluginSettings?: (listener: () => void) => () => void,
+ *   getLocale?: () => string | undefined,
+ *   subscribeLocale?: (listener: () => void) => () => void,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Texture format, document content, and translator.
  */
 function TextureViewer(props) {
   const format = props.format;
+  useViewerLocale(props.getLocale, props.subscribeLocale);
   const pluginSettings = usePluginSettings(
     props.getPluginSettings,
     props.subscribePluginSettings,

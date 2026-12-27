@@ -8,6 +8,7 @@ import { loadViewerRuntime } from '../viewer-runtime.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
 import { normalizePluginSettings } from '../../plugin-settings.js';
 import { usePluginSettings } from '../plugin-settings-hook.js';
+import { useViewerLocale } from '../use-viewer-locale.js';
 
 const h = React.createElement;
 
@@ -106,6 +107,8 @@ function applyViewSettings(view, settings) {
  *   readWorkspaceFile?: Function,
  *   getPluginSettings?: () => object,
  *   subscribePluginSettings?: (listener: () => void) => () => void,
+ *   getLocale?: () => string | undefined,
+ *   subscribeLocale?: (listener: () => void) => () => void,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Model format, document content, workspace reader, and translator.
@@ -121,6 +124,7 @@ function ModelViewer(props) {
     ? content
     : null;
   const t = props.t ?? props.fallbackT ?? fallbackTranslate;
+  useViewerLocale(props.getLocale, props.subscribeLocale);
   const livePluginSettings = usePluginSettings(
     props.getPluginSettings,
     props.subscribePluginSettings,

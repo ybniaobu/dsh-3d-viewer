@@ -27,6 +27,7 @@ const registration = {
   slots: [],
   injectKeys: [],
   effects: [],
+  localeListeners: new Set(),
 };
 const pluginSettings = {
   renderQuality: 'custom',
@@ -115,6 +116,11 @@ const ctx = {
     },
   },
   locale: {
+    getLocale: () => ({ active: 'de-DE' }),
+    subscribe(listener) {
+      registration.localeListeners.add(listener);
+      return () => registration.localeListeners.delete(listener);
+    },
     bind(namespace) {
       registration.namespace = namespace;
       return (key) => key;
@@ -175,7 +181,7 @@ assert.deepEqual(registration.injectKeys, [
   'sidebar.right.tab.document',
   'plugins.bundle.config',
 ]);
-assert.equal(registration.effects.length, 23);
+assert.equal(registration.effects.length, 24);
 assert.deepEqual(
   Object.keys(registration.dictionaries.dictionaries).sort(),
   ['en', 'zh'],
@@ -257,6 +263,14 @@ for (const definition of [fbx, obj, gltf, stl, dae, tga, exr, hdr, png, jpeg]) {
   assert.equal(settingsListeners.has(listener), true);
   stopListening();
   assert.equal(settingsListeners.has(listener), false);
+  assert.equal(typeof injected.getLocale, 'function');
+  assert.equal(injected.getLocale(), 'de-DE');
+  assert.equal(typeof injected.subscribeLocale, 'function');
+  const localeListener = () => {};
+  const stopLocaleListening = injected.subscribeLocale(localeListener);
+  assert.equal(registration.localeListeners.has(localeListener), true);
+  stopLocaleListening();
+  assert.equal(registration.localeListeners.has(localeListener), false);
 }
 
 const settingsSlot = registration.slots.find((slot) => slot.options.name === 'plugins.bundle.config');

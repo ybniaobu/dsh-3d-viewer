@@ -34,6 +34,7 @@ const lightWithChild = new DirectionalLight();
 const childMesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
 lightWithChild.name = 'Embedded lamp';
 lightWithChild.position.set(1, 2, 3);
+const originalLightUuid = lightWithChild.uuid;
 childMesh.position.set(4, 0, 0);
 lightWithChild.add(childMesh);
 parent.add(lightWithChild);
@@ -45,6 +46,11 @@ assert.equal(parent.children[0].name, 'Embedded lamp');
 assert.equal(parent.children[0].position.x, 1);
 assert.equal(parent.children[0].position.y, 2);
 assert.equal(parent.children[0].position.z, 3);
+assert.equal(
+  parent.children[0].uuid,
+  originalLightUuid,
+  'the carrier must keep the removed node UUID so COLLADA animation tracks still bind',
+);
 assert.equal(parent.children[0].children[0], childMesh, 'geometry children must survive');
 
 // A glTF scene with KHR_lights_punctual must lose its light before preview.

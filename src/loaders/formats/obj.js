@@ -27,7 +27,61 @@ function materialLibraries(text) {
 }
 
 /**
- * Load the first readable MTL library.
+ * Merge loaded MTL creators into the single `create(name)` face OBJLoader
+ * consumes. Names from earlier libraries win if two libraries define the same
+ * material.
+ *
+ * @param {Array<{ materials: any }>} libraries Parsed material libraries.
+ * @returns {any} OBJLoader-compatible material creator.
+ */
+function combineMaterialCreators(libraries) {
+  if (libraries.length === 1) return libraries[0].materials;
+  const creators = libraries.map((library) => library.materials);
+  return {
+    create(materialName) {
+      for (const creator of creators) {
+        if (Object.hasOwn(creator.materialsInfo, materialName)) {
+          return creator.create(materialName);
+        }
+      }
+      return creators[0].create(materialName);
+    },
+  };
+}
+
+/**
+ * Keep every MTL library's texture loader alive until the model is disposed.
+ *
+ * @param {Array<{ assets: any }>} libraries Loaded MTL libraries.
+ * @returns {any} Asset controller with the workspace loader face.
+ */
+function combineAssetControllers(libraries) {
+  if (libraries.length === 1) return libraries[0].assets;
+  const assets = libraries.map((library) => library.assets);
+  return {
+    async settle() {
+      await Promise.all(assets.map((asset) => asset.settle()));
+    },
+    dispose() {
+      for (const asset of assets) asset.dispose();
+    },
+    onTextureLoad(listener) {
+      const disposers = assets.map((asset) => asset.onTextureLoad(listener));
+      return () => {
+        for (const dispose of disposers) dispose();
+      };
+    },
+    notifyTextureLoad() {
+      for (const asset of assets) asset.notifyTextureLoad?.();
+    },
+  };
+}
+
+/**
+ * Load every readable MTL library. Each `mtllib` declaration is treated as one
+ * filename first so paths containing spaces keep working. If that declaration
+ * cannot be loaded, each whitespace-separated name is read and every usable
+ * library is combined rather than treating the names as fallback alternatives.
  *
  * The material creator is returned before creating any materials. OBJLoader
  * creates only the materials referenced by `usemtl` while parsing geometry,
@@ -40,7 +94,7 @@ function materialLibraries(text) {
  *   signal?: AbortSignal,
  *   onWarn: (message: string) => void,
  * }} options Workspace reader and diagnostics.
- * @returns {Promise<{ materials: object, assets: object } | null>} Materials and their asset loader.
+ * @returns {Promise<{ materials: object, assets: object } | null>} Combined materials and asset loader.
  */
 async function loadObjMaterials(text, options) {
   const libraries = materialLibraries(text);
@@ -50,53 +104,75 @@ async function loadObjMaterials(text, options) {
     signal: options.signal,
     maxBytes: MAX_MODEL_BYTES,
   });
+  const loadedLibraries = [];
 
-  for (const library of libraries) {
-    const candidates = library.names.length > 1
-      ? [library.declaration, ...library.names]
-      : [library.declaration];
-    for (const candidate of candidates) {
+  const loadCandidate = async (candidate) => {
+    if (options.signal?.aborted === true) throw abortError();
+
+    let result;
+    try {
+      result = await readWithBasenameFallback(readLibrary, candidate);
+    } catch (error) {
       if (options.signal?.aborted === true) throw abortError();
+      options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${String(error)}`);
+      return null;
+    }
+    if (result === undefined || result.ok !== true) {
+      options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${result?.error?.message ?? 'unknown error'}`);
+      return null;
+    }
 
-      let result;
-      try {
-        result = await readWithBasenameFallback(readLibrary, candidate);
-      } catch (error) {
-        if (options.signal?.aborted === true) throw abortError();
-        options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${String(error)}`);
-        continue;
-      }
-      if (result === undefined || result.ok !== true) {
-        options.onWarn(`[dsh-3d-viewer] Could not read MTL "${candidate}": ${result?.error?.message ?? 'unknown error'}`);
-        continue;
-      }
-
-      let assets = null;
-      try {
-        const materialsText = decodeText(result.value.data);
-        assets = createWorkspaceAssetLoader({
-          readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
-            baseFile: result.value.absolutePath,
-            signal: options.signal,
-            maxBytes: MAX_TEXTURE_BYTES,
-          }),
+    let assets = null;
+    try {
+      const materialsText = decodeText(result.value.data);
+      assets = createWorkspaceAssetLoader({
+        readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
+          baseFile: result.value.absolutePath,
           signal: options.signal,
-          onWarn: options.onWarn,
-        });
+          maxBytes: MAX_TEXTURE_BYTES,
+        }),
+        signal: options.signal,
+        onWarn: options.onWarn,
+      });
 
-        const loader = new MTLLoader(assets.manager);
-        const materials = loader.parse(materialsText, '');
+      const loader = new MTLLoader(assets.manager);
+      const materials = loader.parse(materialsText, '');
+      if (options.signal?.aborted === true) throw abortError();
+      return { materials, assets };
+    } catch (error) {
+      assets?.dispose();
+      if (options.signal?.aborted === true) throw abortError();
+      options.onWarn(`[dsh-3d-viewer] Could not parse MTL "${candidate}": ${String(error)}`);
+      return null;
+    }
+  };
 
+  try {
+    for (const library of libraries) {
+      if (options.signal?.aborted === true) throw abortError();
+      const whole = await loadCandidate(library.declaration);
+      if (whole !== null) {
+        loadedLibraries.push(whole);
+        continue;
+      }
+      if (library.names.length <= 1) continue;
+
+      for (const name of library.names) {
         if (options.signal?.aborted === true) throw abortError();
-        return { materials, assets };
-      } catch (error) {
-        assets?.dispose();
-        options.onWarn(`[dsh-3d-viewer] Could not parse MTL "${candidate}": ${String(error)}`);
+        const individual = await loadCandidate(name);
+        if (individual !== null) loadedLibraries.push(individual);
       }
     }
+  } catch (error) {
+    for (const library of loadedLibraries) library.assets.dispose();
+    throw error;
   }
 
-  return null;
+  if (loadedLibraries.length === 0) return null;
+  return {
+    materials: combineMaterialCreators(loadedLibraries),
+    assets: combineAssetControllers(loadedLibraries),
+  };
 }
 
 /**
