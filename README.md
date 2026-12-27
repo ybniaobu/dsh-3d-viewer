@@ -100,7 +100,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 
 | Area | Main files |
 | --- | --- |
-| Host and package | `host/index.js`, `config/plugin-options.js`, `cordis.patch.yml`, `package.json` |
+| Host and package | `host/index.js`, `config/plugin-options.js`, `config/cordis.patch.yml`, `package.json` |
 | Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, workers |
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
 | Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/lazy.js`, `src/ui/hooks.js`, `src/core/chunk-require.js` |

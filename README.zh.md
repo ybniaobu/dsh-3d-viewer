@@ -100,7 +100,7 @@
 
 | 区域 | 主要文件 |
 | --- | --- |
-| 宿主与打包 | `host/index.js`、`config/plugin-options.js`、`cordis.patch.yml`、`package.json` |
+| 宿主与打包 | `host/index.js`、`config/plugin-options.js`、`config/cordis.patch.yml`、`package.json` |
 | 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、Worker |
 | 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
 | 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/lazy.js`、`src/ui/hooks.js`、`src/core/chunk-require.js` |

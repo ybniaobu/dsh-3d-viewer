@@ -11,6 +11,8 @@ const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 assert.equal(pkg.icon, './icon.svg');
 assert.equal(pkg.exports['./icon'], './icon.svg');
 assert.equal(pkg.exports['./package.json'], './package.json');
+assert.equal(pkg.dsh?.bundle?.patch, './config/cordis.patch.yml');
+assert.ok(pkg.files.includes('config/cordis.patch.yml'), 'the bundle patch must be packaged');
 assert.ok(pkg.files.includes('icon.svg'), 'root icon.svg must be packaged');
 assert.ok(pkg.files.includes('LICENSE'), 'LICENSE must be packaged');
 assert.ok(pkg.files.includes('dist/client.*.js'), 'format loader chunks must be packaged');

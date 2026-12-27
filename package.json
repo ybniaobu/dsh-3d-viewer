@@ -51,7 +51,7 @@
     "dist/client.*.js",
     "host/index.js",
     "config/plugin-options.js",
-    "cordis.patch.yml",
+    "config/cordis.patch.yml",
     "locale/*.json",
     "README.md",
     "README.zh.md",
@@ -62,7 +62,7 @@
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./config/cordis.patch.yml"
     },
     "client": {
       "platform": "web",
