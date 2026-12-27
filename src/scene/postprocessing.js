@@ -45,7 +45,7 @@ function bloomLevel(value) {
   return 'off';
 }
 
-const SSAO_RADIUS_RATIO = 0.05;
+const SSAO_RADIUS_RATIO = 0.1;
 const SSAO_MIN_DISTANCE_RATIO = 0.05;
 const SSAO_MAX_DISTANCE_RATIO = 1.25;
 const SSAO_NOISE_SCALE_LINE = 'vec2 noiseScale = vec2( resolution.x / 4.0, resolution.y / 4.0 );';
