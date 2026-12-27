@@ -136,7 +136,7 @@ export const pt = {
   settingsRestoreAllDefaults: 'Restaurar todos os padrões',
   settingsCustomTitle: 'Renderização avançada',
   settingsPostProcessing: 'Pós-processamento',
-  settingsPostProcessingHelp: 'Usa os efeitos de imagem recomendados por padrão ou ajusta cada parâmetro no modo Avançado.',
+  settingsPostProcessingHelp: 'Ajusta o tom e a exposição da imagem renderizada e adiciona oclusão ambiental e Bloom.',
   settingsPostProcessingDefault: 'Padrão',
   settingsPostProcessingAdvanced: 'Avançado',
   settingsPostProcessingAdvancedTitle: 'Pós-processamento avançado',

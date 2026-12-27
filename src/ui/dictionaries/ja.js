@@ -136,7 +136,7 @@ export const ja = {
   settingsRestoreAllDefaults: 'すべて既定に戻す',
   settingsCustomTitle: '詳細レンダリング',
   settingsPostProcessing: 'ポストプロセス',
-  settingsPostProcessingHelp: '既定では推奨の画面エフェクトを使用し、詳細モードでは各項目を個別に調整できます。',
+  settingsPostProcessingHelp: 'レンダリング後の画面のトーンと露出を調整し、アンビエントオクルージョンと Bloom を追加します。',
   settingsPostProcessingDefault: '既定',
   settingsPostProcessingAdvanced: '詳細',
   settingsPostProcessingAdvancedTitle: '詳細ポストプロセス',

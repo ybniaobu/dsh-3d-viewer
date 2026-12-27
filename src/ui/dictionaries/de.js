@@ -136,7 +136,7 @@ export const de = {
   settingsRestoreAllDefaults: 'Alle Standards wiederherstellen',
   settingsCustomTitle: 'Erweitertes Rendering',
   settingsPostProcessing: 'Nachbearbeitung',
-  settingsPostProcessingHelp: 'Standardmäßig werden empfohlene Bildeffekte verwendet. Im erweiterten Modus lässt sich jede Einstellung einzeln anpassen.',
+  settingsPostProcessingHelp: 'Passt Tonwert und Belichtung des gerenderten Bildes an und fügt Umgebungsverdeckung sowie Bloom hinzu.',
   settingsPostProcessingDefault: 'Standard',
   settingsPostProcessingAdvanced: 'Erweitert',
   settingsPostProcessingAdvancedTitle: 'Erweiterte Nachbearbeitung',

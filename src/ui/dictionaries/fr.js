@@ -136,7 +136,7 @@ export const fr = {
   settingsRestoreAllDefaults: 'Rétablir tous les paramètres par défaut',
   settingsCustomTitle: 'Rendu avancé',
   settingsPostProcessing: 'Post-traitement',
-  settingsPostProcessingHelp: 'Utilise les effets d’image recommandés par défaut ou ajuste chaque paramètre en mode Avancé.',
+  settingsPostProcessingHelp: 'Ajuste la tonalité et l’exposition de l’image rendue et ajoute l’occlusion ambiante et le Bloom.',
   settingsPostProcessingDefault: 'Par défaut',
   settingsPostProcessingAdvanced: 'Avancé',
   settingsPostProcessingAdvancedTitle: 'Post-traitement avancé',
