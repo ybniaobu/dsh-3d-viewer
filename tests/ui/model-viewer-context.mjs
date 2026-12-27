@@ -100,11 +100,22 @@ const root = ReactDOM.createRoot(container);
 await act(async () => {
   root.render(React.createElement(FbxViewer, {
     content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
+    getPluginSettings: () => ({
+      renderQuality: 'custom',
+      rememberAppearance: false,
+      maxPixelRatio: 1.8,
+      msaaSamples: 4,
+      shadowMapSize: 4096,
+    }),
   }));
 });
 await flush();
 await flush();
 assert.equal(views.length, 1);
+assert.equal(views[0].options.renderQuality, 'custom');
+assert.equal(views[0].options.maxPixelRatio, 1.8);
+assert.equal(views[0].options.msaaSamples, 4);
+assert.equal(views[0].options.shadowMapSize, 4096);
 
 await act(async () => {
   views[0].options.onContextLost();

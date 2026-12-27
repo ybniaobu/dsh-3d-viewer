@@ -3,10 +3,10 @@ import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
 import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
 import { en } from '../dictionaries/en.js';
-import { DEFAULT_SETTINGS } from '../options.js';
 import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../viewer-runtime.js';
-import { loadViewerPreferences, saveViewerPreferences } from '../viewer-preferences.js';
+import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
+import { normalizePluginSettings } from '../../plugin-settings.js';
 
 const h = React.createElement;
 
@@ -103,6 +103,7 @@ function applyViewSettings(view, settings) {
  *   loadBytes?: (address: string, signal: AbortSignal) => Promise<object>,
  *   resourceAddress?: string,
  *   readWorkspaceFile?: Function,
+ *   getPluginSettings?: () => object,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Model format, document content, workspace reader, and translator.
@@ -111,6 +112,9 @@ function ModelViewer(props) {
   const format = normalizeFormat(props.format);
   const glb = format === 'gltf' && isGlbAddress(props.resourceAddress);
   const content = props.content;
+  const pluginSettingsSource = typeof props.getPluginSettings === 'function'
+    ? props.getPluginSettings
+    : null;
   const renderer = content !== undefined && content !== null && content.kind === 'renderer'
     ? content
     : null;
@@ -121,10 +125,7 @@ function ModelViewer(props) {
     : null;
 
   const [runtime, setRuntime] = React.useState(loadingState);
-  const [settings, setSettings] = React.useState(() => ({
-    ...DEFAULT_SETTINGS,
-    ...loadViewerPreferences(),
-  }));
+  const [settings, setSettings] = React.useState(() => initialViewerSettings(pluginSettingsSource?.()));
   const [attempt, setAttempt] = React.useState(0);
   const [environmentFailure, setEnvironmentFailure] = React.useState(null);
   const hostRef = React.useRef(null);
@@ -135,12 +136,16 @@ function ModelViewer(props) {
   const readerRef = React.useRef(typeof props.readWorkspaceFile === 'function' ? props.readWorkspaceFile : null);
   const loadBytesRef = React.useRef(typeof props.loadBytes === 'function' ? props.loadBytes : null);
   const addressRef = React.useRef(typeof props.resourceAddress === 'string' ? props.resourceAddress : null);
+  const pluginSettingsRef = React.useRef(pluginSettingsSource);
 
   tRef.current = t;
   settingsRef.current = settings;
   readerRef.current = typeof props.readWorkspaceFile === 'function' ? props.readWorkspaceFile : null;
   loadBytesRef.current = typeof props.loadBytes === 'function' ? props.loadBytes : null;
   addressRef.current = typeof props.resourceAddress === 'string' ? props.resourceAddress : null;
+  pluginSettingsRef.current = typeof props.getPluginSettings === 'function'
+    ? props.getPluginSettings
+    : null;
   const rendererRef = React.useRef(renderer);
   rendererRef.current = renderer;
 
@@ -315,6 +320,7 @@ function ModelViewer(props) {
         }
 
         const current = settingsRef.current;
+        const pluginSettings = normalizePluginSettings(pluginSettingsRef.current?.());
         let textureDirty = false;
         assets?.onTextureLoad(() => {
           if (disposed) return;
@@ -324,6 +330,10 @@ function ModelViewer(props) {
         view = runtime.createSceneView(host, model, nextStats, {
           ariaLabel: tRef.current('canvasLabel'),
           environment: current.environment,
+          renderQuality: pluginSettings.renderQuality,
+          maxPixelRatio: pluginSettings.maxPixelRatio,
+          msaaSamples: pluginSettings.msaaSamples,
+          shadowMapSize: pluginSettings.shadowMapSize,
           onEnvironmentApplied: (id) => {
             if (!disposed && settingsRef.current.environment === id) {
               setEnvironmentFailure(null);
@@ -444,7 +454,7 @@ function ModelViewer(props) {
     if (patch.environment !== undefined) setEnvironmentFailure(null);
     setSettings((previous) => {
       const next = { ...previous, ...patch };
-      saveViewerPreferences(next);
+      persistViewerPreferences(pluginSettingsRef.current?.(), next);
       return next;
     });
   };

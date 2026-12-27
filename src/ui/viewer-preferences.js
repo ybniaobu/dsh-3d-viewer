@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './options.js';
+import { normalizePluginSettings } from '../plugin-settings.js';
 
 /** Versioned localStorage key for cross-preview viewer preferences. */
 export const VIEWER_PREFERENCES_KEY = 'dsh3d-viewer:preferences:v1';
@@ -68,4 +69,36 @@ export function saveViewerPreferences(settings, storage = defaultStorage()) {
     // Storage can be full or disabled; the current preview still works.
   }
   return preferences;
+}
+
+/**
+ * Build the initial appearance for one model preview. When the plugin's
+ * "remember last appearance" option is off, stored preferences are ignored.
+ *
+ * @param {unknown} pluginSettings Plugin configuration from DSH.
+ * @param {Storage | null} [storage] Storage override for tests.
+ * @returns {{ grid: boolean, autoRotate: boolean, wireframe: boolean, material: string, environment: string }} Initial viewer settings.
+ */
+export function initialViewerSettings(pluginSettings, storage = defaultStorage()) {
+  const { rememberAppearance } = normalizePluginSettings(pluginSettings);
+  return {
+    ...DEFAULT_SETTINGS,
+    ...(rememberAppearance ? loadViewerPreferences(storage) : {}),
+  };
+}
+
+/**
+ * Save material and environment changes only when the plugin asks to remember
+ * the last appearance.
+ *
+ * @param {unknown} pluginSettings Plugin configuration from DSH.
+ * @param {{ material?: unknown, environment?: unknown }} settings Current viewer settings.
+ * @param {Storage | null} [storage] Storage override for tests.
+ * @returns {boolean} Whether the preferences were written.
+ */
+export function persistViewerPreferences(pluginSettings, settings, storage = defaultStorage()) {
+  const { rememberAppearance } = normalizePluginSettings(pluginSettings);
+  if (!rememberAppearance) return false;
+  saveViewerPreferences(settings, storage);
+  return true;
 }

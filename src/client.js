@@ -4,10 +4,12 @@ import { asyncChunk } from './core/chunk-require.js';
 import { clearDocumentBytesCache, readDocumentBytes } from './client/document-bytes.js';
 import { createLazyModelViewer } from './ui/model/lazy-model-viewer.js';
 import { createLazyTextureViewer } from './ui/texture/lazy-texture-viewer.js';
+import { createLazyPluginSettingsPage } from './ui/settings/lazy-settings-page.js';
 import { en } from './ui/dictionaries/en.js';
 import { zh } from './ui/dictionaries/zh.js';
 import { setFormatLocale } from './ui/primitives.js';
 import { loadViewerRuntime } from './ui/viewer-runtime.js';
+import { SETTINGS_ENTRY_ID, normalizePluginSettings } from './plugin-settings.js';
 
 const NS = 'dsh3dViewer';
 const BODY_SLOT = 'sidebar.right.tab.document';
@@ -23,7 +25,14 @@ const EXTRA_LOCALE_CHUNKS = Object.freeze({
   ru: './client.locales.ru.js',
 });
 
-export const inject = ['documentPreviews', 'slots', 'locale', 'remote', 'remote:workspaceFiles'];
+export const inject = [
+  'documentPreviews',
+  'slots',
+  'locale',
+  'remote',
+  'remote:workspaceFiles',
+  'configForms',
+];
 
 function hasAsyncLoader() {
   const loader = globalThis.__DSH3DV_REQUIRE__;
@@ -141,8 +150,9 @@ async function ensureLocaleDictionary(ctx, locale, activation) {
  * @param {(key: string) => string} t Namespace-bound translator.
  * @param {import('./core/formats.js').FormatDefinition | import('./core/texture-formats.js').TextureFormatDefinition} entry Format definition.
  * @param {(props: object) => unknown} component Slot body component.
+ * @param {() => object} getPluginSettings Reads the current DSH plugin configuration.
  */
-function registerPreview(ctx, t, entry, component) {
+function registerPreview(ctx, t, entry, component, getPluginSettings) {
 
   ctx.effect(() => ctx.documentPreviews.register({
     id: entry.id,
@@ -165,6 +175,7 @@ function registerPreview(ctx, t, entry, component) {
         return runtime.readWorkspaceFile(ctx.remote, address, path, options);
       },
       loadBytes: (address, signal, options) => readDocumentBytes(ctx, address, signal, options),
+      getPluginSettings,
     }),
   }, component)), `dsh-3d-viewer: ${entry.label} viewer body`);
 }
@@ -181,6 +192,8 @@ function registerPreview(ctx, t, entry, component) {
  */
 export async function apply(ctx) {
   const t = ctx.locale.bind(NS);
+  const pluginConfigForm = ctx.configForms.get(SETTINGS_ENTRY_ID);
+  const getPluginSettings = () => normalizePluginSettings(pluginConfigForm.getSnapshot().value);
   const activation = {
     active: true,
     stylePromise: null,
@@ -226,10 +239,16 @@ export async function apply(ctx) {
   }
 
   for (const entry of FORMAT_ENTRIES) {
-    registerPreview(ctx, t, entry, createLazyModelViewer(entry.format));
+    registerPreview(ctx, t, entry, createLazyModelViewer(entry.format), getPluginSettings);
   }
   for (const entry of TEXTURE_FORMAT_ENTRIES) {
-    registerPreview(ctx, t, entry, createLazyTextureViewer(entry.format));
+    registerPreview(ctx, t, entry, createLazyTextureViewer(entry.format), getPluginSettings);
   }
+  ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    name: 'plugins.bundle.config',
+    key: SETTINGS_ENTRY_ID,
+    locale: NS,
+    inject: () => ({ pluginConfigForm }),
+  }, createLazyPluginSettingsPage())), 'dsh-3d-viewer: plugin settings page');
   void loadStyleSheet(activation);
 }

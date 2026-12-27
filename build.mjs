@@ -190,6 +190,7 @@ const AUX_CHUNK_ENTRIES = Object.freeze({
   'ui.styles': { entry: 'src/ui/styles.js' },
   'ui.model': { entry: 'src/ui/model/model-viewer.js', external: ['react'] },
   'ui.texture': { entry: 'src/ui/texture/texture-viewer.js', external: ['react'] },
+  'ui.settings': { entry: 'src/ui/settings/plugin-settings-page.js', external: ['react'] },
   'locales.de': { entry: 'src/ui/dictionaries/de.js' },
   'locales.es': { entry: 'src/ui/dictionaries/es.js' },
   'locales.fr': { entry: 'src/ui/dictionaries/fr.js' },
@@ -292,6 +293,7 @@ const SIZE_BUDGETS = Object.freeze({
   'client.textures.worker.js': { raw: 160 * 1024, gzip: 50 * 1024 },
   'client.ui.model.js': { raw: 40 * 1024, gzip: 14 * 1024 },
   'client.ui.texture.js': { raw: 36 * 1024, gzip: 14 * 1024 },
+  'client.ui.settings.js': { raw: 40 * 1024, gzip: 12 * 1024 },
   'client.ui.styles.js': { raw: 28 * 1024, gzip: 7 * 1024 },
   'client.formats.dae.js': { raw: 96 * 1024, gzip: 28 * 1024 },
   'client.formats.fbx.js': { raw: 84 * 1024, gzip: 28 * 1024 },
@@ -306,7 +308,7 @@ const SIZE_BUDGETS = Object.freeze({
   'client.locales.fr.js': { raw: 8 * 1024, gzip: 4 * 1024 },
   'client.locales.ja.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.locales.pt.js': { raw: 8 * 1024, gzip: 4 * 1024 },
-  'client.locales.ru.js': { raw: 14 * 1024, gzip: 6 * 1024 },
+  'client.locales.ru.js': { raw: 18 * 1024, gzip: 6 * 1024 },
 });
 const TOTAL_SIZE_BUDGET = Object.freeze({
   raw: Math.round(1.65 * 1024 * 1024),

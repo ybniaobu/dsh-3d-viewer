@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import {
+  CUSTOM_QUALITY_DEFAULTS,
   QUALITY_PROFILES,
   detectQualityProfile,
+  normalizeQualitySettings,
   pixelRatioFor,
+  resolveQualityProfile,
 } from '../../src/scene/quality.js';
 
 assert.equal(
@@ -54,8 +57,48 @@ assert.ok(QUALITY_PROFILES.high.samples > QUALITY_PROFILES.balanced.samples);
 assert.ok(QUALITY_PROFILES.balanced.samples > QUALITY_PROFILES.low.samples);
 assert.ok(QUALITY_PROFILES.high.shadowMapSize > QUALITY_PROFILES.balanced.shadowMapSize);
 
+assert.deepEqual(normalizeQualitySettings(null), {
+  renderQuality: 'auto',
+  maxPixelRatio: CUSTOM_QUALITY_DEFAULTS.maxPixelRatio,
+  msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
+  shadowMapSize: CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
+});
+assert.deepEqual(normalizeQualitySettings({
+  renderQuality: 'custom',
+  maxPixelRatio: 9,
+  msaaSamples: 3,
+  shadowMapSize: 1234,
+}), {
+  renderQuality: 'custom',
+  maxPixelRatio: 2,
+  msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
+  shadowMapSize: CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
+});
+assert.equal(
+  resolveQualityProfile({ renderQuality: 'auto' }, { deviceMemory: 8, hardwareConcurrency: 8 }),
+  QUALITY_PROFILES.high,
+);
+assert.equal(resolveQualityProfile({ renderQuality: 'low' }, {}), QUALITY_PROFILES.low);
+const customQuality = resolveQualityProfile({
+  renderQuality: 'custom',
+  maxPixelRatio: 1.8,
+  msaaSamples: 4,
+  shadowMapSize: 4096,
+}, { deviceMemory: 8, hardwareConcurrency: 8 });
+assert.equal(customQuality.name, 'custom');
+assert.equal(customQuality.maxPixelRatio, 1.8);
+assert.equal(customQuality.samples, 4);
+assert.equal(customQuality.shadowMapSize, 4096);
+assert.equal(customQuality.pixelBudget, QUALITY_PROFILES.high.pixelBudget);
+assert.equal(
+  resolveQualityProfile({ renderQuality: 'custom', shadowMapSize: 0 }, {}).shadowMapSize,
+  0,
+  'zero shadow resolution disables shadows',
+);
+
 console.log('Adaptive quality profiles verified:', {
   high: QUALITY_PROFILES.high.name,
   balanced: QUALITY_PROFILES.balanced.name,
   low: QUALITY_PROFILES.low.name,
+  custom: customQuality,
 });

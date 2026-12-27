@@ -5,6 +5,21 @@
  * view's lifetime. Pixel ratio is recalculated from the host size so a large
  * surface does not allocate an excessive drawing buffer.
  */
+import {
+  CUSTOM_QUALITY_DEFAULTS,
+  MAX_PIXEL_RATIO_RANGE,
+  MSAA_OPTIONS,
+  QUALITY_MODES,
+  SHADOW_MAP_SIZES,
+} from '../../plugin-options.js';
+
+export {
+  CUSTOM_QUALITY_DEFAULTS,
+  MAX_PIXEL_RATIO_RANGE,
+  MSAA_OPTIONS,
+  QUALITY_MODES,
+  SHADOW_MAP_SIZES,
+};
 
 /**
  * @typedef {{
@@ -46,6 +61,34 @@ export const QUALITY_PROFILES = Object.freeze({
 });
 
 /**
+ * Validate rendering-quality settings without touching browser globals.
+ *
+ * @param {unknown} value Partial or untrusted settings.
+ * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', maxPixelRatio: number, msaaSamples: number, shadowMapSize: number }} Normalized quality settings.
+ */
+export function normalizeQualitySettings(value) {
+  const source = value !== null && typeof value === 'object' ? value : {};
+  const renderQuality = QUALITY_MODES.includes(source.renderQuality) ? source.renderQuality : 'auto';
+  const requestedRatio = Number(source.maxPixelRatio);
+  const maxPixelRatio = Number.isFinite(requestedRatio)
+    ? Math.round(Math.min(
+      MAX_PIXEL_RATIO_RANGE.max,
+      Math.max(MAX_PIXEL_RATIO_RANGE.min, requestedRatio),
+    ) * 10) / 10
+    : CUSTOM_QUALITY_DEFAULTS.maxPixelRatio;
+  return {
+    renderQuality,
+    maxPixelRatio,
+    msaaSamples: MSAA_OPTIONS.includes(source.msaaSamples)
+      ? source.msaaSamples
+      : CUSTOM_QUALITY_DEFAULTS.msaaSamples,
+    shadowMapSize: SHADOW_MAP_SIZES.includes(source.shadowMapSize)
+      ? source.shadowMapSize
+      : CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
+  };
+}
+
+/**
  * Pick a stable device profile.
  *
  * deviceMemory is Chromium-only, so core count is the fallback. Unknown
@@ -69,6 +112,33 @@ export function detectQualityProfile(navigatorLike = globalThis.navigator) {
   }
 
   return QUALITY_PROFILES.balanced;
+}
+
+/**
+ * Resolve the configured quality mode into one immutable renderer profile.
+ *
+ * Named modes use the shipped profiles. Custom mode starts from the high
+ * profile's surface budget and anisotropy, then applies the three exposed
+ * controls. `auto` selects a profile from the same device hints as before.
+ *
+ * @param {unknown} settings Rendering-quality settings.
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Device capability source.
+ * @returns {QualityProfile} Renderer quality profile.
+ */
+export function resolveQualityProfile(settings, navigatorLike = globalThis.navigator) {
+  const normalized = normalizeQualitySettings(settings);
+  if (normalized.renderQuality === 'auto') {
+    return detectQualityProfile(navigatorLike);
+  }
+  const preset = QUALITY_PROFILES[normalized.renderQuality];
+  if (preset !== undefined) return preset;
+  return Object.freeze({
+    ...QUALITY_PROFILES.high,
+    name: 'custom',
+    maxPixelRatio: normalized.maxPixelRatio,
+    samples: normalized.msaaSamples,
+    shadowMapSize: normalized.shadowMapSize,
+  });
 }
 
 /**

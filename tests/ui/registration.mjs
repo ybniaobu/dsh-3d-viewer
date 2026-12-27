@@ -28,6 +28,25 @@ const registration = {
   injectKeys: [],
   effects: [],
 };
+const pluginSettings = {
+  renderQuality: 'custom',
+  rememberAppearance: false,
+  maxPixelRatio: 1.8,
+  msaaSamples: 4,
+  shadowMapSize: 4096,
+};
+const pluginConfigForm = {
+  getSnapshot: () => ({
+    status: 'ready',
+    value: pluginSettings,
+    base: pluginSettings,
+    user: undefined,
+    revision: 1,
+    writable: true,
+  }),
+  subscribe: () => () => {},
+  mutate: async () => true,
+};
 
 // Exercise the >32 MiB fallback end to end: the full read rejects, and the
 // body assembles the same bytes from 2 MiB windows.
@@ -84,6 +103,12 @@ const remote = {
 
 const ctx = {
   remote,
+  configForms: {
+    get(entryId) {
+      registration.configEntryId = entryId;
+      return pluginConfigForm;
+    },
+  },
   locale: {
     bind(namespace) {
       registration.namespace = namespace;
@@ -121,9 +146,17 @@ const moduleExports = entry.factory((name) => {
 });
 await moduleExports.apply(ctx);
 
-assert.deepEqual(moduleExports.inject, ['documentPreviews', 'slots', 'locale', 'remote', 'remote:workspaceFiles']);
+assert.deepEqual(moduleExports.inject, [
+  'documentPreviews',
+  'slots',
+  'locale',
+  'remote',
+  'remote:workspaceFiles',
+  'configForms',
+]);
+assert.equal(registration.configEntryId, 'dsh-3d-viewer');
 assert.equal(registration.definitions.length, 10);
-assert.equal(registration.slots.length, 10);
+assert.equal(registration.slots.length, 11);
 assert.deepEqual(registration.injectKeys, [
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
@@ -135,8 +168,9 @@ assert.deepEqual(registration.injectKeys, [
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
+  'plugins.bundle.config',
 ]);
-assert.equal(registration.effects.length, 22);
+assert.equal(registration.effects.length, 23);
 assert.deepEqual(
   Object.keys(registration.dictionaries.dictionaries).sort(),
   ['en', 'zh'],
@@ -210,7 +244,16 @@ for (const definition of [fbx, obj, gltf, stl, dae, tga, exr, hdr, png, jpeg]) {
   assert.equal(typeof injected.fallbackT, 'function');
   assert.equal(typeof injected.readWorkspaceFile, 'function');
   assert.equal(typeof injected.loadBytes, 'function');
+  assert.equal(typeof injected.getPluginSettings, 'function');
+  assert.deepEqual(injected.getPluginSettings(), pluginSettings);
 }
+
+const settingsSlot = registration.slots.find((slot) => slot.options.name === 'plugins.bundle.config');
+assert.ok(settingsSlot, 'the plugin settings page must be registered');
+assert.equal(settingsSlot.options.key, 'dsh-3d-viewer');
+assert.equal(settingsSlot.options.locale, 'dsh3dViewer');
+assert.equal(typeof settingsSlot.component, 'function');
+assert.equal(settingsSlot.options.inject().pluginConfigForm, pluginConfigForm);
 
 const fbxSlot = registration.slots.find((slot) => slot.options.key === 'dsh-3d-viewer/fbx');
 const large = await fbxSlot.options.inject().loadBytes(

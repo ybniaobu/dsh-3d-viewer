@@ -22,7 +22,22 @@ new Function('window', bundle)(window);
 
 const components = [];
 const definitions = [];
+const pluginConfigForm = {
+  getSnapshot: () => ({
+    status: 'ready',
+    value: undefined,
+    base: undefined,
+    user: undefined,
+    revision: 1,
+    writable: true,
+  }),
+  subscribe: () => () => {},
+  mutate: async () => true,
+};
 const ctx = {
+  configForms: {
+    get: () => pluginConfigForm,
+  },
   locale: {
     bind: () => (key) => key,
     register: () => () => {},
@@ -48,13 +63,15 @@ const moduleExports = entry.factory((name) => {
   throw new Error(`unexpected runtime import: ${name}`);
 });
 await moduleExports.apply(ctx);
-assert.equal(components.length, 10);
+assert.equal(components.length, 11);
 assert.equal(definitions.length, 10);
 assert.ok(definitions.every((definition) => definition.loading === 'renderer'));
 const component = components.find(({ key }) => key === 'dsh-3d-viewer/obj')?.body;
 assert.equal(typeof component, 'function');
 const textureComponent = components.find(({ key }) => key === 'dsh-3d-viewer/tga')?.body;
 assert.equal(typeof textureComponent, 'function');
+const settingsComponent = components.find(({ key }) => key === 'dsh-3d-viewer')?.body;
+assert.equal(typeof settingsComponent, 'function');
 const textureLoadingHtml = renderToStaticMarkup(React.createElement(textureComponent, {
   content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
   t: (key) => key,

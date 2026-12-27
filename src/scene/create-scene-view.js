@@ -14,7 +14,7 @@ import { createGround } from './ground.js';
 import { createLighting } from './lighting.js';
 import { createMaterialController } from './materials.js';
 import { createPostProcessing } from './postprocessing.js';
-import { detectQualityProfile, pixelRatioFor } from './quality.js';
+import { pixelRatioFor, resolveQualityProfile } from './quality.js';
 import { createRenderLoop } from './render-loop.js';
 import {
   configureViewerRenderer,
@@ -55,6 +55,10 @@ const CAMERA_VIEWS = Object.freeze({
  * @param {{
  *   ariaLabel?: string,
  *   environment?: string,
+ *   renderQuality?: 'auto' | 'high' | 'balanced' | 'low' | 'custom',
+ *   maxPixelRatio?: number,
+ *   msaaSamples?: number,
+ *   shadowMapSize?: number,
  *   onContextLost?: () => void,
  *   onEnvironmentApplied?: (id: string) => void,
  *   onEnvironmentError?: (id: string, error: unknown) => void,
@@ -122,7 +126,15 @@ export function createSceneView(host, object, stats, options = {}) {
 
   const initialWidth = Math.max(host.clientWidth, 1);
   const initialHeight = Math.max(host.clientHeight, 1);
-  const quality = detectQualityProfile();
+  const quality = resolveQualityProfile(options);
+  const maxTextureSize = Number.isFinite(renderer.capabilities.maxTextureSize)
+    ? renderer.capabilities.maxTextureSize
+    : quality.shadowMapSize;
+  const shadowMapSize = quality.shadowMapSize > 0
+    ? Math.min(quality.shadowMapSize, maxTextureSize)
+    : 0;
+  const shadowsEnabled = shadowMapSize > 0;
+  renderer.shadowMap.enabled = shadowsEnabled;
   const initialPixelRatio = pixelRatioFor(
     quality,
     initialWidth,
@@ -148,7 +160,7 @@ export function createSceneView(host, object, stats, options = {}) {
     scene,
     center: stats.center,
     maxDimension,
-    shadowMapSize: quality.shadowMapSize,
+    shadowMapSize,
   });
   cleanups.push(() => lighting.dispose());
   scene.add(object);
@@ -166,6 +178,7 @@ export function createSceneView(host, object, stats, options = {}) {
     ),
   });
   cleanups.push(() => ground.dispose());
+  ground.setShadowVisible(shadowsEnabled);
   const stopTheme = followViewportTone(
     host.closest?.('.dsh3dv-root') ?? host,
     host,
@@ -499,7 +512,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setWireframe(enabled) {
     if (!materials.setWireframe(enabled)) return false;
-    ground.setShadowVisible(!materials.wireframe);
+    ground.setShadowVisible(shadowsEnabled && !materials.wireframe);
     renderer.shadowMap.needsUpdate = true;
     loop.invalidate();
     return true;

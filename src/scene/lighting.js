@@ -18,8 +18,9 @@ export function createLighting({ scene, center, maxDimension, shadowMapSize = 20
 
   key.position.copy(center).addScaledVector(KEY_OFFSET, maxDimension);
   key.target.position.copy(center);
-  key.castShadow = true;
-  key.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  const shadowsEnabled = shadowMapSize > 0;
+  key.castShadow = shadowsEnabled;
+  if (shadowsEnabled) key.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   key.shadow.camera.left = -maxDimension * 2;
   key.shadow.camera.right = maxDimension * 2;
   key.shadow.camera.top = maxDimension * 2;

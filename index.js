@@ -13,6 +13,40 @@
  * secret to leak. This mirrors how other Host plugins serve their own assets.
  */
 import { readFile } from 'node:fs/promises';
+import Schema from '@deepseek-ai/schemastery';
+import {
+  CUSTOM_QUALITY_DEFAULTS,
+  MAX_PIXEL_RATIO_RANGE,
+  MSAA_OPTIONS,
+  QUALITY_MODES,
+  SHADOW_MAP_SIZES,
+} from './plugin-options.js';
+
+/**
+ * Configuration exposed on the Plugins page. Every field is volatile so
+ * changing it updates the shared Client form without restarting the Host row.
+ */
+export const Config = Schema.object({
+  renderQuality: Schema.union([...QUALITY_MODES]).default('auto')
+    .description('Rendering quality used for model previews.')
+    .volatile(),
+  rememberAppearance: Schema.boolean().default(true)
+    .description('Remember the last material and environment across model previews.')
+    .volatile(),
+  maxPixelRatio: Schema.number()
+    .min(MAX_PIXEL_RATIO_RANGE.min)
+    .max(MAX_PIXEL_RATIO_RANGE.max)
+    .step(MAX_PIXEL_RATIO_RANGE.step)
+    .default(CUSTOM_QUALITY_DEFAULTS.maxPixelRatio)
+    .description('Custom maximum device-pixel ratio.')
+    .volatile(),
+  msaaSamples: Schema.union([...MSAA_OPTIONS]).default(CUSTOM_QUALITY_DEFAULTS.msaaSamples)
+    .description('Custom multisample anti-aliasing sample count; zero disables MSAA.')
+    .volatile(),
+  shadowMapSize: Schema.union([...SHADOW_MAP_SIZES]).default(CUSTOM_QUALITY_DEFAULTS.shadowMapSize)
+    .description('Custom shadow-map edge in pixels; zero disables shadows.')
+    .volatile(),
+});
 
 /**
  * Route prefix registered with the host web server.
