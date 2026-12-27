@@ -38,12 +38,12 @@
     "url": "https://github.com/ybniaobu/dsh-3d-viewer/issues"
   },
   "type": "module",
-  "icon": "./icon.svg",
+  "icon": "./assets/icon.svg",
   "exports": {
     ".": "./host/index.js",
     "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
+    "./icon": "./assets/icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
@@ -57,7 +57,7 @@
     "README.zh.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "icon.svg",
+    "assets/icon.svg",
     "assets/hdri"
   ],
   "dsh": {
