@@ -40,7 +40,7 @@
   "type": "module",
   "icon": "./assets/icon.svg",
   "exports": {
-    ".": "./host/index.js",
+    ".": "./config/index.js",
     "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./assets/icon.svg",
@@ -49,7 +49,7 @@
   "files": [
     "dist/client.js",
     "dist/client.*.js",
-    "host/index.js",
+    "config/index.js",
     "config/plugin-options.js",
     "config/cordis.patch.yml",
     "locale/*.json",

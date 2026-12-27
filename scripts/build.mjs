@@ -47,7 +47,7 @@ metafiles.entry = await buildBundle({
 });
 
 const code = (await readFile(bundlePath, 'utf8')).trimEnd();
-const wrapped = `/*! dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in host/index.js. See THIRD_PARTY_NOTICES.md for third-party licenses. */
+const wrapped = `/*! dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in config/index.js. See THIRD_PARTY_NOTICES.md for third-party licenses. */
 window.__ModuleLoader__.load({
   id: ${JSON.stringify(pkg.name)},
   factory(require) {

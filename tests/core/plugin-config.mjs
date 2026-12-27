@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Config } from '../../host/index.js';
+import { Config } from '../../config/index.js';
 import {
   DEFAULT_PLUGIN_SETTINGS,
   SETTINGS_ENTRY_ID,
