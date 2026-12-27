@@ -88,7 +88,7 @@ export const en = {
   settingsSaved: 'Saved.',
   settingsSaveFailed: 'Could not save the settings.',
   settingsQuality: 'Rendering quality',
-  settingsQualityHelp: 'Adjusts rendering quality parameters for model previews.',
+  settingsQualityHelp: 'Adjusts the rendering quality parameters of model previews.',
   settingsQualityAuto: 'Auto (device-based)',
   settingsQualityHigh: 'High',
   settingsQualityBalanced: 'Balanced',

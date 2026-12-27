@@ -88,7 +88,7 @@ export const ru = {
   settingsSaved: 'Сохранено.',
   settingsSaveFailed: 'Не удалось сохранить настройки.',
   settingsQuality: 'Качество рендеринга',
-  settingsQualityHelp: 'Настраивает параметры качества рендеринга для предпросмотра моделей.',
+  settingsQualityHelp: 'Настраивает параметры качества рендеринга в предпросмотре моделей.',
   settingsQualityAuto: 'Авто (по возможностям устройства)',
   settingsQualityHigh: 'Высокое',
   settingsQualityBalanced: 'Сбалансированное',

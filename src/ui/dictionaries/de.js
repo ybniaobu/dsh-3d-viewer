@@ -88,7 +88,7 @@ export const de = {
   settingsSaved: 'Gespeichert.',
   settingsSaveFailed: 'Die Einstellungen konnten nicht gespeichert werden.',
   settingsQuality: 'Renderqualität',
-  settingsQualityHelp: 'Passt die Renderingqualitätsparameter für Modellvorschauen an.',
+  settingsQualityHelp: 'Passt die Renderingqualitätsparameter von Modellvorschauen an.',
   settingsQualityAuto: 'Automatisch (geräteabhängig)',
   settingsQualityHigh: 'Hoch',
   settingsQualityBalanced: 'Ausgewogen',
