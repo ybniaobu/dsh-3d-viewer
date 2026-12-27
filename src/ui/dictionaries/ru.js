@@ -138,7 +138,7 @@ export const ru = {
   settingsPostProcessing: 'Постобработка',
   settingsPostProcessingHelp: 'Применяет эффекты постобработки к готовому изображению.',
   settingsPostProcessingDefault: 'Стандартный',
-  settingsPostProcessingAdvanced: 'Расширенный',
+  settingsPostProcessingAdvanced: 'Расширенный (свой)',
   settingsPostProcessingAdvancedTitle: 'Расширенная постобработка',
   settingsLevelLow: 'Низкий',
   settingsLevelMedium: 'Средний',

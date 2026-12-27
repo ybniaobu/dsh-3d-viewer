@@ -138,7 +138,7 @@ export const fr = {
   settingsPostProcessing: 'Post-traitement',
   settingsPostProcessingHelp: 'Applique des effets de post-traitement à l’image rendue finale.',
   settingsPostProcessingDefault: 'Par défaut',
-  settingsPostProcessingAdvanced: 'Avancé',
+  settingsPostProcessingAdvanced: 'Avancé (personnalisé)',
   settingsPostProcessingAdvancedTitle: 'Post-traitement avancé',
   settingsLevelLow: 'Faible',
   settingsLevelMedium: 'Moyenne',

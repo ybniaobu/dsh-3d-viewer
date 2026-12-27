@@ -138,7 +138,7 @@ export const ja = {
   settingsPostProcessing: 'ポストプロセス',
   settingsPostProcessingHelp: 'レンダリング済みの画面にポストプロセス効果を適用します。',
   settingsPostProcessingDefault: '既定',
-  settingsPostProcessingAdvanced: '詳細',
+  settingsPostProcessingAdvanced: '詳細（カスタム）',
   settingsPostProcessingAdvancedTitle: '詳細ポストプロセス',
   settingsLevelLow: '低',
   settingsLevelMedium: '中',

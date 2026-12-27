@@ -138,7 +138,7 @@ export const de = {
   settingsPostProcessing: 'Nachbearbeitung',
   settingsPostProcessingHelp: 'Wendet Nachbearbeitungseffekte auf das fertig gerenderte Bild an.',
   settingsPostProcessingDefault: 'Standard',
-  settingsPostProcessingAdvanced: 'Erweitert',
+  settingsPostProcessingAdvanced: 'Erweitert (benutzerdefiniert)',
   settingsPostProcessingAdvancedTitle: 'Erweiterte Nachbearbeitung',
   settingsLevelLow: 'Niedrig',
   settingsLevelMedium: 'Mittel',

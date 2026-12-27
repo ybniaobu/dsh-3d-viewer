@@ -138,7 +138,7 @@ export const zh = {
   settingsPostProcessing: '后处理',
   settingsPostProcessingHelp: '对渲染完成的画面进行后期效果处理。',
   settingsPostProcessingDefault: '默认',
-  settingsPostProcessingAdvanced: '高级',
+  settingsPostProcessingAdvanced: '高级（自定义）',
   settingsPostProcessingAdvancedTitle: '高级后处理',
   settingsLevelLow: '低',
   settingsLevelMedium: '中',
