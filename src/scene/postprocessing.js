@@ -22,7 +22,7 @@ const TONE_MAPPING_INDEX = Object.freeze({
 });
 
 /** Blur radius in texels for each SSAO quality level. */
-export const SSAO_BLUR_RADII = Object.freeze({ low: 1, medium: 2, high: 3 });
+export const SSAO_BLUR_RADII = Object.freeze({ low: 2, medium: 3, high: 4 });
 
 const SSAO_LEVELS = Object.freeze({
   low: Object.freeze({ kernelSize: 8, blurRadius: SSAO_BLUR_RADII.low }),
@@ -51,10 +51,11 @@ function bloomLevel(value) {
 const SSAO_RADIUS_RATIO = 0.1;
 const SSAO_MIN_DISTANCE_RATIO = 0.05;
 const SSAO_MAX_DISTANCE_RATIO = 1.25;
-const SSAO_BLUR_MAX_RADIUS = 3;
+const SSAO_BLUR_MAX_RADIUS = 4;
 export const SSAO_BLUR_DEPTH_TOLERANCE_RATIO = 0.35;
 const SSAO_NOISE_SCALE_LINE = 'vec2 noiseScale = vec2( resolution.x / 4.0, resolution.y / 4.0 );';
 const SSAO_NOISE_RANDOM_LINE = 'vec3 random = vec3( texture2D( tNoise, vUv * noiseScale ).r );';
+const SSAO_BLUR_STATE = Symbol('dsh3d-ssao-blur');
 
 /**
  * Derive SSAO distance thresholds from the model size and camera depth range.
@@ -141,6 +142,7 @@ uniform float cameraNear;
 uniform float cameraFar;
 uniform float uBlurRadius;
 uniform float uDepthTolerance;
+uniform vec2 uBlurDirection;
 
 varying vec2 vUv;
 
@@ -157,15 +159,13 @@ void main() {
   float total = 0.0;
   float weightSum = 0.0;
 
-  for ( int y = -3; y <= 3; y ++ ) {
-    for ( int x = -3; x <= 3; x ++ ) {
-      if ( abs( float( x ) ) > uBlurRadius || abs( float( y ) ) > uBlurRadius ) continue;
-      vec2 sampleUv = vUv + vec2( float( x ), float( y ) ) * texelSize;
-      float depthDelta = abs( getViewDepth( sampleUv ) - centerDepth );
-      float weight = exp( - depthDelta / max( uDepthTolerance, 1e-6 ) );
-      total += texture2D( tDiffuse, sampleUv ).r * weight;
-      weightSum += weight;
-    }
+  for ( int i = -4; i <= 4; i ++ ) {
+    if ( abs( float( i ) ) > uBlurRadius ) continue;
+    vec2 sampleUv = vUv + uBlurDirection * float( i ) * texelSize;
+    float depthDelta = abs( getViewDepth( sampleUv ) - centerDepth );
+    float weight = exp( - depthDelta / max( uDepthTolerance, 1e-6 ) );
+    total += texture2D( tDiffuse, sampleUv ).r * weight;
+    weightSum += weight;
   }
 
   float result = weightSum > 0.0 ? total / weightSum : texture2D( tDiffuse, vUv ).r;
@@ -174,16 +174,26 @@ void main() {
 `;
 
 /**
- * Replace SSAOPass's fixed box blur with a depth-aware bilateral blur.
+ * Replace SSAOPass's fixed box blur with a two-pass separable depth-aware
+ * bilateral blur. One pass blurs horizontally into an intermediate target and
+ * the second pass blurs vertically into the pass's blur target.
  *
- * The radius is clamped to the shader's fixed 7x7 loop and is varied by the
- * SSAO quality level: Low=1, Medium=2, High=3 texels.
+ * The radius is clamped to the shader's fixed 9x9 loop and is varied by the
+ * SSAO quality level: Low=2, Medium=3, High=4 texels.
  *
  * @param {import('three/addons/postprocessing/SSAOPass.js').SSAOPass} ssaoPass Active pass.
  * @param {number} radius Blur radius in texels.
  * @returns {boolean} Whether the pass accepted the custom blur shader.
  */
 export function configureSsaoBlur(ssaoPass, radius) {
+  const existing = ssaoPass?.[SSAO_BLUR_STATE];
+  if (existing !== undefined) {
+    existing.material.uniforms.uBlurRadius.value = Math.max(
+      0,
+      Math.min(SSAO_BLUR_MAX_RADIUS, Number.isFinite(radius) ? radius : SSAO_BLUR_RADII.medium),
+    );
+    return true;
+  }
   const material = ssaoPass?.blurMaterial;
   const depthTexture = ssaoPass?.normalRenderTarget?.depthTexture
     ?? ssaoPass?.ssaoMaterial?.uniforms?.tDepth?.value
@@ -206,7 +216,36 @@ export function configureSsaoBlur(ssaoPass, radius) {
     value: Math.max(0, Math.min(SSAO_BLUR_MAX_RADIUS, requested)),
   };
   material.uniforms.uDepthTolerance = { value: 1 };
+  material.uniforms.uBlurDirection = { value: new Vector2(1, 0) };
   material.needsUpdate = true;
+
+  const intermediate = ssaoPass.blurRenderTarget.clone();
+  intermediate.texture.name = 'dsh3d-ssao-blur-intermediate';
+  intermediate.setSize(ssaoPass.blurRenderTarget.width, ssaoPass.blurRenderTarget.height);
+  const originalRenderPass = ssaoPass._renderPass.bind(ssaoPass);
+  const originalSetSize = ssaoPass.setSize.bind(ssaoPass);
+  const originalDispose = ssaoPass.dispose.bind(ssaoPass);
+  ssaoPass._renderPass = (renderer, passMaterial, renderTarget, clearColor, clearAlpha) => {
+    if (passMaterial !== material) {
+      originalRenderPass(renderer, passMaterial, renderTarget, clearColor, clearAlpha);
+      return;
+    }
+    material.uniforms.tDiffuse.value = ssaoPass.ssaoRenderTarget.texture;
+    material.uniforms.uBlurDirection.value.set(1, 0);
+    originalRenderPass(renderer, material, intermediate);
+    material.uniforms.tDiffuse.value = intermediate.texture;
+    material.uniforms.uBlurDirection.value.set(0, 1);
+    originalRenderPass(renderer, material, renderTarget, clearColor, clearAlpha);
+  };
+  ssaoPass.setSize = (width, height) => {
+    originalSetSize(width, height);
+    intermediate.setSize(width, height);
+  };
+  ssaoPass.dispose = () => {
+    intermediate.dispose();
+    originalDispose();
+  };
+  ssaoPass[SSAO_BLUR_STATE] = { material, intermediate };
   return true;
 }
 

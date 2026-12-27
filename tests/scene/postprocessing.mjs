@@ -77,9 +77,9 @@ assert.equal(ssao.noiseTexture, noise);
 assert.equal(ssao.ssaoMaterial.uniforms.tNoise.value, noise);
 assert.match(ssao.ssaoMaterial.fragmentShader, /resolution\.x, resolution\.y \) \/ 64\.0/);
 assert.match(ssao.ssaoMaterial.fragmentShader, /cos\( noiseAngle \)/);
-assert.equal(SSAO_BLUR_RADII.low, 1);
-assert.equal(SSAO_BLUR_RADII.medium, 2);
-assert.equal(SSAO_BLUR_RADII.high, 3);
+assert.equal(SSAO_BLUR_RADII.low, 2);
+assert.equal(SSAO_BLUR_RADII.medium, 3);
+assert.equal(SSAO_BLUR_RADII.high, 4);
 for (const radius of Object.values(SSAO_BLUR_RADII)) {
   assert.equal(configureSsaoBlur(ssao, radius), true);
   assert.equal(ssao.blurMaterial.uniforms.uBlurRadius.value, radius);
@@ -87,6 +87,8 @@ for (const radius of Object.values(SSAO_BLUR_RADII)) {
 assert.equal(ssao.blurMaterial.uniforms.tDepth.value, ssao.normalRenderTarget.depthTexture);
 assert.match(ssao.blurMaterial.fragmentShader, /getViewDepth/);
 assert.match(ssao.blurMaterial.fragmentShader, /uDepthTolerance/);
+assert.match(ssao.blurMaterial.fragmentShader, /uBlurDirection/);
+assert.match(ssao.blurMaterial.fragmentShader, /i = -4; i <= 4/);
 assert.match(ssao.blurMaterial.fragmentShader, /weightSum/);
 const scaleCamera = new PerspectiveCamera();
 scaleCamera.near = 0.1;
@@ -102,6 +104,48 @@ assert.equal(ssao.blurMaterial.uniforms.cameraNear.value, 0.1);
 assert.equal(ssao.blurMaterial.uniforms.cameraFar.value, 100.1);
 assert.equal(ssao.ssaoMaterial.uniforms.cameraNear.value, 0.1);
 assert.equal(ssao.ssaoMaterial.uniforms.cameraFar.value, 100.1);
+
+const blurCalls = [];
+const blurRenderer = {
+  autoClear: true,
+  getClearColor(target) {
+    return target;
+  },
+  getClearAlpha() {
+    return 0;
+  },
+  setRenderTarget(target) {
+    this.target = target;
+  },
+  setClearColor() {},
+  setClearAlpha() {},
+  clear() {},
+  render(mesh) {
+    const uniforms = mesh.material.uniforms;
+    blurCalls.push({
+      target: this.target,
+      input: uniforms.tDiffuse.value,
+      direction: [uniforms.uBlurDirection.value.x, uniforms.uBlurDirection.value.y],
+    });
+  },
+};
+ssao._renderPass(blurRenderer, ssao.blurMaterial, ssao.blurRenderTarget);
+assert.equal(blurCalls.length, 2, 'the blur must run horizontal and vertical passes');
+assert.equal(blurCalls[0].input, ssao.ssaoRenderTarget.texture);
+assert.deepEqual(blurCalls[0].direction, [1, 0]);
+assert.equal(blurCalls[1].target, ssao.blurRenderTarget);
+assert.equal(blurCalls[1].input, blurCalls[0].target.texture);
+assert.deepEqual(blurCalls[1].direction, [0, 1]);
+const intermediate = blurCalls[0].target;
+ssao.setSize(320, 180);
+assert.deepEqual([intermediate.width, intermediate.height], [320, 180]);
+let intermediateDisposed = 0;
+const disposeIntermediate = intermediate.dispose.bind(intermediate);
+intermediate.dispose = () => {
+  intermediateDisposed += 1;
+  disposeIntermediate();
+};
 ssao.dispose();
+assert.equal(intermediateDisposed, 1, 'the intermediate blur target must be disposed with the pass');
 noise.dispose();
 console.log('Post-processing warmup target verified.');
