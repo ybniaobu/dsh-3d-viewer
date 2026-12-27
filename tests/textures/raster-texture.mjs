@@ -71,7 +71,7 @@ try {
   const versionCalls = [];
   const version = await readTextureVersion({
     renderer: {},
-    address: 'dsh-resource://file/session/s/test/a.png',
+    address: 'dsh-resource://file/session/s/C:/workspace/test/a.png',
     signal: new AbortController().signal,
     loadBytes: async (_address, _signal, options) => {
       versionCalls.push(options);

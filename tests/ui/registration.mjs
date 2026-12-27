@@ -34,6 +34,13 @@ const registration = {
 const largeFile = new Uint8Array(5 * 1024 * 1024);
 for (let index = 0; index < largeFile.length; index += 1) largeFile[index] = index % 251;
 
+const fbxAddress = 'dsh-resource://file/session/s1/C:/workspace/samples/source/datsun240k.fbx?host=dev-01';
+const expectedLocation = {
+  path: 'C:/workspace/samples/source/datsun240k.fbx',
+  hostId: 'dev-01',
+};
+const statLocations = [];
+const readLocations = [];
 let statCalls = 0;
 let rangeCalls = 0;
 let inFlight = 0;
@@ -41,11 +48,13 @@ let maxInFlight = 0;
 
 const remote = {
   workspaceFiles: {
-    async stat() {
+    async stat(_sessionId, location) {
       statCalls += 1;
+      statLocations.push(location);
       return { ok: true, value: { version: 'v1', bytes: largeFile.length } };
     },
-    async readBytes(_sessionId, _path, request) {
+    async readBytes(_sessionId, location, request) {
+      readLocations.push(location);
       if (request.range === undefined) {
         return { ok: false, error: { code: 'workspace-file/too-large', message: 'too large' } };
       }
@@ -112,7 +121,7 @@ const moduleExports = entry.factory((name) => {
 });
 await moduleExports.apply(ctx);
 
-assert.deepEqual(moduleExports.inject, ['documentPreviews', 'slots', 'locale', 'remote', 'remote.workspaceFiles']);
+assert.deepEqual(moduleExports.inject, ['documentPreviews', 'slots', 'locale', 'remote', 'remote:workspaceFiles']);
 assert.equal(registration.definitions.length, 10);
 assert.equal(registration.slots.length, 10);
 assert.deepEqual(registration.injectKeys, [
@@ -205,7 +214,7 @@ for (const definition of [fbx, obj, gltf, stl, dae, tga, exr, hdr, png, jpeg]) {
 
 const fbxSlot = registration.slots.find((slot) => slot.options.key === 'dsh-3d-viewer/fbx');
 const large = await fbxSlot.options.inject().loadBytes(
-  'dsh-resource://file/session/s1/samples/source/datsun240k.fbx',
+  fbxAddress,
   new AbortController().signal,
 );
 assert.equal(large.ok, true);
@@ -217,13 +226,19 @@ assert.ok(maxInFlight > 1, 'large windows should be read concurrently');
 
 const firstRangeCalls = rangeCalls;
 const cached = await fbxSlot.options.inject().loadBytes(
-  'dsh-resource://file/session/s1/samples/source/datsun240k.fbx',
+  fbxAddress,
   new AbortController().signal,
 );
 assert.equal(cached.ok, true);
 assert.equal(cached.value.data.length, largeFile.length);
 assert.equal(statCalls, 2, 'the cached read still checks the file version');
 assert.equal(rangeCalls, firstRangeCalls, 'a version hit must not read the file again');
+assert.equal(statLocations.length, 2);
+assert.equal(readLocations.length, 3, 'the initial large read uses three 2 MiB windows');
+assert.equal(statLocations.every((location) => location.path === expectedLocation.path
+  && location.hostId === expectedLocation.hostId), true);
+assert.equal(readLocations.every((location) => location.path === expectedLocation.path
+  && location.hostId === expectedLocation.hostId), true);
 
 const originalStat = remote.workspaceFiles.stat;
 const originalReadBytes = remote.workspaceFiles.readBytes;
@@ -242,7 +257,7 @@ try {
     },
   });
   const race = await fbxSlot.options.inject().loadBytes(
-    'dsh-resource://file/session/s1/samples/source/race.fbx',
+    'dsh-resource://file/session/s1/C:/workspace/samples/source/race.fbx',
     new AbortController().signal,
   );
   assert.equal(race.ok, false, 'a changed file must not populate the cache');

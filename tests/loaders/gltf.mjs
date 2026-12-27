@@ -76,7 +76,7 @@ const external = {
 
 let reads = 0;
 const gltfExternal = await loadGltfModel(JSON.stringify(external), {
-  resourceAddress: 'dsh-resource://file/session/test/samples/AnimatedTriangle.gltf',
+  resourceAddress: 'dsh-resource://file/session/test/C:/workspace/samples/AnimatedTriangle.gltf',
   readWorkspaceFile: async (_address, path) => {
     reads += 1;
     assert.equal(path, 'triangle.bin');
@@ -95,7 +95,7 @@ const escaped = JSON.parse(JSON.stringify(external));
 escaped.buffers[0].uri = 'triangle%20.bin';
 let escapedReads = 0;
 const gltfEscaped = await loadGltfModel(JSON.stringify(escaped), {
-  resourceAddress: 'dsh-resource://file/session/test/samples/AnimatedTriangle.gltf',
+  resourceAddress: 'dsh-resource://file/session/test/C:/workspace/samples/AnimatedTriangle.gltf',
   readWorkspaceFile: async (_address, path) => {
     escapedReads += 1;
     assert.equal(path, 'triangle .bin', 'URI escapes are decoded before reading');
@@ -110,7 +110,7 @@ disposeObject(gltfEscaped.object);
 const escapedKeyJson = JSON.stringify(external).replace('"uri"', '"\\u0075ri"');
 let escapedKeyReads = 0;
 const gltfEscapedKey = await loadGltfModel(escapedKeyJson, {
-  resourceAddress: 'dsh-resource://file/session/test/samples/AnimatedTriangle.gltf',
+  resourceAddress: 'dsh-resource://file/session/test/C:/workspace/samples/AnimatedTriangle.gltf',
   readWorkspaceFile: async (_address, path) => {
     escapedKeyReads += 1;
     assert.equal(path, 'triangle.bin');
@@ -126,7 +126,7 @@ const decomposed = JSON.parse(JSON.stringify(external));
 decomposed.buffers[0].uri = 'tri\u0301angle.bin';
 let decomposedReads = 0;
 const gltfDecomposed = await loadGltfModel(JSON.stringify(decomposed), {
-  resourceAddress: 'dsh-resource://file/session/test/samples/AnimatedTriangle.gltf',
+  resourceAddress: 'dsh-resource://file/session/test/C:/workspace/samples/AnimatedTriangle.gltf',
   readWorkspaceFile: async (_address, path) => {
     decomposedReads += 1;
     assert.equal(path, 'tr\u00edangle.bin', 'Unicode URIs are normalized to NFC before reading');

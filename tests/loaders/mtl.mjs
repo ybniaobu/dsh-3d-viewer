@@ -11,8 +11,8 @@ globalThis.__DSH3DV_REQUIRE__ = {
 const encoder = new TextEncoder();
 
 assert.deepEqual(
-  parseFileAddress('dsh-resource://file/session/session-1/samples/test.obj'),
-  { scope: 'session', sessionId: 'session-1', path: 'samples/test.obj' },
+  parseFileAddress('dsh-resource://file/session/session-1/C:/workspace/samples/test.obj'),
+  { scope: 'session', sessionId: 'session-1', path: 'C:/workspace/samples/test.obj' },
 );
 assert.equal(parseFileAddress('dsh-resource://file/absolute/F:/samples/test.obj'), undefined);
 assert.equal(parseFileAddress('not an address'), undefined);
@@ -50,12 +50,12 @@ const readWorkspaceFile = async (address, path, options) => {
 };
 
 const loaded = await loadModelBytes(encoder.encode(obj), 'obj', {
-  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj',
   readWorkspaceFile,
 });
 assert.ok(loaded.assets, 'MTL assets should be created');
 assert.equal(reads[0].path, 'test.mtl');
-assert.equal(reads[0].address, 'dsh-resource://file/session/session-1/samples/test.obj');
+assert.equal(reads[0].address, 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj');
 
 const mesh = loaded.object.children.find((child) => child.isMesh);
 assert.ok(mesh, 'expected a mesh');
@@ -72,7 +72,7 @@ loaded.assets.dispose();
 disposeObject(loaded.object);
 
 const fallback = await loadModelBytes(encoder.encode(obj), 'obj', {
-  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj',
   readWorkspaceFile: async () => ({ ok: false, error: { message: 'no mtl' } }),
 });
 assert.equal(fallback.assets, null);
@@ -84,7 +84,7 @@ disposeObject(fallback.object);
 const absoluteReads = [];
 const absoluteObj = obj.replace('mtllib test.mtl', 'mtllib C:\\models\\test.mtl');
 const absoluteLoaded = await loadModelBytes(encoder.encode(absoluteObj), 'obj', {
-  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj',
   readWorkspaceFile: async (_address, path) => {
     absoluteReads.push(path);
     if (path === 'test.mtl') {
@@ -105,7 +105,7 @@ disposeObject(absoluteLoaded.object);
 const multiReads = [];
 const multiObj = obj.replace('mtllib test.mtl', 'mtllib missing.mtl test.mtl');
 const multiLoaded = await loadModelBytes(encoder.encode(multiObj), 'obj', {
-  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj',
   readWorkspaceFile: async (_address, path) => {
     multiReads.push(path);
     if (path === 'test.mtl') {
@@ -130,7 +130,7 @@ disposeObject(multiLoaded.object);
 const spacedReads = [];
 const spacedObj = obj.replace('mtllib test.mtl', 'mtllib My Model.mtl');
 const spacedLoaded = await loadModelBytes(encoder.encode(spacedObj), 'obj', {
-  resourceAddress: 'dsh-resource://file/session/session-1/samples/test.obj',
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/test.obj',
   readWorkspaceFile: async (_address, path) => {
     spacedReads.push(path);
     if (path === 'My Model.mtl') {

@@ -42,6 +42,28 @@ function normalizeDaeImageReference(value) {
 }
 
 /**
+ * Split a path into its fixed root and the mutable remainder.
+ *
+ * @param {string} path Forward-slash path.
+ * @returns {{ root: string, rest: string }} Drive, POSIX, or UNC root and remainder.
+ */
+function splitWorkspacePathRoot(path) {
+  const normalized = path.replaceAll('\\', '/');
+  const drive = /^[A-Za-z]:\//u.exec(normalized);
+  if (drive !== null) {
+    return { root: drive[0], rest: normalized.slice(drive[0].length) };
+  }
+  if (normalized.startsWith('//')) {
+    const unc = /^\/\/[^/]+\/[^/]+\//u.exec(normalized);
+    if (unc !== null) {
+      return { root: unc[0], rest: normalized.slice(unc[0].length) };
+    }
+  }
+  if (normalized.startsWith('/')) return { root: '/', rest: normalized.slice(1) };
+  return { root: '', rest: normalized };
+}
+
+/**
  * Normalize a COLLADA image reference and resolve it against the document path.
  *
  * @param {string} reference Raw image reference.
@@ -57,14 +79,20 @@ function resolveDaeImagePath(reference, resourceAddress) {
 
   const parsed = parseFileAddress(resourceAddress);
   if (parsed === undefined) return normalized;
-  const directory = parsed.path.slice(0, parsed.path.lastIndexOf('/') + 1);
+  const documentPath = parsed.path.replaceAll('\\', '/');
+  const directory = documentPath.slice(0, documentPath.lastIndexOf('/') + 1);
+  const { root, rest } = splitWorkspacePathRoot(`${directory}${normalized}`);
   const parts = [];
-  for (const part of `${directory}${normalized}`.split('/')) {
+  for (const part of rest.split('/')) {
     if (part === '' || part === '.') continue;
-    if (part === '..') parts.pop();
-    else parts.push(part);
+    if (part === '..') {
+      if (parts.length > 0) parts.pop();
+      else if (root === '') parts.push(part);
+      continue;
+    }
+    parts.push(part);
   }
-  return parts.join('/');
+  return `${root}${parts.join('/')}`;
 }
 
 /**
@@ -203,8 +231,8 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
             return options.readWorkspaceFile(options.resourceAddress, candidate, {
               signal: controller.signal,
               maxBytes: MAX_TEXTURE_BYTES,
-              // The resolved path already begins at the workspace root. Only
-              // the basename fallback is relative to the DAE document.
+              // The resolved path is absolute on the document's host. Only the
+              // basename fallback is relative to the absolute DAE document.
               ...(candidate === path ? { baseFile: null } : {}),
             });
           },

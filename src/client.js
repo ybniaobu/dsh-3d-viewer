@@ -23,7 +23,7 @@ const EXTRA_LOCALE_CHUNKS = Object.freeze({
   ru: './client.locales.ru.js',
 });
 
-export const inject = ['documentPreviews', 'slots', 'locale', 'remote', 'remote.workspaceFiles'];
+export const inject = ['documentPreviews', 'slots', 'locale', 'remote', 'remote:workspaceFiles'];
 
 function hasAsyncLoader() {
   const loader = globalThis.__DSH3DV_REQUIRE__;

@@ -95,7 +95,7 @@ function byteView(value) {
  * @param {object | undefined} remote Client Remote face.
  * @param {string} address Original document resource address.
  * @param {string} path Workspace-relative or absolute target path.
- * @param {{ baseFile?: string | null, maxBytes?: number, signal?: AbortSignal }} [options] Base file for relative resolution, byte limit, and cancellation. Pass `baseFile: null` when the target is already resolved relative to the workspace.
+ * @param {{ baseFile?: string | null, maxBytes?: number, signal?: AbortSignal }} [options] Absolute base file for relative resolution, byte limit, and cancellation. Pass `baseFile: null` for an absolute target; relative targets require an absolute base file.
  * @returns {Promise<{ ok: true, value: object } | { ok: false, error: { message: string } }>} Remote result.
  */
 export async function readWorkspaceFile(remote, address, path, options = {}) {
@@ -115,12 +115,16 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
     : typeof options.baseFile === 'string' && options.baseFile !== ''
       ? options.baseFile
       : parsed.path;
-  // DSH requires a relative target when baseFile is present. An absolute
-  // target must be read without a base file, otherwise it is rejected before
-  // the filesystem can resolve it.
-  const requestBase = baseFile !== '' && ABSOLUTE_PATH.test(normalizedPath) === false
-    ? baseFile
-    : '';
+  // DSH 0.4 resolves a relative target only from an absolute base file. An
+  // absolute target must be read without baseFile, otherwise it is rejected.
+  const relativeTarget = ABSOLUTE_PATH.test(normalizedPath) === false;
+  let requestBase = '';
+  if (relativeTarget) {
+    if (baseFile === '' || ABSOLUTE_PATH.test(baseFile.replaceAll('\\', '/')) === false) {
+      return failure(new Error(`A relative workspace asset requires an absolute base file: ${normalizedPath}`));
+    }
+    requestBase = baseFile;
+  }
   const maxBytes = Number.isSafeInteger(options.maxBytes) && options.maxBytes >= 0
     ? options.maxBytes
     : MAX_MODEL_BYTES;
@@ -129,12 +133,15 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
     if (requestBase !== '') request.baseFile = requestBase;
     return request;
   };
+  const location = parsed.hostId === undefined
+    ? { path: normalizedPath }
+    : { path: normalizedPath, hostId: parsed.hostId };
   const readWindow = async (offset, length) => {
     await acquireWindowSlot();
     try {
       return await workspaceFiles.readBytes(
         parsed.sessionId,
-        normalizedPath,
+        location,
         requestFor(offset, length),
         options.signal,
       );

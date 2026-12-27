@@ -1,3 +1,4 @@
+import { ABSOLUTE_PATH } from '../core/bytes.js';
 import { MAX_MODEL_BYTES, formatBytesLimit } from '../core/limits.js';
 import { parseFileAddress } from '../loaders/address.js';
 
@@ -81,16 +82,16 @@ function failure(error) {
  *
  * @param {{ readBytes: Function }} workspaceFiles Workspace Remote face.
  * @param {string} sessionId Session identity.
- * @param {string} path Workspace-relative path.
+ * @param {{ path: string, hostId?: string }} location Host workspace location.
  * @param {number} offset First byte.
  * @param {number} length Window size.
  * @param {AbortSignal} signal Cancellation signal.
  * @returns {Promise<object>} Remote result.
  */
-function readWindow(workspaceFiles, sessionId, path, offset, length, signal) {
+function readWindow(workspaceFiles, sessionId, location, offset, length, signal) {
   return workspaceFiles.readBytes(
     sessionId,
-    path,
+    location,
     { range: { offset, length } },
     signal,
   );
@@ -141,7 +142,7 @@ function tooLargeFailure(bytes) {
  *
  * @param {{ readBytes: Function }} workspaceFiles Workspace Remote face.
  * @param {string} sessionId Session identity.
- * @param {string} path Workspace-relative path.
+ * @param {{ path: string, hostId?: string }} location Host workspace location.
  * @param {Array<{ offset: number, length: number }>} ranges Windows to read.
  * @param {AbortSignal} signal Cancellation signal.
  * @param {{ data: Uint8Array, version: string | undefined }} [initial] Already-read first window.
@@ -152,7 +153,7 @@ function tooLargeFailure(bytes) {
 async function readRanges(
   workspaceFiles,
   sessionId,
-  path,
+  location,
   ranges,
   signal,
   initial,
@@ -188,7 +189,7 @@ async function readRanges(
         result = await readWindow(
           workspaceFiles,
           sessionId,
-          path,
+          location,
           range.offset,
           range.length,
           signal,
@@ -242,13 +243,13 @@ async function readRanges(
  *
  * @param {{ readBytes: Function }} workspaceFiles Workspace Remote face.
  * @param {string} sessionId Session identity.
- * @param {string} path Workspace-relative path.
+ * @param {{ path: string, hostId?: string }} location Host workspace location.
  * @param {number} size Complete file size.
  * @param {AbortSignal} signal Cancellation signal.
  * @param {string} [expectedVersion] Version reported by the preceding stat.
  * @returns {Promise<object>} Complete-byte result.
  */
-function readBySize(workspaceFiles, sessionId, path, size, signal, expectedVersion) {
+function readBySize(workspaceFiles, sessionId, location, size, signal, expectedVersion) {
   if (!Number.isFinite(size) || size < 0) {
     return Promise.resolve(failure(new Error('The workspace reported an invalid file size.')));
   }
@@ -263,7 +264,7 @@ function readBySize(workspaceFiles, sessionId, path, size, signal, expectedVersi
   return readRanges(
     workspaceFiles,
     sessionId,
-    path,
+    location,
     ranges,
     signal,
     undefined,
@@ -278,12 +279,12 @@ function readBySize(workspaceFiles, sessionId, path, size, signal, expectedVersi
  *
  * @param {{ readBytes: Function }} workspaceFiles Workspace Remote face.
  * @param {string} sessionId Session identity.
- * @param {string} path Workspace-relative path.
+ * @param {{ path: string, hostId?: string }} location Host workspace location.
  * @param {AbortSignal} signal Cancellation signal.
  * @returns {Promise<object>} Complete-byte result.
  */
-async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
-  const first = await readWindow(workspaceFiles, sessionId, path, 0, READ_CHUNK_BYTES, signal);
+async function readWithoutStat(workspaceFiles, sessionId, location, signal) {
+  const first = await readWindow(workspaceFiles, sessionId, location, 0, READ_CHUNK_BYTES, signal);
   if (first?.ok !== true) return first;
 
   const value = first.value;
@@ -308,7 +309,7 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
         length: Math.min(READ_CHUNK_BYTES, value.bytes - offset),
       });
     }
-    return readRanges(workspaceFiles, sessionId, path, ranges, signal, {
+    return readRanges(workspaceFiles, sessionId, location, ranges, signal, {
       data,
       version: value.version,
     }, value.bytes);
@@ -318,7 +319,7 @@ async function readWithoutStat(workspaceFiles, sessionId, path, signal) {
   let offset = data.byteLength;
   let version = value.version;
   for (;;) {
-    const result = await readWindow(workspaceFiles, sessionId, path, offset, READ_CHUNK_BYTES, signal);
+    const result = await readWindow(workspaceFiles, sessionId, location, offset, READ_CHUNK_BYTES, signal);
     if (result?.ok !== true) return result;
     const next = result.value?.data;
     if (!(next instanceof Uint8Array)) {
@@ -362,22 +363,27 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
   if (parsed === undefined) {
     return failure(new Error(`Not a session file address: ${String(address)}`));
   }
+  if (ABSOLUTE_PATH.test(parsed.path) === false) {
+    return failure(new Error(`The session file address must contain an absolute path: ${String(address)}`));
+  }
 
-  // Unlike a sibling texture, the root document is already workspace-relative:
-  // passing it as `baseFile` would resolve it a second time and look for
-  // `samples/samples/model.obj`. Read it without a base.
+  // The root document is read at its absolute host path. Its execution host is
+  // part of both the RPC location and the cache identity.
   const workspaceFiles = ctx.remote?.workspaceFiles;
   if (workspaceFiles === undefined || typeof workspaceFiles.readBytes !== 'function') {
     return failure(new Error('The workspaceFiles Remote is unavailable.'));
   }
+  const location = parsed.hostId === undefined
+    ? { path: parsed.path }
+    : { path: parsed.path, hostId: parsed.hostId };
 
-  const key = `${parsed.sessionId}\n${parsed.path}`;
+  const key = JSON.stringify([parsed.sessionId, parsed.hostId ?? null, parsed.path]);
   if (options?.versionOnly === true) {
     if (typeof workspaceFiles.stat !== 'function') {
       return failure(new Error('The workspace version probe is unavailable.'));
     }
     try {
-      const stat = await workspaceFiles.stat(parsed.sessionId, parsed.path, signal);
+      const stat = await workspaceFiles.stat(parsed.sessionId, location, signal);
       let info;
       if (stat?.ok === true) info = stat.value;
       else if (stat !== null
@@ -404,7 +410,7 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
   let info;
   if (typeof workspaceFiles.stat === 'function') {
     try {
-      const stat = await workspaceFiles.stat(parsed.sessionId, parsed.path, signal);
+      const stat = await workspaceFiles.stat(parsed.sessionId, location, signal);
       if (stat?.ok === true) info = stat.value;
       else if (stat !== null
         && typeof stat === 'object'
@@ -442,8 +448,8 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
 
   try {
     let result = info !== undefined && typeof info.bytes === 'number'
-      ? await readBySize(workspaceFiles, parsed.sessionId, parsed.path, info.bytes, signal, info.version)
-      : await readWithoutStat(workspaceFiles, parsed.sessionId, parsed.path, signal);
+      ? await readBySize(workspaceFiles, parsed.sessionId, location, info.bytes, signal, info.version)
+      : await readWithoutStat(workspaceFiles, parsed.sessionId, location, signal);
 
     if (result?.ok === true
       && info?.version !== undefined

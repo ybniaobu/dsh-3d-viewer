@@ -72,7 +72,7 @@ const readWorkspaceFile = async (_address, path) => {
 };
 
 const loaded = await loadModelBytes(encoder.encode(obj), 'obj', {
-  resourceAddress: 'dsh-resource://file/session/session-1/samples/textured.obj',
+  resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/samples/textured.obj',
   readWorkspaceFile,
 });
 const mesh = loaded.object.children.find((child) => child.isMesh);

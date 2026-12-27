@@ -10,7 +10,7 @@ import {
 } from '../../src/ui/texture/texture-preview-cache.js';
 
 const image = (bytes) => ({ data: { byteLength: bytes } });
-const key = (name) => previewCacheKey(`dsh-resource://file/session/s/${name}`, 1, 'exr');
+const key = (name) => previewCacheKey(`dsh-resource://file/session/s/C:/workspace/${name}`, 1, 'exr');
 
 assert.equal(previewCacheBudget({ deviceMemory: 4 }), 64 * 1024 * 1024);
 assert.equal(previewCacheBudget({ deviceMemory: 8 }), 160 * 1024 * 1024);

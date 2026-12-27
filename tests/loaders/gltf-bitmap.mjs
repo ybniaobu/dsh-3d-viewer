@@ -56,7 +56,7 @@ const json = {
 try {
   const { loadGltfModel } = await import('../../src/loaders/formats/gltf.js');
   const loaded = await loadGltfModel(JSON.stringify(json), {
-    resourceAddress: 'dsh-resource://file/session/s/test/a.gltf',
+    resourceAddress: 'dsh-resource://file/session/s/C:/workspace/test/a.gltf',
     readWorkspaceFile: async (_address, path) => ({
       ok: true,
       value: { data: path === 'tex.png' ? png : bin },
