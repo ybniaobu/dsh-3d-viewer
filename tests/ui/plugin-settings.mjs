@@ -540,14 +540,81 @@ assert.equal(
   'the most recent local edit must remain visible',
 );
 
+// A rejected save must preserve the edited fields and expose an explicit retry.
+let failNextMutation = false;
+pluginConfigForm.mutate = async (operations, revision) => {
+  if (failNextMutation) {
+    failNextMutation = false;
+    calls.push({ operations, revision });
+    return false;
+  }
+  return baseMutate(operations, revision);
+};
+const callsBeforeRejected = calls.length;
+failNextMutation = true;
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.4');
+assert.equal(calls.length, callsBeforeRejected + 1);
+assert.equal(
+  normalizePluginSettings(snapshot.value).exposure,
+  1.35,
+  'a rejected mutation must not change the accepted snapshot',
+);
+assert.equal(
+  container.querySelector('#dsh3ds-exposure').value,
+  '1.4',
+  'the failed edit must not silently disappear from the form',
+);
+assert.match(container.querySelector('[data-kind="error"]')?.textContent ?? '', /settingsSaveFailed/);
+const retryButton = container.querySelector('.dsh3ds-actions .dsh3ds-reset');
+assert.ok(retryButton, 'a failed autosave must expose an explicit retry action');
+await act(async () => {
+  retryButton.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(calls.length, callsBeforeRejected + 2, 'retrying must resend the rejected field');
+assert.equal(normalizePluginSettings(snapshot.value).exposure, 1.4);
+assert.equal(container.querySelector('[data-kind="error"]'), null);
+
+// A later unrelated edit must retry the rejected field together with its own
+// change rather than dropping the unsaved exposure edit.
+failNextMutation = true;
+const callsBeforeFailedThenNext = calls.length;
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.45');
+assert.equal(calls.length, callsBeforeFailedThenNext + 1);
+await choose(container.querySelector('#dsh3ds-theme'), 'light');
+assert.equal(calls.length, callsBeforeFailedThenNext + 2);
+assert.deepEqual(
+  calls[callsBeforeFailedThenNext + 1].operations,
+  [
+    { op: 'set', path: ['appearanceTheme'], value: 'light' },
+    { op: 'set', path: ['exposure'], value: 1.45 },
+  ],
+  'the next successful save must include the previously rejected field',
+);
+const mergedAfterFailure = normalizePluginSettings(snapshot.value);
+assert.equal(mergedAfterFailure.exposure, 1.45);
+assert.equal(mergedAfterFailure.appearanceTheme, 'light');
+assert.equal(container.querySelector('#dsh3ds-exposure').value, '1.45');
+assert.equal(container.querySelector('#dsh3ds-theme').dataset.value, 'light');
+assert.equal(container.querySelector('[data-kind="error"]'), null);
+
 // A second edit queued while a save is in flight must still be persisted when
 // the user leaves the settings page.
 held = false;
 releaseHeldMutation = null;
+pluginConfigForm.mutate = async (operations, revision) => {
+  if (!held) {
+    held = true;
+    await new Promise((resolve) => {
+      releaseHeldMutation = resolve;
+    });
+  }
+  return baseMutate(operations, revision);
+};
 const callsBeforeUnmountQueue = calls.length;
-await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.4');
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.5');
 assert.equal(calls.length, callsBeforeUnmountQueue);
-await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.45');
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.55');
 assert.equal(calls.length, callsBeforeUnmountQueue);
 await act(async () => {
   root.unmount();
@@ -562,12 +629,12 @@ assert.equal(
 );
 assert.deepEqual(
   calls[callsBeforeUnmountQueue + 1].operations,
-  [{ op: 'set', path: ['exposure'], value: 1.45 }],
+  [{ op: 'set', path: ['exposure'], value: 1.55 }],
   'the queued post-unmount write must contain only the edited field',
 );
 const afterUnmount = normalizePluginSettings(snapshot.value);
-assert.equal(afterUnmount.exposure, 1.45);
-assert.equal(afterUnmount.appearanceTheme, 'dark');
+assert.equal(afterUnmount.exposure, 1.55);
+assert.equal(afterUnmount.appearanceTheme, 'light');
 container.remove();
 
 console.log('Plugin settings page verified.');

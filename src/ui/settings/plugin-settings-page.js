@@ -488,10 +488,12 @@ function SettingsForm({ pluginConfigForm, t }) {
     if (savingRef.current) return;
     savingRef.current = true;
     let failed = false;
+    let failedPatch = null;
     try {
       while (queueRef.current !== null) {
         const patch = queueRef.current;
         queueRef.current = null;
+        failedPatch = patch;
         const currentSnapshot = typeof pluginConfigForm?.getSnapshot === 'function'
           ? pluginConfigForm.getSnapshot()
           : snapshotRef.current;
@@ -516,6 +518,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           });
           draftRef.current = nextDraft;
           if (mountedRef.current) setDraft(nextDraft);
+          failedPatch = null;
           continue;
         }
         const acceptedWrite = await pluginConfigForm.mutate(
@@ -526,6 +529,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           failed = true;
           break;
         }
+        failedPatch = null;
         const settledSnapshot = typeof pluginConfigForm?.getSnapshot === 'function'
           ? pluginConfigForm.getSnapshot()
           : snapshotRef.current;
@@ -550,9 +554,13 @@ function SettingsForm({ pluginConfigForm, t }) {
       failed = true;
     } finally {
       savingRef.current = false;
+      if (failed && failedPatch !== null) {
+        // Keep the rejected fields ahead of any newer queued edits so an
+        // explicit retry (or the next edit) cannot silently discard them.
+        queueRef.current = { ...failedPatch, ...(queueRef.current ?? {}) };
+      }
       if (failed) {
         if (mountedRef.current) setNotice('settingsSaveFailed');
-        if (queueRef.current !== null) void flushQueue();
       } else if (queueRef.current !== null) {
         void flushQueue();
       } else if (mountedRef.current) {
@@ -833,11 +841,21 @@ function SettingsForm({ pluginConfigForm, t }) {
       notice !== null || readOnly
         ? h('div', { className: 'dsh3ds-actions' },
           notice !== null
-            ? h('span', {
-              className: 'dsh3ds-notice',
-              'data-kind': 'error',
-              role: 'status',
-            }, t(notice))
+            ? h(React.Fragment, null,
+              h('span', {
+                className: 'dsh3ds-notice',
+                'data-kind': 'error',
+                role: 'status',
+              }, t(notice)),
+              notice === 'settingsSaveFailed'
+                ? h('button', {
+                  type: 'button',
+                  className: 'dsh3ds-reset',
+                  onClick: () => {
+                    void flushQueue();
+                  },
+                }, t('retry'))
+                : null)
             : null,
           readOnly
             ? h('span', { className: 'dsh3ds-notice', role: 'status' }, t('settingsReadOnly'))
