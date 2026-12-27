@@ -45,6 +45,7 @@ export function samePluginSettings(left, right) {
     && left.shadowMapSize === right.shadowMapSize
     && MEMORY_BUDGET_FIELDS.every((field) => left[field] === right[field])
     && left.memoryBudgetMode === right.memoryBudgetMode
+    && left.memoryCustomTouched === right.memoryCustomTouched
     && left.appearanceTheme === right.appearanceTheme
     && left.rememberAppearance === right.rememberAppearance;
 }

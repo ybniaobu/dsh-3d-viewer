@@ -71,6 +71,16 @@ assert.deepEqual(
   },
   'legacy partially saved defaults must reseed from the current device tier',
 );
+const touchedMemoryBaseline = {
+  ...staleMemoryBaseline,
+  memoryCustomTouched: true,
+  textureResolutionLimit: 2048,
+};
+assert.deepEqual(
+  changeMemoryBudgetMode(touchedMemoryBaseline, 'custom', touchedMemoryBaseline),
+  { ...touchedMemoryBaseline, memoryBudgetMode: 'custom' },
+  'explicitly customized memory controls must be preserved',
+);
 Object.defineProperty(window.navigator, 'hardwareConcurrency', { configurable: true, value: 4 });
 Object.defineProperty(window.navigator, 'deviceMemory', { configurable: true, value: 8 });
 
@@ -218,6 +228,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   modelFileLimit: 'auto',
   documentCacheBudget: 'auto',
   textureWorkerCount: 1,
+  memoryCustomTouched: true,
 }, 'leaving custom mode must preserve the saved custom values');
 
 await act(async () => {

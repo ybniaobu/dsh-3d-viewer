@@ -8,7 +8,6 @@ import {
 } from '../../scene/quality.js';
 import {
   APPEARANCE_THEMES,
-  CUSTOM_MEMORY_DEFAULTS,
   DOCUMENT_CACHE_BUDGETS,
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
@@ -17,7 +16,7 @@ import {
   TEXTURE_RESOLUTION_LIMITS,
   TEXTURE_WORKER_COUNTS,
 } from '../../../config/plugin-options.js';
-import { MEMORY_BUDGET_FIELDS, memoryPresetSettings } from '../../core/limits.js';
+import { memoryPresetSettings } from '../../core/limits.js';
 import {
   DEFAULT_PLUGIN_SETTINGS,
   normalizePluginSettings,
@@ -39,6 +38,7 @@ const FIELDS = Object.freeze([
   'modelFileLimit',
   'documentCacheBudget',
   'textureWorkerCount',
+  'memoryCustomTouched',
 ]);
 
 const QUALITY_LABEL_KEYS = Object.freeze({
@@ -156,16 +156,13 @@ export function changeQualityMode(draft, renderQuality, baseline, deviceProfile 
  */
 export function changeMemoryBudgetMode(draft, memoryBudgetMode, baseline) {
   if (memoryBudgetMode === 'custom') {
-    const autoDefaults = memoryPresetSettings('auto');
-    const untouched = baseline.memoryBudgetMode !== 'custom'
-      && MEMORY_BUDGET_FIELDS.every(
-        (field) => baseline[field] === CUSTOM_MEMORY_DEFAULTS[field]
-          || baseline[field] === autoDefaults[field],
-      );
+    if (baseline.memoryBudgetMode === 'custom' || baseline.memoryCustomTouched === true) {
+      return { ...draft, memoryBudgetMode };
+    }
     return {
       ...draft,
       memoryBudgetMode,
-      ...(untouched ? autoDefaults : {}),
+      ...memoryPresetSettings('auto'),
     };
   }
   return {
@@ -337,6 +334,10 @@ function SettingsForm({ pluginConfigForm, t }) {
     applyDraft({ ...draftRef.current, ...patch });
   };
 
+  const updateMemory = (patch) => {
+    update({ ...patch, memoryCustomTouched: true });
+  };
+
   const memoryRow = (id, labelKey, helpKey, optionsKey, value, onChange) => h('div', {
     className: 'dsh3ds-row',
   },
@@ -435,7 +436,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           draft.modelFileLimit,
           (event) => {
             const value = event.target.value;
-            update({ modelFileLimit: value === 'auto' ? value : Number(value) });
+            updateMemory({ modelFileLimit: value === 'auto' ? value : Number(value) });
           },
         ),
         memoryRow(
@@ -446,7 +447,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           draft.documentCacheBudget,
           (event) => {
             const value = event.target.value;
-            update({ documentCacheBudget: value === 'auto' ? value : Number(value) });
+            updateMemory({ documentCacheBudget: value === 'auto' ? value : Number(value) });
           },
         ),
         h('h4', { className: 'dsh3ds-group-title' }, t('settingsTextureMemoryGroup')),
@@ -456,7 +457,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureMemoryBudgetHelp',
           'textureMemory',
           draft.textureMemoryBudget,
-          (event) => update({ textureMemoryBudget: Number(event.target.value) }),
+          (event) => updateMemory({ textureMemoryBudget: Number(event.target.value) }),
         ),
         memoryRow(
           'texture-resolution',
@@ -466,7 +467,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           draft.textureResolutionLimit,
           (event) => {
             const value = event.target.value;
-            update({ textureResolutionLimit: value === 'auto' ? value : Number(value) });
+            updateMemory({ textureResolutionLimit: value === 'auto' ? value : Number(value) });
           },
         ),
         memoryRow(
@@ -477,7 +478,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           draft.previewCacheBudget,
           (event) => {
             const value = event.target.value;
-            update({
+            updateMemory({
               previewCacheBudget: value === 'auto' || value === 'off' ? value : Number(value),
             });
           },
@@ -488,7 +489,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureWorkersHelp',
           'textureWorkers',
           draft.textureWorkerCount,
-          (event) => update({ textureWorkerCount: Number(event.target.value) }),
+          (event) => updateMemory({ textureWorkerCount: Number(event.target.value) }),
         ))
         : null,
       h('div', { className: 'dsh3ds-row' },

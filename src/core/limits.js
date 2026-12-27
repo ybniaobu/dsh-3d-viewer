@@ -100,7 +100,7 @@ export function autoTextureWorkerCount(navigatorLike = globalThis.navigator) {
  * Normalize the memory budget mode and its six custom controls.
  *
  * @param {unknown} value Partial or untrusted memory settings.
- * @returns {{ memoryBudgetMode: 'auto' | 'low' | 'balanced' | 'high' | 'custom', textureMemoryBudget: number, textureResolutionLimit: number, previewCacheBudget: 'auto' | 'off' | number, modelFileLimit: number, documentCacheBudget: number, textureWorkerCount: number }} Normalized fields.
+ * @returns {{ memoryBudgetMode: 'auto' | 'low' | 'balanced' | 'high' | 'custom', textureMemoryBudget: number, textureResolutionLimit: 'auto' | number, previewCacheBudget: 'auto' | 'off' | number, modelFileLimit: 'auto' | number, documentCacheBudget: 'auto' | number, textureWorkerCount: number, memoryCustomTouched: boolean }} Normalized fields.
  */
 export function normalizeMemoryBudgetSettings(value) {
   const source = value !== null && typeof value === 'object' ? value : {};
@@ -117,6 +117,7 @@ export function normalizeMemoryBudgetSettings(value) {
     modelFileLimit: pick('modelFileLimit', MODEL_FILE_LIMITS),
     documentCacheBudget: pick('documentCacheBudget', DOCUMENT_CACHE_BUDGETS),
     textureWorkerCount: pick('textureWorkerCount', TEXTURE_WORKER_COUNTS),
+    memoryCustomTouched: source.memoryCustomTouched === true,
   };
 }
 

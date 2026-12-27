@@ -71,6 +71,9 @@ export const Config = Schema.object({
   textureWorkerCount: Schema.union([...TEXTURE_WORKER_COUNTS]).default(CUSTOM_MEMORY_DEFAULTS.textureWorkerCount)
     .description('Parallel texture decode workers. Zero follows device capability.')
     .volatile(),
+  memoryCustomTouched: Schema.boolean().default(false)
+    .description('Whether the custom memory controls were edited by the user.')
+    .volatile(),
 });
 
 /**

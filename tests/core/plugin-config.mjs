@@ -36,6 +36,7 @@ assert.equal(defaults.previewCacheBudget.get(), CUSTOM_MEMORY_DEFAULTS.previewCa
 assert.equal(defaults.modelFileLimit.get(), CUSTOM_MEMORY_DEFAULTS.modelFileLimit);
 assert.equal(defaults.documentCacheBudget.get(), CUSTOM_MEMORY_DEFAULTS.documentCacheBudget);
 assert.equal(defaults.textureWorkerCount.get(), CUSTOM_MEMORY_DEFAULTS.textureWorkerCount);
+assert.equal(defaults.memoryCustomTouched.get(), false);
 
 const configured = Config({
   renderQuality: 'custom',
@@ -50,6 +51,7 @@ const configured = Config({
   modelFileLimit: 2048,
   documentCacheBudget: 0,
   textureWorkerCount: 1,
+  memoryCustomTouched: true,
 });
 assert.equal(configured.renderQuality.get(), 'custom');
 assert.equal(configured.appearanceTheme.get(), 'dark');
@@ -63,10 +65,11 @@ assert.equal(configured.previewCacheBudget.get(), 128);
 assert.equal(configured.modelFileLimit.get(), 2048);
 assert.equal(configured.documentCacheBudget.get(), 0);
 assert.equal(configured.textureWorkerCount.get(), 1);
+assert.equal(configured.memoryCustomTouched.get(), true);
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
-  12,
+  13,
   'every configurable field must be volatile so the DSH Settings form exposes it',
 );
 
@@ -104,6 +107,7 @@ assert.deepEqual(normalizePluginSettings({
   modelFileLimit: 900,
   documentCacheBudget: 16,
   textureWorkerCount: 5,
+  memoryCustomTouched: true,
 }), {
   renderQuality: 'custom',
   appearanceTheme: 'light',
@@ -117,6 +121,7 @@ assert.deepEqual(normalizePluginSettings({
   modelFileLimit: CUSTOM_MEMORY_DEFAULTS.modelFileLimit,
   documentCacheBudget: CUSTOM_MEMORY_DEFAULTS.documentCacheBudget,
   textureWorkerCount: CUSTOM_MEMORY_DEFAULTS.textureWorkerCount,
+  memoryCustomTouched: true,
 });
 
 console.log('DSH plugin configuration schema verified:', {

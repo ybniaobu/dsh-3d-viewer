@@ -56,6 +56,7 @@ assert.deepEqual(normalizeMemoryBudgetSettings({
   modelFileLimit: 2048,
   documentCacheBudget: 0,
   textureWorkerCount: 1,
+  memoryCustomTouched: false,
 });
 assert.deepEqual(resolveMemoryBudgetProfile({ memoryBudgetMode: 'low' }, {}), {
   mode: 'low',
