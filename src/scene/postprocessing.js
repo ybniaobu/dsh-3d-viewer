@@ -36,6 +36,8 @@ const SSAO_BLUR_MAX_RADIUS = 4;
 export const SSAO_BLUR_DEPTH_TOLERANCE_RATIO = 0.35;
 const SSAO_NOISE_SCALE_LINE = 'vec2 noiseScale = vec2( resolution.x / 4.0, resolution.y / 4.0 );';
 const SSAO_NOISE_RANDOM_LINE = 'vec3 random = vec3( texture2D( tNoise, vUv * noiseScale ).r );';
+const SSAO_VIEW_POSITION_LINE = 'vec4 clipPosition = vec4( ( vec3( screenPosition, depth ) - 0.5 ) * 2.0, 1.0 );';
+const SSAO_REVERSED_VIEW_POSITION_LINE = 'vec4 clipPosition = vec4( screenPosition * 2.0 - 1.0, depth, 1.0 );';
 const SSAO_BLUR_STATE = Symbol('dsh3d-ssao-blur');
 
 /**
@@ -113,6 +115,34 @@ export function shareBlueNoiseWithSsao(ssaoPass, blueNoise) {
   ssaoPass.noiseTexture = blueNoise;
   if (generatedNoise !== blueNoise) generatedNoise.dispose?.();
   return true;
+}
+
+/**
+ * Make SSAO's clip-space unprojection use the camera's depth range. With a
+ * reversed depth buffer the clip Z coordinate is already in 0..1; expanding it
+ * to -1..1 (as for the default WebGL depth range) reconstructs wrong view
+ * positions and offsets the occlusion.
+ *
+ * @param {import('three/addons/postprocessing/SSAOPass.js').SSAOPass} ssaoPass Active pass.
+ * @param {import('three').Camera} camera Active camera.
+ * @returns {boolean} Whether the pass shader accepted the depth convention.
+ */
+export function configureSsaoDepth(ssaoPass, camera) {
+  const material = ssaoPass?.ssaoMaterial;
+  const shader = material?.fragmentShader;
+  if (typeof shader !== 'string') return false;
+  if (camera?.reversedDepth === true) {
+    if (shader.includes(SSAO_REVERSED_VIEW_POSITION_LINE)) return true;
+    if (!shader.includes(SSAO_VIEW_POSITION_LINE)) return false;
+    material.fragmentShader = shader.replace(
+      SSAO_VIEW_POSITION_LINE,
+      SSAO_REVERSED_VIEW_POSITION_LINE,
+    );
+    material.needsUpdate = true;
+    return true;
+  }
+  return shader.includes(SSAO_VIEW_POSITION_LINE)
+    || shader.includes(SSAO_REVERSED_VIEW_POSITION_LINE);
 }
 
 const SSAO_BLUR_FRAGMENT_SHADER = `
@@ -488,6 +518,7 @@ export function createPostProcessing({
       size.y,
       SSAO_PASS_SETTINGS[level].kernelSize,
     );
+    configureSsaoDepth(pass, camera);
     configureSsaoBlur(pass, SSAO_PASS_SETTINGS[level].blurRadius);
     shareBlueNoiseWithSsao(pass, blueNoise);
     ssaoPass = pass;

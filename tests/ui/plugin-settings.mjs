@@ -540,9 +540,34 @@ assert.equal(
   'the most recent local edit must remain visible',
 );
 
+// A second edit queued while a save is in flight must still be persisted when
+// the user leaves the settings page.
+held = false;
+releaseHeldMutation = null;
+const callsBeforeUnmountQueue = calls.length;
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.4');
+assert.equal(calls.length, callsBeforeUnmountQueue);
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.45');
+assert.equal(calls.length, callsBeforeUnmountQueue);
 await act(async () => {
   root.unmount();
 });
+await new Promise((resolve) => setTimeout(resolve, 0));
+releaseHeldMutation();
+await new Promise((resolve) => setTimeout(resolve, 20));
+assert.equal(
+  calls.length,
+  callsBeforeUnmountQueue + 2,
+  'leaving the settings page must drain queued autosaves',
+);
+assert.deepEqual(
+  calls[callsBeforeUnmountQueue + 1].operations,
+  [{ op: 'set', path: ['exposure'], value: 1.45 }],
+  'the queued post-unmount write must contain only the edited field',
+);
+const afterUnmount = normalizePluginSettings(snapshot.value);
+assert.equal(afterUnmount.exposure, 1.45);
+assert.equal(afterUnmount.appearanceTheme, 'dark');
 container.remove();
 
 console.log('Plugin settings page verified.');

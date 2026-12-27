@@ -4,6 +4,7 @@ import { PerspectiveCamera, Scene } from 'three';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import {
   configureSsaoBlur,
+  configureSsaoDepth,
   configureSsaoScale,
   createPostProcessing,
   shareBlueNoiseWithSsao,
@@ -11,6 +12,7 @@ import {
   SSAO_BLUR_RADII,
 } from '../../src/scene/postprocessing.js';
 import { createBlueNoiseTexture } from '../../src/scene/blue-noise.js';
+import { enableReversedDepth } from '../../src/scene/camera.js';
 
 const postSource = await readFile(
   new URL('../../src/scene/postprocessing.js', import.meta.url),
@@ -104,6 +106,32 @@ assert.equal(ssao.noiseTexture, noise);
 assert.equal(ssao.ssaoMaterial.uniforms.tNoise.value, noise);
 assert.match(ssao.ssaoMaterial.fragmentShader, /resolution\.x, resolution\.y \) \/ 64\.0/);
 assert.match(ssao.ssaoMaterial.fragmentShader, /cos\( noiseAngle \)/);
+const reversedCamera = new PerspectiveCamera();
+enableReversedDepth(reversedCamera, true);
+assert.equal(reversedCamera.reversedDepth, true);
+const reversedSsao = new SSAOPass(new Scene(), reversedCamera, 640, 360, 24);
+assert.equal(configureSsaoDepth(reversedSsao, reversedCamera), true);
+assert.match(
+  reversedSsao.ssaoMaterial.fragmentShader,
+  /vec4 clipPosition = vec4\( screenPosition \* 2\.0 - 1\.0, depth, 1\.0 \);/,
+  'reversed depth must keep clip Z in the 0..1 range when unprojecting',
+);
+assert.doesNotMatch(reversedSsao.ssaoMaterial.fragmentShader, /vec3\( screenPosition, depth \)/);
+assert.equal(
+  configureSsaoDepth(reversedSsao, reversedCamera),
+  true,
+  'applying the reversed-depth fix twice must stay valid',
+);
+reversedSsao.dispose();
+const conventionalCamera = new PerspectiveCamera();
+const conventionalSsao = new SSAOPass(new Scene(), conventionalCamera, 640, 360, 24);
+assert.equal(configureSsaoDepth(conventionalSsao, conventionalCamera), true);
+assert.match(
+  conventionalSsao.ssaoMaterial.fragmentShader,
+  /vec4 clipPosition = vec4\( \( vec3\( screenPosition, depth \) - 0\.5 \) \* 2\.0, 1\.0 \);/,
+  'conventional depth must keep the signed clip-space conversion',
+);
+conventionalSsao.dispose();
 assert.equal(SSAO_BLUR_RADII.low, 2);
 assert.equal(SSAO_BLUR_RADII.medium, 3);
 assert.equal(SSAO_BLUR_RADII.high, 4);

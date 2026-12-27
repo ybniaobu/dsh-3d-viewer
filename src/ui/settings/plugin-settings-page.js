@@ -492,7 +492,6 @@ function SettingsForm({ pluginConfigForm, t }) {
       while (queueRef.current !== null) {
         const patch = queueRef.current;
         queueRef.current = null;
-        if (!mountedRef.current) break;
         const currentSnapshot = typeof pluginConfigForm?.getSnapshot === 'function'
           ? pluginConfigForm.getSnapshot()
           : snapshotRef.current;
@@ -516,14 +515,13 @@ function SettingsForm({ pluginConfigForm, t }) {
             ...(pendingAfter ?? {}),
           });
           draftRef.current = nextDraft;
-          setDraft(nextDraft);
+          if (mountedRef.current) setDraft(nextDraft);
           continue;
         }
         const acceptedWrite = await pluginConfigForm.mutate(
           buildSettingsOperations(currentAccepted, desired),
           currentSnapshot.revision,
         );
-        if (!mountedRef.current) return;
         if (!acceptedWrite) {
           failed = true;
           break;
@@ -546,19 +544,19 @@ function SettingsForm({ pluginConfigForm, t }) {
           ...(pendingAfter ?? {}),
         });
         draftRef.current = nextDraft;
-        setDraft(nextDraft);
+        if (mountedRef.current) setDraft(nextDraft);
       }
     } catch {
       failed = true;
     } finally {
       savingRef.current = false;
-      if (mountedRef.current) {
-        if (failed) {
-          setNotice('settingsSaveFailed');
-          if (queueRef.current !== null) void flushQueue();
-        } else if (queueRef.current !== null) {
-          void flushQueue();
-        } else setNotice(null);
+      if (failed) {
+        if (mountedRef.current) setNotice('settingsSaveFailed');
+        if (queueRef.current !== null) void flushQueue();
+      } else if (queueRef.current !== null) {
+        void flushQueue();
+      } else if (mountedRef.current) {
+        setNotice(null);
       }
     }
   }
