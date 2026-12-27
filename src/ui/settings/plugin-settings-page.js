@@ -1,9 +1,11 @@
 import * as React from 'react';
 import {
+  CUSTOM_QUALITY_DEFAULTS,
   MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
+  detectQualityProfile,
 } from '../../scene/quality.js';
 import { APPEARANCE_THEMES } from '../../../config/plugin-options.js';
 import {
@@ -97,8 +99,23 @@ export function buildSettingsOperations(baseline, draft) {
  * @param {ReturnType<typeof normalizePluginSettings>} baseline Accepted settings.
  * @returns {ReturnType<typeof normalizePluginSettings>} Next draft.
  */
-export function changeQualityMode(draft, renderQuality, baseline) {
-  if (renderQuality === 'custom') return { ...draft, renderQuality };
+export function changeQualityMode(draft, renderQuality, baseline, deviceProfile = null) {
+  if (renderQuality === 'custom') {
+    const hasDefaultCustom = baseline.renderQuality !== 'custom'
+      && baseline.maxPixelRatio === CUSTOM_QUALITY_DEFAULTS.maxPixelRatio
+      && baseline.msaaSamples === CUSTOM_QUALITY_DEFAULTS.msaaSamples
+      && baseline.shadowMapSize === CUSTOM_QUALITY_DEFAULTS.shadowMapSize;
+    if (deviceProfile !== null && hasDefaultCustom) {
+      return {
+        ...draft,
+        renderQuality,
+        maxPixelRatio: deviceProfile.maxPixelRatio,
+        msaaSamples: deviceProfile.samples,
+        shadowMapSize: deviceProfile.shadowMapSize,
+      };
+    }
+    return { ...draft, renderQuality };
+  }
   return {
     ...draft,
     renderQuality,
@@ -126,6 +143,7 @@ function SettingsForm({ pluginConfigForm, t }) {
       : UNAVAILABLE
   ), [pluginConfigForm]);
   const snapshot = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const deviceProfile = React.useMemo(() => detectQualityProfile(), []);
   const accepted = React.useMemo(
     () => normalizePluginSettings(snapshot.value),
     [snapshot.value],
@@ -201,7 +219,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           disabled: readOnly,
           'aria-describedby': 'dsh3ds-quality-help',
           onChange: (event) => {
-            update(changeQualityMode(draft, event.target.value, baseline));
+            update(changeQualityMode(draft, event.target.value, baseline, deviceProfile));
           },
         }, options.quality)),
       draft.renderQuality === 'custom'

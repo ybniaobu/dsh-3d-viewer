@@ -19,7 +19,7 @@ export const MSAA_OPTIONS = Object.freeze([0, 2, 4, 8]);
 /** Shadow-map resolutions accepted by the custom quality mode. Zero disables shadows. */
 export const SHADOW_MAP_SIZES = Object.freeze([0, 512, 1024, 2048, 4096]);
 
-/** Initial custom-quality values shown when the custom mode is first selected. */
+/** Host schema fallback values for custom-quality fields when no device profile is available. */
 export const CUSTOM_QUALITY_DEFAULTS = Object.freeze({
   maxPixelRatio: 1.5,
   msaaSamples: 2,

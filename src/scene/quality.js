@@ -64,9 +64,10 @@ export const QUALITY_PROFILES = Object.freeze({
  * Validate rendering-quality settings without touching browser globals.
  *
  * @param {unknown} value Partial or untrusted settings.
+ * @param {{ maxPixelRatio: number, msaaSamples: number, shadowMapSize: number }} [defaults] Fallback values for missing or invalid fields.
  * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', maxPixelRatio: number, msaaSamples: number, shadowMapSize: number }} Normalized quality settings.
  */
-export function normalizeQualitySettings(value) {
+export function normalizeQualitySettings(value, defaults = CUSTOM_QUALITY_DEFAULTS) {
   const source = value !== null && typeof value === 'object' ? value : {};
   const renderQuality = QUALITY_MODES.includes(source.renderQuality) ? source.renderQuality : 'auto';
   const requestedRatio = Number(source.maxPixelRatio);
@@ -75,16 +76,16 @@ export function normalizeQualitySettings(value) {
       MAX_PIXEL_RATIO_RANGE.max,
       Math.max(MAX_PIXEL_RATIO_RANGE.min, requestedRatio),
     ) * 10) / 10
-    : CUSTOM_QUALITY_DEFAULTS.maxPixelRatio;
+    : defaults.maxPixelRatio;
   return {
     renderQuality,
     maxPixelRatio,
     msaaSamples: MSAA_OPTIONS.includes(source.msaaSamples)
       ? source.msaaSamples
-      : CUSTOM_QUALITY_DEFAULTS.msaaSamples,
+      : defaults.msaaSamples,
     shadowMapSize: SHADOW_MAP_SIZES.includes(source.shadowMapSize)
       ? source.shadowMapSize
-      : CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
+      : defaults.shadowMapSize,
   };
 }
 
@@ -126,9 +127,14 @@ export function detectQualityProfile(navigatorLike = globalThis.navigator) {
  * @returns {QualityProfile} Renderer quality profile.
  */
 export function resolveQualityProfile(settings, navigatorLike = globalThis.navigator) {
-  const normalized = normalizeQualitySettings(settings);
+  const deviceProfile = detectQualityProfile(navigatorLike);
+  const normalized = normalizeQualitySettings(settings, {
+    maxPixelRatio: deviceProfile.maxPixelRatio,
+    msaaSamples: deviceProfile.samples,
+    shadowMapSize: deviceProfile.shadowMapSize,
+  });
   if (normalized.renderQuality === 'auto') {
-    return detectQualityProfile(navigatorLike);
+    return deviceProfile;
   }
   const preset = QUALITY_PROFILES[normalized.renderQuality];
   if (preset !== undefined) return preset;

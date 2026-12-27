@@ -93,6 +93,13 @@ assert.equal(customQuality.maxPixelRatio, 1.8);
 assert.equal(customQuality.samples, 4);
 assert.equal(customQuality.shadowMapSize, 4096);
 assert.equal(customQuality.pixelBudget, QUALITY_PROFILES.high.pixelBudget);
+const missingCustomFields = resolveQualityProfile(
+  { renderQuality: 'custom' },
+  { deviceMemory: 8, hardwareConcurrency: 8 },
+);
+assert.equal(missingCustomFields.maxPixelRatio, QUALITY_PROFILES.high.maxPixelRatio);
+assert.equal(missingCustomFields.samples, QUALITY_PROFILES.high.samples);
+assert.equal(missingCustomFields.shadowMapSize, QUALITY_PROFILES.high.shadowMapSize);
 assert.equal(
   resolveQualityProfile({ renderQuality: 'custom', shadowMapSize: 0 }, {}).shadowMapSize,
   0,

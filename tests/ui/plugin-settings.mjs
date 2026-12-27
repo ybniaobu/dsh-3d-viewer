@@ -46,6 +46,21 @@ assert.equal(customDraft.renderQuality, 'custom');
 assert.deepEqual(buildSettingsOperations(baseline, customDraft), [
   { op: 'set', path: ['renderQuality'], value: 'custom' },
 ]);
+const deviceProfile = { maxPixelRatio: 2, samples: 8, shadowMapSize: 2048 };
+const deviceCustomDraft = changeQualityMode(baseline, 'custom', baseline, deviceProfile);
+assert.deepEqual(deviceCustomDraft, {
+  ...baseline,
+  renderQuality: 'custom',
+  maxPixelRatio: 2,
+  msaaSamples: 8,
+  shadowMapSize: 2048,
+});
+const savedCustom = { ...baseline, maxPixelRatio: 1.8, msaaSamples: 4, shadowMapSize: 4096 };
+assert.deepEqual(
+  changeQualityMode(savedCustom, 'custom', savedCustom, deviceProfile),
+  { ...savedCustom, renderQuality: 'custom' },
+  'saved custom values must not be replaced by device defaults',
+);
 const backToHigh = changeQualityMode({
   ...baseline,
   renderQuality: 'custom',
