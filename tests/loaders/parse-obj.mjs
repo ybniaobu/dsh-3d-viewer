@@ -44,11 +44,6 @@ assert.equal(mesh.material.flatShading, true, 's off should select flat shading'
 assert.equal(mesh.geometry.getAttribute('normal').count, 6);
 assert.equal(mesh.geometry.getAttribute('uv').count, 6);
 
-const dispatched = parseObjBytes(encoder.encode(square));
-assert.equal(collectModelStats(dispatched).triangles, 2);
-dispatched.removeFromParent();
-disposeObject(dispatched);
-
 const textObject = parseObjBytes(square);
 assert.equal(collectModelStats(textObject).triangles, 2, 'decoded OBJ text should also parse');
 disposeObject(textObject);

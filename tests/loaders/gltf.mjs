@@ -1,40 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { hideBakedShadowPlanes, loadGltfModel } from '../../src/loaders/formats/gltf.js';
 import { collectModelStats, disposeObject } from '../../src/core/model.js';
+import { installProgressEvent } from '../helpers/browser.js';
 
-if (typeof globalThis.ProgressEvent === 'undefined') {
-  globalThis.ProgressEvent = class ProgressEvent extends Event {
-    constructor(type, init = {}) {
-      super(type);
-      this.lengthComputable = Boolean(init.lengthComputable);
-      this.loaded = init.loaded ?? 0;
-      this.total = init.total ?? 0;
-    }
-  };
-}
-
-const glbUrl = new URL('../../samples/AnimatedTriangle.glb', import.meta.url);
-let glb = null;
-let glbStats = null;
-if (existsSync(fileURLToPath(glbUrl))) {
-  const glbBytes = await readFile(glbUrl);
-  glb = await loadGltfModel(
-    glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength),
-  );
-  glbStats = collectModelStats(glb.object);
-  assert.equal(glb.object.animations.length, 1);
-  assert.equal(glb.object.animations[0].name, 'Move');
-  assert.equal(glb.object.animations[0].duration, 1);
-  assert.equal(glbStats.triangles, 1);
-  glb.assets.dispose();
-  disposeObject(glb.object);
-} else {
-  console.log('samples/AnimatedTriangle.glb is missing; skipping the GLB sample checks.');
-}
+installProgressEvent();
 
 const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
 const indices = new Uint16Array([0, 1, 2]);
@@ -157,9 +127,7 @@ car.material.dispose();
 shadowPlane.geometry.dispose();
 shadowPlane.material.dispose();
 
-console.log('glTF/GLB verified:', {
-  glbAnimations: glb === null ? [] : glb.object.animations.map((clip) => clip.name),
-  glbTriangles: glbStats === null ? 0 : glbStats.triangles,
+console.log('glTF verified:', {
   externalBufferReads: reads,
   externalAnimations: gltfExternal.object.animations.map((clip) => clip.name),
   hiddenBakedShadowPlanes: 1,

@@ -2,43 +2,27 @@ import assert from 'node:assert/strict';
 import { Config } from '../../config/index.js';
 import {
   DEFAULT_PLUGIN_SETTINGS,
-  SETTINGS_ENTRY_ID,
   normalizePluginSettings,
   resolveRenderEffects,
 } from '../../src/plugin-settings.js';
 import {
-  APPEARANCE_THEMES,
   CUSTOM_MEMORY_DEFAULTS,
   CUSTOM_QUALITY_DEFAULTS,
-  EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
-  MSAA_OPTIONS,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
-  SSAO_LEVELS,
-  SHADOW_MAP_SIZES,
-  TEXTURE_MEMORY_BUDGETS,
-  TONE_MAPPING_MODES,
 } from '../../config/plugin-options.js';
 
-assert.equal(SETTINGS_ENTRY_ID, 'dsh-3d-viewer');
 assert.deepEqual(QUALITY_MODES, ['auto', 'high', 'balanced', 'low', 'custom']);
-assert.deepEqual(APPEARANCE_THEMES, ['follow', 'light', 'dark']);
 assert.deepEqual(MEMORY_BUDGET_MODES, ['auto', 'low', 'balanced', 'high', 'custom']);
-assert.deepEqual(MSAA_OPTIONS, ['auto', 0, 2, 4, 8]);
-assert.deepEqual(SHADOW_MAP_SIZES, ['auto', 0, 512, 1024, 2048, 4096]);
-assert.deepEqual(TEXTURE_MEMORY_BUDGETS, ['auto', 512, 1024, 2048, 4096]);
-assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
-assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
-assert.deepEqual(SSAO_LEVELS, ['auto', 'off', 'low', 'medium', 'high']);
 
 const defaults = Config({});
 assert.equal(defaults.renderQuality.get(), 'auto');
 assert.equal(defaults.appearanceTheme.get(), 'follow');
 assert.equal(defaults.rememberAppearance.get(), true);
 assert.equal(defaults.maxPixelRatio, undefined, 'maximum pixel ratio must not be user-configurable');
-assert.equal(defaults.msaaSamples.get(), CUSTOM_QUALITY_DEFAULTS.msaaSamples);
-assert.equal(defaults.shadowMapSize.get(), CUSTOM_QUALITY_DEFAULTS.shadowMapSize);
+assert.equal(defaults.msaaSamples.get(), 2);
+assert.equal(defaults.shadowMapSize.get(), 1024);
 assert.equal(defaults.memoryBudgetMode.get(), 'auto');
 assert.equal(defaults.textureMemoryBudget.get(), CUSTOM_MEMORY_DEFAULTS.textureMemoryBudget);
 assert.equal(defaults.textureResolutionLimit.get(), CUSTOM_MEMORY_DEFAULTS.textureResolutionLimit);

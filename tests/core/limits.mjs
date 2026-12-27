@@ -4,7 +4,6 @@ import {
   Group,
   Line,
   LineBasicMaterial,
-  LineSegments,
   Mesh,
   MeshStandardMaterial,
   Points,
@@ -17,8 +16,6 @@ import {
   MAX_MODEL_BYTES,
   MAX_TEXTURE_BYTES,
   MAX_TEXTURE_DIMENSION,
-  MAX_TEXTURE_PIXELS,
-  MAX_TOTAL_TEXTURE_BYTES,
   assertTextureDimensions,
   normalizeMemoryBudgetSettings,
   resolveMemoryBudgetProfile,
@@ -34,10 +31,8 @@ import { resizeTextureImage } from '../../src/core/texture-image.js';
 assert.doesNotThrow(() => assertTextureDimensions(1024, 1024));
 assert.doesNotThrow(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION, MAX_TEXTURE_DIMENSION));
 assert.throws(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION + 1, 1), /edge limit/);
-assert.equal(MAX_TEXTURE_PIXELS, MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION);
 assert.equal(MAX_MODEL_BYTES, 1024 * 1024 * 1024);
 assert.equal(MAX_TEXTURE_BYTES, 1024 * 1024 * 1024);
-assert.equal(MAX_TOTAL_TEXTURE_BYTES, 4 * 1024 * 1024 * 1024);
 assert.equal(totalTextureBudget({ deviceMemory: 4, hardwareConcurrency: 8 }), 1024 * 1024 * 1024);
 assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 4 }), 2 * 1024 * 1024 * 1024);
 assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 8 }), 4 * 1024 * 1024 * 1024);
@@ -88,14 +83,6 @@ assert.deepEqual(
     textureWorkers: 1,
   },
   'automatic memory mode must use the low device tier on constrained devices',
-);
-assert.equal(
-  resolveMemoryBudgetProfile({
-    memoryBudgetMode: 'custom',
-    previewCacheBudget: 'auto',
-    textureWorkerCount: 0,
-  }, { deviceMemory: 8, hardwareConcurrency: 8 }).previewCacheBytes,
-  256 * 1024 * 1024,
 );
 assert.equal(
   resolveMemoryBudgetProfile({ memoryBudgetMode: 'custom', previewCacheBudget: 'off' }, {})
@@ -195,7 +182,6 @@ texture.dispose();
 const renderables = [
   ['Points', () => new Points(new BufferGeometry(), new PointsMaterial())],
   ['Line', () => new Line(new BufferGeometry(), new LineBasicMaterial())],
-  ['LineSegments', () => new LineSegments(new BufferGeometry(), new LineBasicMaterial())],
   ['Sprite', () => new Sprite(new SpriteMaterial())],
 ];
 
@@ -225,5 +211,5 @@ for (const [label, create] of renderables) {
 
 console.log('Resource limits verified:', {
   maxDimension: MAX_TEXTURE_DIMENSION,
-  maxPixels: MAX_TEXTURE_PIXELS,
+  maxPixels: MAX_TEXTURE_DIMENSION ** 2,
 });

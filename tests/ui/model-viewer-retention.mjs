@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { installDom } from '../helpers/dom.js';
+import {
+  createFakeRuntime,
+  createFakeView,
+  installFakeRuntime,
+  loadViewerTestApi,
+} from '../helpers/model-viewer.js';
 
 installDom();
 
@@ -12,12 +18,8 @@ let painted = 0;
 const appliedEffects = [];
 const sceneOptions = [];
 
-const fakeView = {
-  animations: [],
-  environmentReady: Promise.resolve(),
-  warmup: async () => {},
+const fakeView = createFakeView({
   paint: () => { painted += 1; },
-  invalidate: () => {},
   attachHost: () => {
     attachedHosts += 1;
     return true;
@@ -25,66 +27,21 @@ const fakeView = {
   detachHost: () => { detachedHosts += 1; },
   setRenderEffects: (effects) => { appliedEffects.push(effects); },
   dispose: () => { disposedView += 1; },
-  subscribeCamera: () => () => {},
-  setGrid: () => {},
-  setMaterialPreset: () => {},
-  setEnvironment: () => {},
-  setWireframe: () => {},
-  setAutoRotate: () => {},
-  setCameraView: () => {},
-  reset: () => {},
-  setAnimationPlaying: () => {},
-  setAnimationClip: () => {},
-  setAnimationSpeed: () => {},
-  seekAnimation: () => {},
-  subscribeAnimation: () => () => {},
-};
+});
 
-const fakeRuntime = {
-  configureTextureWorkerCount: () => {},
-  preloadModelFormat: () => {},
-  prefetchEnvironment: () => {},
+const fakeRuntime = createFakeRuntime({
   async loadModelBytes() {
     loadedModels += 1;
     return { object: {}, assets: null };
   },
-  collectModelStats: () => ({
-    meshes: 1,
-    renderables: 1,
-    vertices: 3,
-    triangles: 1,
-    materials: 1,
-    box: { min: { x: 0, y: 0, z: 0 }, max: { x: 1, y: 1, z: 1 } },
-    size: { x: 1, y: 1, z: 1 },
-    center: { x: 0.5, y: 0.5, z: 0.5 },
-    maxDimension: 1,
-  }),
   createSceneView: (_host, _object, _stats, options) => {
     sceneOptions.push(options);
     createdView += 1;
     return fakeView;
   },
-  disposeObject: () => {},
-};
-
-globalThis.__DSH3DV_REQUIRE__ = {
-  async: async (spec) => {
-    if (spec === './client.runtime.js') return fakeRuntime;
-    throw new Error(`Unexpected chunk: ${spec}`);
-  },
-};
-
-const React = (await import('react')).default;
-const ReactDOM = await import('react-dom/client');
-const { act } = React;
-const { FbxViewer } = await import('../../src/ui/model/model-viewer.js');
-
-async function flush() {
-  await act(async () => {
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
+});
+installFakeRuntime(fakeRuntime);
+const { React, ReactDOM, act, FbxViewer, flush } = await loadViewerTestApi();
 
 const abort = new AbortController();
 let pluginConfig = {

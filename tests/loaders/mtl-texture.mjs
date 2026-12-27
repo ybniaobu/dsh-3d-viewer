@@ -4,36 +4,13 @@ import { loadObjModel } from '../../src/loaders/formats/obj.js';
 import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 import { WHITE_PIXEL } from '../../src/loaders/workspace/read.js';
 import { disposeObject } from '../../src/core/model.js';
+import { installImageElement } from '../helpers/browser.js';
 
 globalThis.__DSH3DV_REQUIRE__ = {
   async: async () => ({ loadObjModel }),
 };
 
-// ImageLoader uses an HTMLImageElement. A minimal fake is enough to exercise
-// the workspace texture path without a browser; bytes are never decoded.
-globalThis.document = {
-  createElementNS() {
-    const listeners = new Map();
-    const image = {
-      complete: true,
-      addEventListener(type, callback) {
-        listeners.set(type, callback);
-      },
-      removeEventListener(type) {
-        listeners.delete(type);
-      },
-      set src(value) {
-        this._src = value;
-        const callback = listeners.get('load');
-        if (callback !== undefined) queueMicrotask(() => callback.call(this));
-      },
-      get src() {
-        return this._src;
-      },
-    };
-    return image;
-  },
-};
+installImageElement();
 
 const encoder = new TextEncoder();
 const obj = `# textured material test

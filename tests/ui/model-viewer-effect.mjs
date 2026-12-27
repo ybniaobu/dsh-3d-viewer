@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { installDom } from '../helpers/dom.js';
+import {
+  createFakeRuntime,
+  createFakeView,
+  installFakeRuntime,
+  loadViewerTestApi,
+} from '../helpers/model-viewer.js';
 
 installDom();
 
@@ -11,32 +17,13 @@ const workerLimits = [];
 const loadOptions = [];
 const viewOptions = [];
 
-const fakeView = {
-  animations: [],
-  environmentReady: Promise.resolve(),
-  warmup: async () => {},
+const fakeView = createFakeView({
   paint: () => { painted += 1; },
-  invalidate: () => {},
   dispose: () => { disposedView += 1; },
-  subscribeCamera: () => () => {},
-  setGrid: () => {},
-  setMaterialPreset: () => {},
-  setEnvironment: () => {},
-  setWireframe: () => {},
-  setAutoRotate: () => {},
-  setCameraView: () => {},
-  reset: () => {},
-  setAnimationPlaying: () => {},
-  setAnimationClip: () => {},
-  setAnimationSpeed: () => {},
-  seekAnimation: () => {},
-  subscribeAnimation: () => () => {},
-};
+});
 
-const fakeRuntime = {
+const fakeRuntime = createFakeRuntime({
   configureTextureWorkerCount: (count) => { workerLimits.push(count); },
-  preloadModelFormat: () => {},
-  prefetchEnvironment: () => {},
   async loadModelBytes(_data, _format, options) {
     loadOptions.push(options);
     if (runtimeState.fail !== null) throw runtimeState.fail;
@@ -56,36 +43,14 @@ const fakeRuntime = {
     }
     return { object: {}, assets: null };
   },
-  collectModelStats: () => ({
-    meshes: 1,
-    renderables: 1,
-    vertices: 3,
-    triangles: 1,
-    materials: 1,
-    box: { min: { x: 0, y: 0, z: 0 }, max: { x: 1, y: 1, z: 1 } },
-    size: { x: 1, y: 1, z: 1 },
-    center: { x: 0.5, y: 0.5, z: 0.5 },
-    maxDimension: 1,
-  }),
   createSceneView: (_host, _object, _stats, options) => {
     viewOptions.push(options);
     createdView += 1;
     return fakeView;
   },
-  disposeObject: () => {},
-};
-
-globalThis.__DSH3DV_REQUIRE__ = {
-  async: async (spec) => {
-    if (spec === './client.runtime.js') return fakeRuntime;
-    throw new Error(`Unexpected chunk: ${spec}`);
-  },
-};
-
-const React = (await import('react')).default;
-const ReactDOM = await import('react-dom/client');
-const { act } = React;
-const { FbxViewer } = await import('../../src/ui/model/model-viewer.js');
+});
+installFakeRuntime(fakeRuntime);
+const { React, ReactDOM, act, FbxViewer, flush } = await loadViewerTestApi();
 
 function makeProps(extra = {}) {
   return {
@@ -106,13 +71,6 @@ function makeProps(extra = {}) {
     fallbackT: undefined,
     ...extra,
   };
-}
-
-async function flush() {
-  await act(async () => {
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
 }
 
 const container = document.createElement('div');
@@ -141,7 +99,7 @@ assert.ok(container.querySelector('.dsh3dv-stats'), 'the ready HUD must render')
 await act(async () => {
   root.unmount();
 });
-assert.ok(disposedView >= 1, 'unmounting the ready viewer must dispose the scene view');
+assert.equal(disposedView, 1, 'unmounting the ready viewer must dispose the scene view once');
 
 runtimeState.fail = new Error('synthetic parse failure');
 const errorContainer = document.createElement('div');

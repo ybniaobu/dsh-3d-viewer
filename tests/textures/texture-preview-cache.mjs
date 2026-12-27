@@ -84,11 +84,9 @@ setCachedPreview(key('cleared.exr'), cleared);
 const clearedLease = acquireCachedPreview(key('cleared.exr'));
 clearTexturePreviewCache();
 assert.equal(clearedDisposed, 0, 'clearing the cache must not close a leased bitmap');
+assert.equal(getCachedPreview(key('evict-4.exr')), null, 'cache cleanup clears every entry');
 releaseCachedPreview(clearedLease);
 assert.equal(clearedDisposed, 1);
-
-clearTexturePreviewCache();
-assert.equal(getCachedPreview(key('evict-4.exr')), null, 'cache cleanup clears every entry');
 
 const disabledPreview = { image: image(1024), width: 1, height: 1, bits: 16 };
 assert.equal(setCachedPreview(key('disabled.exr'), disabledPreview, 0), false);

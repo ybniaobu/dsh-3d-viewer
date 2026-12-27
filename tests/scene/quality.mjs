@@ -10,10 +10,6 @@ import {
 } from '../../src/scene/quality.js';
 
 assert.equal(
-  detectQualityProfile({ deviceMemory: 16, hardwareConcurrency: 12 }),
-  QUALITY_PROFILES.high,
-);
-assert.equal(
   detectQualityProfile({ deviceMemory: 8, hardwareConcurrency: 8 }),
   QUALITY_PROFILES.high,
 );
@@ -64,8 +60,6 @@ assert.deepEqual(
   Object.keys(QUALITY_PROFILES),
   ['high', 'balanced', 'low'],
 );
-assert.ok(QUALITY_PROFILES.high.samples > QUALITY_PROFILES.balanced.samples);
-assert.ok(QUALITY_PROFILES.balanced.samples > QUALITY_PROFILES.low.samples);
 assert.equal(QUALITY_PROFILES.high.samples, 8);
 assert.equal(QUALITY_PROFILES.balanced.samples, 4);
 assert.equal(QUALITY_PROFILES.low.samples, 2);

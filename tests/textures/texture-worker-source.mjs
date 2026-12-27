@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { makeTga } from '../helpers/fixtures.js';
 
 const workerChunk = await readFile(
   new URL('../../dist/client.textures.worker.js', import.meta.url),
@@ -28,18 +29,7 @@ const self = {
 new Function('self', worker.workerSource)(self);
 assert.equal(messages[0]?.ready, true);
 
-const tga = new Uint8Array(18 + 2 * 2 * 3);
-tga[2] = 2;
-tga[12] = 2;
-tga[14] = 2;
-tga[16] = 24;
-const pixels = [[0, 0, 255], [0, 255, 0], [255, 0, 0], [255, 255, 255]];
-pixels.forEach(([blue, green, red], index) => {
-  const offset = 18 + index * 3;
-  tga[offset] = blue;
-  tga[offset + 1] = green;
-  tga[offset + 2] = red;
-});
+const tga = makeTga();
 
 self.onmessage({ data: { id: 1, format: 'tga', bytes: tga.buffer } });
 const result = messages.find((message) => message.id === 1);

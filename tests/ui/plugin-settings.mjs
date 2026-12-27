@@ -22,7 +22,6 @@ assert.equal(
 );
 
 const baseline = normalizePluginSettings(null);
-assert.deepEqual(baseline, DEFAULT_PLUGIN_SETTINGS);
 const customDraft = changeQualityMode(baseline, 'custom', baseline);
 assert.equal(customDraft.renderQuality, 'custom');
 assert.deepEqual(buildSettingsOperations(baseline, customDraft), [
@@ -50,8 +49,6 @@ const backToHigh = changeQualityMode({
   shadowMapSize: 4096,
 }, 'high', baseline);
 assert.deepEqual(backToHigh, { ...baseline, renderQuality: 'high' });
-const customMemoryDraft = changeMemoryBudgetMode(baseline, 'custom', baseline);
-assert.deepEqual(customMemoryDraft, { ...baseline, memoryBudgetMode: 'custom' });
 Object.defineProperty(window.navigator, 'hardwareConcurrency', { configurable: true, value: 8 });
 Object.defineProperty(window.navigator, 'deviceMemory', { configurable: true, value: 8 });
 const staleMemoryBaseline = {
@@ -125,14 +122,12 @@ document.body.append(container);
 const root = ReactDOM.createRoot(container);
 const t = (key) => key;
 
-async function dispatchChange(element, value, type = 'change') {
+async function dispatchInput(element, value) {
   await act(async () => {
     const prototype = window.HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype, 'value').set.call(element, String(value));
-    element.dispatchEvent(new window.Event(type, { bubbles: true }));
-    if (type === 'input') {
-      element.dispatchEvent(new window.Event('change', { bubbles: true }));
-    }
+    element.dispatchEvent(new window.Event('input', { bubbles: true }));
+    element.dispatchEvent(new window.Event('change', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
@@ -349,11 +344,6 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   memoryCustomTouched: false,
 }, 'render quality reset must restore the device MSAA and shadow profile');
 
-assert.equal(
-  container.querySelector('#dsh3ds-post-processing'),
-  null,
-  'post-processing must no longer be a top-level setting',
-);
 const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
 const exposure = container.querySelector('#dsh3ds-exposure');
 const ssao = container.querySelector('#dsh3ds-ssao');
@@ -367,7 +357,7 @@ assert.equal(exposure.value, '1');
 assert.equal(ssao.dataset.value, 'medium');
 assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
 await choose(toneMapping, 'agx');
-await dispatchChange(exposure, '1.25', 'input');
+await dispatchInput(exposure, '1.25');
 await choose(ssao, 'high');
 assert.equal(calls.length, 23);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {

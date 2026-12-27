@@ -60,10 +60,12 @@ try {
   const jpeg = await decodeWorkspaceTexture('jpeg', new Uint8Array([4, 5, 6]));
   assert.equal(jpeg.image.width, 2);
   jpeg.dispose();
+  assert.equal(closed, 2, 'workspace decoders must close their temporary bitmaps');
 
   const preview = await decodeRasterPreview('png', new Uint8Array([7, 8]));
   assert.equal(preview.width, 2);
   assert.equal(preview.height, 1);
+  assert.equal(closed, 2, 'decodeRasterPreview returns ownership of its bitmap');
   preview.image.close?.();
 
   assert.deepEqual(bitmapTypes, ['image/png', 'image/jpeg', 'image/png']);

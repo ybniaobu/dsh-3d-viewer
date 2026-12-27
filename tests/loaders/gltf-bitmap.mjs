@@ -1,16 +1,8 @@
 import assert from 'node:assert/strict';
+import { installProgressEvent } from '../helpers/browser.js';
 
 globalThis.self = globalThis;
-if (typeof globalThis.ProgressEvent === 'undefined') {
-  globalThis.ProgressEvent = class ProgressEvent extends Event {
-    constructor(type, init = {}) {
-      super(type);
-      this.lengthComputable = Boolean(init.lengthComputable);
-      this.loaded = init.loaded ?? 0;
-      this.total = init.total ?? 0;
-    }
-  };
-}
+installProgressEvent();
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const originalFetch = globalThis.fetch;

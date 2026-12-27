@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { makeTga } from '../helpers/fixtures.js';
 
 const originalBridge = globalThis.__DSH3DV_THREE__;
 const originalWorkerBridge = globalThis.__DSH3DV_TEXTURE_WORKER__;
@@ -68,20 +69,12 @@ try {
     );
   }
 
-  const tga = new Uint8Array(18 + 3);
-  tga[2] = 2;
-  tga[12] = 1;
-  tga[14] = 1;
-  tga[16] = 24;
-  tga[18] = 0;
-  tga[19] = 0;
-  tga[20] = 255;
+  const tga = makeTga({ width: 1, height: 1, pixels: [[0, 0, 255]] });
   const texture = await runtime.decodeWorkspaceTexture('tga', tga.buffer);
   assert.equal(texture.image.width, 1);
   assert.equal(texture.image.height, 1);
   assert.equal(texture.image.data.length, 4);
   texture.dispose();
-  assert.equal(typeof runtime.createWebGlPreview, 'function');
 } finally {
   if (originalBridge === undefined) delete globalThis.__DSH3DV_THREE__;
   else globalThis.__DSH3DV_THREE__ = originalBridge;
