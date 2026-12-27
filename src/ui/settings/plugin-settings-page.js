@@ -156,14 +156,16 @@ export function changeQualityMode(draft, renderQuality, baseline, deviceProfile 
  */
 export function changeMemoryBudgetMode(draft, memoryBudgetMode, baseline) {
   if (memoryBudgetMode === 'custom') {
+    const autoDefaults = memoryPresetSettings('auto');
     const untouched = baseline.memoryBudgetMode !== 'custom'
       && MEMORY_BUDGET_FIELDS.every(
-        (field) => baseline[field] === CUSTOM_MEMORY_DEFAULTS[field],
+        (field) => baseline[field] === CUSTOM_MEMORY_DEFAULTS[field]
+          || baseline[field] === autoDefaults[field],
       );
     return {
       ...draft,
       memoryBudgetMode,
-      ...(untouched ? memoryPresetSettings('auto') : {}),
+      ...(untouched ? autoDefaults : {}),
     };
   }
   return {

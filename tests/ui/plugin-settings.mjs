@@ -72,6 +72,28 @@ const backToHigh = changeQualityMode({
 assert.deepEqual(backToHigh, { ...baseline, renderQuality: 'high' });
 const customMemoryDraft = changeMemoryBudgetMode(baseline, 'custom', baseline);
 assert.deepEqual(customMemoryDraft, { ...baseline, memoryBudgetMode: 'custom' });
+Object.defineProperty(window.navigator, 'hardwareConcurrency', { configurable: true, value: 8 });
+Object.defineProperty(window.navigator, 'deviceMemory', { configurable: true, value: 8 });
+const staleMemoryBaseline = {
+  ...baseline,
+  memoryBudgetMode: 'auto',
+  textureMemoryBudget: 4096,
+};
+assert.deepEqual(
+  changeMemoryBudgetMode(staleMemoryBaseline, 'custom', staleMemoryBaseline),
+  {
+    ...staleMemoryBaseline,
+    memoryBudgetMode: 'custom',
+    textureResolutionLimit: 0,
+    previewCacheBudget: 256,
+    modelFileLimit: 2048,
+    documentCacheBudget: 128,
+    textureWorkerCount: 4,
+  },
+  'legacy partially saved defaults must reseed from the current device tier',
+);
+Object.defineProperty(window.navigator, 'hardwareConcurrency', { configurable: true, value: 4 });
+Object.defineProperty(window.navigator, 'deviceMemory', { configurable: true, value: 8 });
 
 let snapshot = {
   status: 'ready',
