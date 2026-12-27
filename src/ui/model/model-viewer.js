@@ -34,6 +34,29 @@ function loadingState() {
 
 const VIEWER_ERROR_CODES = new Set(['webgl', 'context', 'scene', 'parse', 'timeout']);
 const MAX_CONTEXT_LOSS_RETRIES = 2;
+const directContentIds = new WeakMap();
+let nextDirectContentId = 0;
+
+/**
+ * Give direct bytes/text content an identity that survives remounts while
+ * changing whenever the caller supplies a different data object or text.
+ *
+ * @param {unknown} data Direct document content.
+ * @returns {string} Stable content identity.
+ */
+function directContentCacheKey(data) {
+  if (typeof data === 'string') return `text:${data}`;
+  if (data !== null && (typeof data === 'object' || typeof data === 'function')) {
+    let id = directContentIds.get(data);
+    if (id === undefined) {
+      nextDirectContentId += 1;
+      id = nextDirectContentId;
+      directContentIds.set(data, id);
+    }
+    return `object:${id}`;
+  }
+  return data === undefined ? '' : `${typeof data}:${String(data)}`;
+}
 
 /**
  * Scene and UI are separate bundles, so each has its own ViewerError class.
@@ -140,6 +163,7 @@ function ModelViewer(props) {
     && (content.kind === 'bytes' || content.kind === 'text')
     ? content.data
     : null;
+  const directContentKey = data === null ? '' : directContentCacheKey(data);
   const tabInfo = typeof props.useTabInfo === 'function' ? props.useTabInfo() : null;
   const tab = tabInfo?.tab;
   const tabId = typeof tab?.id === 'string' ? tab.id : undefined;
@@ -150,6 +174,7 @@ function ModelViewer(props) {
     format,
     address: typeof props.resourceAddress === 'string' ? props.resourceAddress : null,
     revision: contentRevision,
+    contentKey: directContentKey,
   });
   const creationKey = modelViewCreationKey(livePluginSettings);
   const [initialCached] = React.useState(() => {
@@ -536,6 +561,13 @@ function ModelViewer(props) {
         assertWithinDeadline();
         if (!ensureActive()) return;
 
+        // Settings may change while the environment or shaders are still
+        // loading, when viewRef is not published yet. Apply the latest effects
+        // before the first visible frame so those changes are not skipped.
+        view.setRenderEffects?.(
+          resolveRenderEffects(normalizePluginSettings(pluginSettingsRef.current?.())),
+        );
+        assertWithinDeadline();
         // Paint the first visible frame from warm programs, with IBL in place.
         view.paint();
 

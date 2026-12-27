@@ -479,6 +479,67 @@ assert.equal(
   'automatic SSAO must remain stored after an unrelated autosave',
 );
 
+// A second edit queued behind an in-flight save must merge only its changed
+// fields into the latest snapshot instead of reverting another client's theme.
+const baseMutate = pluginConfigForm.mutate.bind(pluginConfigForm);
+let releaseHeldMutation = null;
+let held = false;
+pluginConfigForm.mutate = async (operations, revision) => {
+  if (!held) {
+    held = true;
+    await new Promise((resolve) => {
+      releaseHeldMutation = resolve;
+    });
+  }
+  return baseMutate(operations, revision);
+};
+const callsBeforeQueued = calls.length;
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.3');
+assert.equal(calls.length, callsBeforeQueued, 'the first queued save must still be in flight');
+
+await act(async () => {
+  const externalTheme = normalizePluginSettings({
+    ...snapshot.value,
+    appearanceTheme: 'dark',
+  });
+  snapshot = {
+    ...snapshot,
+    value: externalTheme,
+    base: externalTheme,
+    user: externalTheme,
+    revision: snapshot.revision + 1,
+  };
+  for (const listener of [...listeners]) listener();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
+await dispatchInput(container.querySelector('#dsh3ds-exposure'), '1.35');
+assert.equal(calls.length, callsBeforeQueued, 'the second edit must wait behind the first save');
+await act(async () => {
+  releaseHeldMutation();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+});
+
+assert.equal(calls.length, callsBeforeQueued + 2, 'both queued exposure edits must save');
+assert.deepEqual(
+  calls[callsBeforeQueued + 1].operations,
+  [{ op: 'set', path: ['exposure'], value: 1.35 }],
+  'the queued save must not include stale fields from the earlier draft',
+);
+const mergedQueued = normalizePluginSettings(snapshot.value);
+assert.equal(mergedQueued.appearanceTheme, 'dark', 'the external theme change must survive');
+assert.equal(mergedQueued.exposure, 1.35);
+assert.equal(
+  container.querySelector('#dsh3ds-theme').dataset.value,
+  'dark',
+  'the draft must refresh externally changed fields after a queued save',
+);
+assert.equal(
+  container.querySelector('#dsh3ds-exposure').value,
+  '1.35',
+  'the most recent local edit must remain visible',
+);
+
 await act(async () => {
   root.unmount();
 });

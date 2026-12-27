@@ -220,11 +220,24 @@ assert.equal(loadedContents[4], content.data, 'the new content revision must be 
 assert.equal(records[3].disposed, 1, 'the old revision must not be retained under the new key');
 assert.equal(records[4].disposed, 0);
 
+// Replacing direct bytes in the same tab must invalidate the retained view even
+// when the supplied revision does not change.
+content = { kind: 'bytes', data: new Uint8Array([7, 8, 9]), revision: 2 };
+await act(async () => {
+  root.render(React.createElement(FbxViewer, makeProps()));
+});
+await flushView();
+assert.equal(createdView, 6, 'replacing direct bytes must rebuild the view');
+assert.equal(loadedModels, 6);
+assert.equal(loadedContents[5], content.data, 'replacement bytes must be parsed');
+assert.equal(records[4].disposed, 1, 'the old direct-content view must not be retained');
+assert.equal(records[5].disposed, 0);
+
 await unmount();
-assert.equal(disposedView, 4);
-abort.abort();
-assert.equal(records[4].disposed, 1, 'closing the tab must dispose the retained view');
 assert.equal(disposedView, 5);
+abort.abort();
+assert.equal(records[5].disposed, 1, 'closing the tab must dispose the retained view');
+assert.equal(disposedView, 6);
 
 console.log('Model viewer retention verified:', {
   createdView,

@@ -10,6 +10,7 @@ import {
 installDom();
 
 const runtimeState = { fail: null, hold: false, signal: null };
+let customViewFactory = null;
 let createdView = 0;
 let disposedView = 0;
 let painted = 0;
@@ -46,7 +47,7 @@ const fakeRuntime = createFakeRuntime({
   createSceneView: (_host, _object, _stats, options) => {
     viewOptions.push(options);
     createdView += 1;
-    return fakeView;
+    return customViewFactory === null ? fakeView : customViewFactory(options);
   },
 });
 installFakeRuntime(fakeRuntime);
@@ -165,6 +166,99 @@ await act(async () => {
 assert.equal(runtimeState.signal?.aborted, true, 'closing the preview must abort the pending load');
 loadingContainer.remove();
 runtimeState.hold = false;
+
+// Live render-effect changes made while the environment or shader warmup is
+// still pending must be applied before the first visible frame.
+let releaseEnvironmentReady = null;
+let releaseWarmup = null;
+const pendingEvents = [];
+customViewFactory = () => createFakeView({
+  environmentReady: new Promise((resolve) => {
+    releaseEnvironmentReady = resolve;
+  }),
+  warmup: () => new Promise((resolve) => {
+    releaseWarmup = resolve;
+  }),
+  paint: () => {
+    pendingEvents.push('paint');
+    painted += 1;
+  },
+  setRenderEffects: (effects) => {
+    pendingEvents.push({ type: 'effects', ...effects });
+  },
+  dispose: () => {
+    disposedView += 1;
+  },
+});
+let pendingSettings = {
+  renderQuality: 'custom',
+  toneMapping: 'agx',
+  exposure: 1.25,
+  ssao: 'low',
+};
+const pendingListeners = new Set();
+const pendingContainer = document.createElement('div');
+document.body.append(pendingContainer);
+const pendingRoot = ReactDOM.createRoot(pendingContainer);
+const createdBeforePending = createdView;
+await act(async () => {
+  pendingRoot.render(React.createElement(FbxViewer, makeProps({
+    content: { kind: 'bytes', data: new Uint8Array([7, 8, 9]), revision: 7 },
+    getPluginSettings: () => pendingSettings,
+    subscribePluginSettings: (listener) => {
+      pendingListeners.add(listener);
+      return () => pendingListeners.delete(listener);
+    },
+  })));
+});
+await flush();
+await flush();
+assert.equal(createdView, createdBeforePending + 1);
+assert.equal(typeof releaseEnvironmentReady, 'function');
+
+await act(async () => {
+  pendingSettings = {
+    ...pendingSettings,
+    toneMapping: 'neutral',
+    exposure: 1.6,
+    ssao: 'high',
+  };
+  for (const listener of [...pendingListeners]) listener();
+});
+await flush();
+await act(async () => {
+  releaseEnvironmentReady();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+await flush();
+await act(async () => {
+  releaseWarmup();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+await flush();
+await flush();
+
+const effectsIndex = pendingEvents.findIndex(
+  (event) => typeof event === 'object' && event.type === 'effects',
+);
+const paintIndex = pendingEvents.indexOf('paint');
+assert.ok(
+  effectsIndex !== -1 && effectsIndex < paintIndex,
+  'pending-view render effects must be applied before the first paint',
+);
+assert.deepEqual(
+  {
+    toneMapping: pendingEvents[effectsIndex].toneMapping,
+    exposure: pendingEvents[effectsIndex].exposure,
+    ssao: pendingEvents[effectsIndex].ssao,
+  },
+  { toneMapping: 'neutral', exposure: 1.6, ssao: 'high' },
+  'the first paint must use the latest live render effects',
+);
+await act(async () => {
+  pendingRoot.unmount();
+});
+pendingContainer.remove();
 
 console.log('Model viewer effect verified:', {
   createdView,

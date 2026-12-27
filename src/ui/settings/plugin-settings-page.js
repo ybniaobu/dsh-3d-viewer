@@ -490,7 +490,7 @@ function SettingsForm({ pluginConfigForm, t }) {
     let failed = false;
     try {
       while (queueRef.current !== null) {
-        const desired = queueRef.current;
+        const patch = queueRef.current;
         queueRef.current = null;
         if (!mountedRef.current) break;
         const currentSnapshot = typeof pluginConfigForm?.getSnapshot === 'function'
@@ -508,7 +508,17 @@ function SettingsForm({ pluginConfigForm, t }) {
         const currentAccepted = normalizePluginSettings(currentSnapshot.value);
         acceptedRef.current = currentAccepted;
         baselineRef.current = currentAccepted;
-        if (samePluginSettings(desired, currentAccepted)) continue;
+        const desired = normalizePluginSettings({ ...currentAccepted, ...patch });
+        if (samePluginSettings(desired, currentAccepted)) {
+          const pendingAfter = queueRef.current;
+          const nextDraft = normalizePluginSettings({
+            ...currentAccepted,
+            ...(pendingAfter ?? {}),
+          });
+          draftRef.current = nextDraft;
+          setDraft(nextDraft);
+          continue;
+        }
         const acceptedWrite = await pluginConfigForm.mutate(
           buildSettingsOperations(currentAccepted, desired),
           currentSnapshot.revision,
@@ -518,7 +528,25 @@ function SettingsForm({ pluginConfigForm, t }) {
           failed = true;
           break;
         }
-        baselineRef.current = desired;
+        const settledSnapshot = typeof pluginConfigForm?.getSnapshot === 'function'
+          ? pluginConfigForm.getSnapshot()
+          : snapshotRef.current;
+        snapshotRef.current = settledSnapshot;
+        const settledValue = settledSnapshot?.status === 'ready'
+          ? normalizePluginSettings(settledSnapshot.value)
+          : desired;
+        const settledAccepted = samePluginSettings(settledValue, currentAccepted)
+          ? desired
+          : settledValue;
+        acceptedRef.current = settledAccepted;
+        baselineRef.current = settledAccepted;
+        const pendingAfter = queueRef.current;
+        const nextDraft = normalizePluginSettings({
+          ...settledAccepted,
+          ...(pendingAfter ?? {}),
+        });
+        draftRef.current = nextDraft;
+        setDraft(nextDraft);
       }
     } catch {
       failed = true;
@@ -536,6 +564,10 @@ function SettingsForm({ pluginConfigForm, t }) {
   }
 
   const applyDraft = (next) => {
+    const patch = Object.fromEntries(
+      buildSettingsOperations(draftRef.current, next)
+        .map((operation) => [operation.path[0], operation.value]),
+    );
     draftRef.current = next;
     setDraft(next);
     setNotice(null);
@@ -546,7 +578,11 @@ function SettingsForm({ pluginConfigForm, t }) {
     ) {
       return;
     }
-    queueRef.current = next;
+    if (Object.keys(patch).length === 0) return;
+    // Queue only fields the user actually changed. Unsaved parts of the draft
+    // stay out of the next mutation so newer values from other clients are not
+    // silently reverted.
+    queueRef.current = { ...(queueRef.current ?? {}), ...patch };
     void flushQueue();
   };
 

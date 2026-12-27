@@ -36,7 +36,13 @@ function disposeEntry(entry) {
 /**
  * Build the cache identity for one tab and document revision.
  *
- * @param {{ tabId?: string, format: string, address?: string | null, revision?: number | string | null }} identity Document identity.
+ * @param {{
+ *   tabId?: string,
+ *   format: string,
+ *   address?: string | null,
+ *   revision?: number | string | null,
+ *   contentKey?: string,
+ * }} identity Document identity.
  * @returns {string | null} Cache key, or null when no tab identity exists.
  */
 export function modelViewCacheKey(identity) {
@@ -46,6 +52,7 @@ export function modelViewCacheKey(identity) {
     identity.format,
     identity.address ?? '',
     identity.revision ?? '',
+    identity.contentKey ?? '',
   ].join('\u0000');
 }
 
