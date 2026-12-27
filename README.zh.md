@@ -107,14 +107,14 @@
 | 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、缓存清理、Worker |
 | 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
 | 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/lazy.js`、`src/ui/lazy-viewer.js`、`src/ui/hooks.js`、`src/core/chunk-require.js` |
-| 懒加载 UI chunk | `client.ui.model.js`、`client.ui.styles.js`、`client.ui.texture.js`、`client.locales.*.js` |
+| 懒加载 UI chunk | `client.ui.model.js`、`client.ui.styles.js`、`client.ui.texture.js`、`client.ui.settings.js` |
 | UI | `src/ui/`：框架、坐标轴、控件、偏好，`ui/model/` 与 `ui/texture/` 分别为两个查看器 |
 | 场景 | `src/scene/`：渲染器、相机、材质、环境、网格、后处理 |
 | 加载器 | `src/loaders/`：模型分派、`workspace/` 工作区读取与纹理加载、`formats/` 格式加载器 |
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
 | 构建与测试 | `scripts/build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
-`locale/*.json` 是唯一的本地化源文件：每个文件同时包含 Host 使用的 `meta` 和运行时使用的 `messages`。构建会从这些 JSON 生成英文、中文入口字典以及其余六种语言的懒加载 chunk。`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型和纹理槽位共用 `src/ui/lazy-viewer.js` 的懒加载外壳；模型查看器 UI 从 `client.ui.model.js` 加载，`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表、非中英文语言字典和纹理查看器都拆成独立的包内懒加载 chunk。入口只保留中英文字典，作为 DSH 的回退语言。
+`locale/*.json` 是唯一的本地化源文件：每个文件同时包含 Host 使用的 `meta` 和运行时使用的 `messages`。构建会把八种语言的消息字典直接打包进入口包。`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型和纹理槽位共用 `src/ui/lazy-viewer.js` 的懒加载外壳；模型查看器 UI 从 `client.ui.model.js` 加载，`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表和纹理查看器拆成独立的包内懒加载 chunk。
 
 ### 测试与构建
 

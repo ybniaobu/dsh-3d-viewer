@@ -8,21 +8,29 @@ import { createLazyPluginSettingsPage } from './ui/settings/lazy-settings-page.j
 import { setFormatLocale } from './ui/primitives.js';
 import { loadViewerRuntime } from './ui/lazy.js';
 import { SETTINGS_ENTRY_ID, normalizePluginSettings } from './plugin-settings.js';
-import { INLINE_LOCALES, SUPPORTED_LOCALES } from '../config/plugin-options.js';
+import deDocument from '../locale/de.json' with { type: 'json' };
 import enDocument from '../locale/en.json' with { type: 'json' };
+import esDocument from '../locale/es.json' with { type: 'json' };
+import frDocument from '../locale/fr.json' with { type: 'json' };
+import jaDocument from '../locale/ja.json' with { type: 'json' };
+import ptDocument from '../locale/pt.json' with { type: 'json' };
+import ruDocument from '../locale/ru.json' with { type: 'json' };
 import zhDocument from '../locale/zh.json' with { type: 'json' };
 
 const NS = 'dsh3dViewer';
 const BODY_SLOT = 'sidebar.right.tab.document';
 const STYLE_RETRY_LIMIT = 3;
 const STYLE_RETRY_DELAY_MS = 1500;
-const en = enDocument.messages;
-const zh = zhDocument.messages;
-const EXTRA_LOCALE_CHUNKS = Object.freeze(Object.fromEntries(
-  SUPPORTED_LOCALES
-    .filter((locale) => !INLINE_LOCALES.includes(locale))
-    .map((locale) => [locale, `./client.locales.${locale}.js`]),
-));
+const DICTIONARIES = Object.freeze({
+  de: deDocument.messages,
+  en: enDocument.messages,
+  es: esDocument.messages,
+  fr: frDocument.messages,
+  ja: jaDocument.messages,
+  pt: ptDocument.messages,
+  ru: ruDocument.messages,
+  zh: zhDocument.messages,
+});
 const PREVIEW_GROUPS = [
   [FORMAT_ENTRIES, createLazyModelViewer],
   [TEXTURE_FORMAT_ENTRIES, createLazyTextureViewer],
@@ -93,46 +101,6 @@ function loadStyleSheet(activation) {
 }
 
 /**
- * Load one non-baseline locale dictionary on demand and register it.
- *
- * English and Chinese stay in the entry bundle: English is DSH's fallback and
- * both are cheap enough to keep available before the first render. Other
- * languages are loaded only when selected.
- *
- * @param {import('@deepseek-ai/cordis').Context} ctx Owning Client context.
- * @param {string} locale Active locale id.
- * @param {{ active: boolean, localeRegistrations: Map<string, () => void>, localeLoadPromises: Map<string, Promise<void>> }} activation Activation state.
- * @returns {Promise<void>} Resolves after the dictionary is registered.
- */
-async function ensureLocaleDictionary(ctx, locale, activation) {
-  const spec = EXTRA_LOCALE_CHUNKS[locale];
-  if (!activation.active
-    || spec === undefined
-    || activation.localeRegistrations.has(locale)
-    || !hasAsyncLoader()) return;
-  const pending = activation.localeLoadPromises.get(locale);
-  if (pending !== undefined) return pending;
-
-  const task = (async () => {
-    try {
-      const module = await asyncChunk(spec);
-      if (!activation.active) return;
-      const dictionary = module[locale];
-      if (dictionary === undefined || activation.localeRegistrations.has(locale)) return;
-      activation.localeRegistrations.set(locale, ctx.locale.register(NS, locale, dictionary));
-    } catch (error) {
-      console.warn(`[dsh-3d-viewer] Could not load the "${locale}" locale.`, error);
-    } finally {
-      if (activation.localeLoadPromises.get(locale) === task) {
-        activation.localeLoadPromises.delete(locale);
-      }
-    }
-  })();
-  activation.localeLoadPromises.set(locale, task);
-  return task;
-}
-
-/**
  * Register one document format and its right-Sidebar view body.
  *
  * @param {import('@deepseek-ai/cordis').Context} ctx Owning Client context.
@@ -192,9 +160,9 @@ function registerPreview(
  * components cannot drift apart.
  *
  * @param {import('@deepseek-ai/cordis').Context} ctx Owning Client context.
- * @returns {Promise<void>} Resolves after registration; initial locale and style loads continue asynchronously.
+ * @returns {void}
  */
-export async function apply(ctx) {
+export function apply(ctx) {
   const t = ctx.locale.bind(NS);
   const pluginConfigForm = ctx.configForms.get(SETTINGS_ENTRY_ID);
   const getPluginSettings = () => normalizePluginSettings(pluginConfigForm.getSnapshot().value);
@@ -209,16 +177,11 @@ export async function apply(ctx) {
     styleRetryTimer: null,
     styleAttempts: 0,
     styleElement: null,
-    localeRegistrations: new Map(),
-    localeLoadPromises: new Map(),
   };
 
-  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'dsh-3d-viewer: dictionaries');
+  ctx.effect(() => ctx.locale.register(NS, DICTIONARIES), 'dsh-3d-viewer: dictionaries');
   ctx.effect(() => () => {
     activation.active = false;
-    for (const dispose of activation.localeRegistrations.values()) dispose();
-    activation.localeRegistrations.clear();
-    activation.localeLoadPromises.clear();
     activation.styleElement?.remove();
     activation.styleElement = null;
     activation.stylePromise = null;
@@ -235,7 +198,6 @@ export async function apply(ctx) {
       const active = ctx.locale.getLocale?.().active;
       if (typeof active === 'string') {
         setFormatLocale(active);
-        void ensureLocaleDictionary(ctx, active, activation);
       }
     }), 'dsh-3d-viewer: locale changes');
   }
@@ -243,7 +205,6 @@ export async function apply(ctx) {
   const active = ctx.locale.getLocale?.().active;
   if (typeof active === 'string') {
     setFormatLocale(active);
-    void ensureLocaleDictionary(ctx, active, activation);
   }
 
   for (const [entries, createViewer] of PREVIEW_GROUPS) {

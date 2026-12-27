@@ -10,9 +10,6 @@ export const QUALITY_MODES = Object.freeze(['auto', 'high', 'balanced', 'low', '
 /** Locale documents available under locale/*.json. */
 export const SUPPORTED_LOCALES = Object.freeze(['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh']);
 
-/** Locale dictionaries bundled into the entry for immediate fallback. */
-export const INLINE_LOCALES = Object.freeze(['en', 'zh']);
-
 /** Packaged HDRI environment ids and their host route. */
 export const ENVIRONMENT_IDS = Object.freeze(['nature', 'city', 'indoor', 'studio']);
 export const HDRI_ROUTE = '/dsh-3d-viewer/hdri';

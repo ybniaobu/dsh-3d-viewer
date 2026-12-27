@@ -3,7 +3,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import esbuild from 'esbuild';
-import { INLINE_LOCALES, SUPPORTED_LOCALES } from '../config/plugin-options.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
@@ -204,29 +203,6 @@ for (const [name, definition] of Object.entries(AUX_CHUNK_ENTRIES)) {
   });
 }
 
-// Non-baseline locale chunks are generated from the single locale JSON source.
-// The always-loaded entry imports en/zh JSON directly through esbuild.
-const localeBuildDir = resolve(root, '.build/locales');
-await mkdir(localeBuildDir, { recursive: true });
-for (const locale of SUPPORTED_LOCALES.filter((id) => !INLINE_LOCALES.includes(id))) {
-  const document = JSON.parse(await readFile(resolve(root, `locale/${locale}.json`), 'utf8'));
-  if (document.messages === null
-    || typeof document.messages !== 'object'
-    || Array.isArray(document.messages)) {
-    throw new Error(`locale/${locale}.json must provide a messages object.`);
-  }
-  const entry = `.build/locales/${locale}.js`;
-  await writeFile(
-    resolve(root, entry),
-    `export const ${locale} = ${JSON.stringify(document.messages)};\n`,
-  );
-  metafiles[`aux:locales.${locale}`] = await buildModuleChunk({
-    name: `locales.${locale}`,
-    entry,
-    comment: `dsh-3d-viewer locales.${locale} UI chunk | generated from locale/${locale}.json. See THIRD_PARTY_NOTICES.md.`,
-  });
-}
-
 // EXR/HDR/TGA parsing is CPU-heavy for large images. This lazy chunk carries a
 // standalone worker bundle; the preview creates a Blob worker from its source
 // string and falls back to the main-thread decoders when workers are blocked.
@@ -252,7 +228,7 @@ await writeFile(resolve(root, '.build/metafile.json'), JSON.stringify(metafiles)
 // generous, but they catch an accidental full-Three runtime or model UI import
 // landing in the always-loaded entry.
 const SIZE_BUDGETS = Object.freeze({
-  'client.js': { raw: 37 * 1024, gzip: 12 * 1024 },
+  'client.js': { raw: 112 * 1024, gzip: 30 * 1024 },
   'client.runtime.js': { raw: 760 * 1024, gzip: 205 * 1024 },
   'client.texture-runtime.js': { raw: 128 * 1024, gzip: 40 * 1024 },
   'client.textures.worker.js': { raw: 160 * 1024, gzip: 50 * 1024 },
@@ -268,12 +244,6 @@ const SIZE_BUDGETS = Object.freeze({
   'client.textures.exr.js': { raw: 48 * 1024, gzip: 16 * 1024 },
   'client.textures.hdr.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.textures.tga.js': { raw: 10 * 1024, gzip: 5 * 1024 },
-  'client.locales.de.js': { raw: 9 * 1024, gzip: 4 * 1024 },
-  'client.locales.es.js': { raw: 9 * 1024, gzip: 4 * 1024 },
-  'client.locales.fr.js': { raw: 9 * 1024, gzip: 4 * 1024 },
-  'client.locales.ja.js': { raw: 14 * 1024, gzip: 5 * 1024 },
-  'client.locales.pt.js': { raw: 9 * 1024, gzip: 4 * 1024 },
-  'client.locales.ru.js': { raw: 23 * 1024, gzip: 6 * 1024 },
 });
 const TOTAL_SIZE_BUDGET = Object.freeze({
   raw: Math.round(1.65 * 1024 * 1024),

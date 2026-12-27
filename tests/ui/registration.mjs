@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { SUPPORTED_LOCALES } from '../../config/plugin-options.js';
 import { normalizePluginSettings } from '../../src/plugin-settings.js';
 
 // The browser module loader supplies React; registration itself never renders.
@@ -20,12 +21,12 @@ const window = {
 };
 
 const bundle = await readFile(new URL('../../dist/client.js', import.meta.url), 'utf8');
-const englishDocument = JSON.parse(
-  await readFile(new URL('../../locale/en.json', import.meta.url), 'utf8'),
-);
-const chineseDocument = JSON.parse(
-  await readFile(new URL('../../locale/zh.json', import.meta.url), 'utf8'),
-);
+const localeDocuments = Object.fromEntries(await Promise.all(
+  SUPPORTED_LOCALES.map(async (locale) => [
+    locale,
+    JSON.parse(await readFile(new URL(`../../locale/${locale}.json`, import.meta.url), 'utf8')),
+  ]),
+));
 new Function('window', bundle)(window);
 assert.equal(entry.id, 'dsh-3d-viewer');
 
@@ -189,11 +190,15 @@ assert.deepEqual(registration.injectKeys, [
 ]);
 assert.equal(registration.effects.length, 24);
 assert.deepEqual(
-  Object.keys(registration.dictionaries.dictionaries).sort(),
-  ['en', 'zh'],
+  Object.keys(registration.dictionaries.dictionaries),
+  SUPPORTED_LOCALES,
 );
-assert.deepEqual(registration.dictionaries.dictionaries.en, englishDocument.messages);
-assert.deepEqual(registration.dictionaries.dictionaries.zh, chineseDocument.messages);
+for (const locale of SUPPORTED_LOCALES) {
+  assert.deepEqual(
+    registration.dictionaries.dictionaries[locale],
+    localeDocuments[locale].messages,
+  );
+}
 
 const formatExpectations = [
   ['fbx', ['fbx'], 'rendererTitle'],

@@ -107,14 +107,14 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 | Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, cache cleanup, workers |
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
 | Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/lazy.js`, `src/ui/lazy-viewer.js`, `src/ui/hooks.js`, `src/core/chunk-require.js` |
-| Lazy UI chunks | `client.ui.model.js`, `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
+| Lazy UI chunks | `client.ui.model.js`, `client.ui.styles.js`, `client.ui.texture.js`, `client.ui.settings.js` |
 | UI | `src/ui/`: chrome, axis gizmo, controls, preferences, `ui/model/` and `ui/texture/` for the two viewers |
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |
 | Loaders | `src/loaders/`: model dispatch, `workspace/` reads and texture loading, `formats/` loaders |
 | Vendored code | `src/vendor/`: modified FBX loader |
 | Build and tests | `scripts/build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
-`locale/*.json` is the single localization source: every file contains Host `meta` and runtime `messages`. The build generates the English and Chinese entry dictionaries and six lazy locale chunks from these JSON files. `src/client.js` is the lightweight entry that registers document previews and reads document bytes. Model and texture slot bodies share the lazy wrapper in `src/ui/lazy-viewer.js`; the model viewer UI loads from `client.ui.model.js`, while `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, non-baseline locales, and the texture viewer are separate package-local lazy chunks. The entry keeps only the English and Chinese dictionaries as DSH fallbacks.
+`locale/*.json` is the single localization source: every file contains Host `meta` and runtime `messages`. The build bundles all eight message dictionaries directly into the entry. `src/client.js` is the lightweight entry that registers document previews and reads document bytes. Model and texture slot bodies share the lazy wrapper in `src/ui/lazy-viewer.js`; the model viewer UI loads from `client.ui.model.js`, while `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, and the texture viewer are separate package-local lazy chunks.
 
 ### Test and build
 
