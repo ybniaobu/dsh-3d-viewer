@@ -4669,7 +4669,7 @@ vec3 acesFilmic(vec3 color) {
     vec3(-0.53108, 1.10813, -0.07276),
     vec3(-0.07367, -0.00605, 1.07602)
   );
-  color *= uExposure / 0.6;
+  color /= 0.6;
   color = ACESInputMat * color;
   color = RRTAndODTFit(color);
   color = ACESOutputMat * color;
@@ -4677,14 +4677,12 @@ vec3 acesFilmic(vec3 color) {
 }
 
 vec3 reinhard(vec3 color) {
-  color *= uExposure;
   return clamp(color / (vec3(1.0) + color), 0.0, 1.0);
 }
 
 vec3 neutral(vec3 color) {
   const float StartCompression = 0.8 - 0.04;
   const float Desaturation = 0.15;
-  color *= uExposure;
   float x = min(color.r, min(color.g, color.b));
   float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
   color -= offset;
@@ -4727,7 +4725,6 @@ vec3 agx(vec3 color) {
   );
   const float AgxMinEv = -12.47393;
   const float AgxMaxEv = 4.026069;
-  color *= uExposure;
   color = LINEAR_SRGB_TO_LINEAR_REC2020 * color;
   color = AgXInsetMatrix * color;
   color = max(color, 1e-10);
@@ -4765,7 +4762,8 @@ void main() {
   else if (uToneMapping < 1.5) mapped = neutral(linear);
   else if (uToneMapping < 2.5) mapped = agx(linear);
   else mapped = reinhard(linear);
-  vec3 color = sRGBTransferOETF(mapped);
+  vec3 exposed = clamp(mapped * uExposure, 0.0, 1.0);
+  vec3 color = sRGBTransferOETF(exposed);
 
   // Keep the canvas transparent so the themed host background shows through.
   // Dither only pixels that actually contain scene content.
