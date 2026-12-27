@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { DefaultLoadingManager } from 'three';
 
 const { collectModelStats, disposeObject } = await import('../../src/core/model.js');
-const { parseFbxBytes } = await import('../../src/loaders/formats/fbx.js');
+const { loadFbxModel, parseFbxBytes } = await import('../../src/loaders/formats/fbx.js');
 
 const sampleUrl = new URL('../../samples/PreviewSphere.fbx', import.meta.url);
 if (!existsSync(fileURLToPath(sampleUrl))) {
@@ -47,3 +47,19 @@ console.log(JSON.stringify({
 }, null, 2));
 
 disposeObject(object);
+
+// The preview pipeline uses the cooperative parser. It must produce the same
+// graph, including when two previews ask for the same file at once.
+const asyncLoaded = await loadFbxModel(bytes);
+assert.deepEqual(
+  collectModelStats(asyncLoaded.object).vertices,
+  stats.vertices,
+  'the cooperative parse must match the synchronous vertex count',
+);
+disposeObject(asyncLoaded.object);
+
+const [first, second] = await Promise.all([loadFbxModel(bytes), loadFbxModel(bytes)]);
+assert.equal(collectModelStats(first.object).vertices, stats.vertices);
+assert.equal(collectModelStats(second.object).vertices, stats.vertices);
+disposeObject(first.object);
+disposeObject(second.object);

@@ -1,9 +1,10 @@
 /**
  * Three.js FBXLoader (r187), vendored so custom material properties survive
  * parsing. Based on three/examples/jsm/loaders/FBXLoader.js (MIT).
- * The only behavioral addition is extracting scalar metalness/roughness from
- * material nodes into userData.fbxMetalness/fbxRoughness for the viewer's PBR
- * conversion.
+ * Behavioral additions: extracting scalar metalness/roughness from material
+ * nodes into userData.fbxMetalness/fbxRoughness for the viewer's PBR
+ * conversion, and a cooperative parseAsync path that yields and honours abort
+ * signals for large previews.
  */
 
 import {
@@ -47,8 +48,188 @@ import {
 	VectorKeyframeTrack
 } from 'three';
 
-import { unzlibSync } from 'three/addons/libs/fflate.module.js';
+import { Unzlib, unzlibSync } from 'three/addons/libs/fflate.module.js';
 import { NURBSCurve } from 'three/addons/curves/NURBSCurve.js';
+
+const FBX_SCHEDULE = Object.freeze( { kind: 'schedule' } );
+
+/**
+ * The binary parser uses large shared globals. Keep asynchronous parses from
+ * interleaving while they yield to the page; the synchronous parse below stays
+ * available for callers that need an immediate result.
+ */
+let fbxParseQueue = Promise.resolve();
+
+async function fbxExclusive( task ) {
+
+	const previous = fbxParseQueue;
+	let release;
+	fbxParseQueue = new Promise( ( resolve ) => { release = resolve; } );
+	await previous;
+	try {
+
+		return await task();
+
+	} finally {
+
+		release();
+
+	}
+
+}
+
+function fbxAbortError() {
+
+	const error = new Error( 'FBX parsing was cancelled.' );
+	error.name = 'AbortError';
+	error.code = 'abort';
+	return error;
+
+}
+
+function fbxThrowIfAborted( signal ) {
+
+	if ( signal?.aborted === true ) throw fbxAbortError();
+
+}
+
+async function fbxYield() {
+
+	const scheduler = globalThis.scheduler;
+	if ( scheduler !== undefined && typeof scheduler.yield === 'function' ) {
+
+		await scheduler.yield();
+		return;
+
+	}
+
+	if ( typeof MessageChannel === 'function' ) {
+
+		await new Promise( ( resolve ) => {
+
+			const channel = new MessageChannel();
+			channel.port1.onmessage = () => {
+
+				channel.port1.close();
+				channel.port2.close();
+				resolve();
+
+			};
+			channel.port2.postMessage( null );
+
+		} );
+		return;
+
+	}
+
+	await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+}
+
+const FBX_INFLATE_CHUNK_BYTES = 32 * 1024;
+
+/**
+ * Inflate one FBX array in bounded slices so input events can run while a
+ * compressed attribute is being decoded. The synchronous parser keeps using
+ * unzlibSync through the shared generator driver.
+ */
+async function fbxInflate( input, signal ) {
+
+	fbxThrowIfAborted( signal );
+	const stream = new Unzlib();
+	const chunks = [];
+	let total = 0;
+	let final = false;
+	stream.ondata = ( chunk, done ) => {
+
+		if ( chunk !== undefined && chunk.length > 0 ) {
+
+			chunks.push( chunk );
+			total += chunk.length;
+
+		}
+
+		if ( done ) final = true;
+
+	};
+	let lastYield = performance.now();
+	for ( let offset = 0; offset < input.length; offset += FBX_INFLATE_CHUNK_BYTES ) {
+
+		const end = Math.min( offset + FBX_INFLATE_CHUNK_BYTES, input.length );
+		stream.push( input.subarray( offset, end ), end >= input.length );
+		fbxThrowIfAborted( signal );
+		if ( final ) break;
+		if ( performance.now() - lastYield >= 8 ) {
+
+			await fbxYield();
+			fbxThrowIfAborted( signal );
+			lastYield = performance.now();
+
+		}
+
+	}
+
+	if ( ! final ) stream.push( new Uint8Array( 0 ), true );
+	fbxThrowIfAborted( signal );
+	const output = new Uint8Array( total );
+	let target = 0;
+	for ( const chunk of chunks ) {
+
+		output.set( chunk, target );
+		target += chunk.length;
+
+	}
+
+	return output;
+
+}
+
+function fbxRunSync( generator ) {
+
+	let step = generator.next();
+	while ( step.done !== true ) {
+
+		const request = step.value;
+		if ( request !== undefined && request !== null && request.kind === 'inflate' ) {
+
+			step = generator.next( unzlibSync( request.input ) );
+
+		} else {
+
+			step = generator.next();
+
+		}
+
+	}
+
+	return step.value;
+
+}
+
+async function fbxRunAsync( generator, signal ) {
+
+	let step = generator.next();
+	while ( step.done !== true ) {
+
+		fbxThrowIfAborted( signal );
+		const request = step.value;
+		if ( request !== undefined && request !== null && request.kind === 'inflate' ) {
+
+			step = generator.next( await fbxInflate( request.input, signal ) );
+
+		} else {
+
+			await fbxYield();
+			fbxThrowIfAborted( signal );
+			step = generator.next();
+
+		}
+
+	}
+
+	return step.value;
+
+}
 
 /**
  * Read a scalar custom property from a parsed FBX material node.
@@ -283,6 +464,53 @@ class FBXLoader extends Loader {
 
 	}
 
+	/**
+	 * Cooperative variant of parse() for the preview pipeline. Large binary
+	 * files yield while their arrays are inflated and while geometry is built,
+	 * and stop at the next slice boundary when the tab closes.
+	 */
+	async parseAsync( FBXBuffer, path, options = {} ) {
+
+		return fbxExclusive( async () => {
+
+			const signal = options.signal;
+			fbxThrowIfAborted( signal );
+
+			if ( isFbxFormatBinary( FBXBuffer ) ) {
+
+				fbxTree = await new BinaryParser().parseAsync( FBXBuffer, signal );
+
+			} else {
+
+				const FBXText = convertArrayBufferToString( FBXBuffer );
+
+				if ( ! isFbxFormatASCII( FBXText ) ) {
+
+					throw new Error( 'THREE.FBXLoader: Unknown format.' );
+
+				}
+
+				if ( getFbxVersion( FBXText ) < 7000 ) {
+
+					throw new Error( 'THREE.FBXLoader: FBX version not supported, FileVersion: ' + getFbxVersion( FBXText ) );
+
+				}
+
+				fbxTree = new TextParser().parse( FBXText );
+				fbxThrowIfAborted( signal );
+
+			}
+
+			const textureLoader = new TextureLoader( this.manager ).setPath( this.resourcePath || path ).setCrossOrigin( this.crossOrigin );
+			textureLoader.setPriority( this.priority );
+			textureLoader.setCache( this.cache );
+
+			return new FBXTreeParser( textureLoader, this.manager, this.trimAnimationClips ).parseAsync( signal );
+
+		} );
+
+	}
+
 }
 
 // Parse the FBXTree object returned by the BinaryParser or TextParser and return a Group
@@ -298,13 +526,28 @@ class FBXTreeParser {
 
 	parse() {
 
+		return fbxRunSync( this.parseGenerator() );
+
+	}
+
+	async parseAsync( signal ) {
+
+		return fbxRunAsync( this.parseGenerator(), signal );
+
+	}
+
+	*parseGenerator() {
+
 		connections = this.parseConnections();
+		yield FBX_SCHEDULE;
 
 		const images = this.parseImages();
 		const textures = this.parseTextures( images );
 		const materials = this.parseMaterials( textures );
+		yield FBX_SCHEDULE;
 		const deformers = this.parseDeformers();
-		const geometryMap = new GeometryParser().parse( deformers );
+		const geometryMap = yield* new GeometryParser().parseGenerator( deformers );
+		yield FBX_SCHEDULE;
 
 		this.parseScene( deformers, geometryMap, materials );
 
@@ -1567,7 +1810,14 @@ class GeometryParser {
 	// Parse nodes in FBXTree.Objects.Geometry
 	parse( deformers ) {
 
+		return fbxRunSync( this.parseGenerator( deformers ) );
+
+	}
+
+	*parseGenerator( deformers ) {
+
 		const geometryMap = new Map();
+		let lastYield = performance.now();
 
 		if ( 'Geometry' in fbxTree.Objects ) {
 
@@ -1576,9 +1826,15 @@ class GeometryParser {
 			for ( const nodeID in geoNodes ) {
 
 				const relationships = connections.get( parseInt( nodeID ) );
-				const geo = this.parseGeometry( relationships, geoNodes[ nodeID ], deformers );
+				const geo = yield* this.parseGeometry( relationships, geoNodes[ nodeID ], deformers );
 
 				geometryMap.set( parseInt( nodeID ), geo );
+				if ( performance.now() - lastYield >= 8 ) {
+
+					yield FBX_SCHEDULE;
+					lastYield = performance.now();
+
+				}
 
 			}
 
@@ -1597,12 +1853,12 @@ class GeometryParser {
 	}
 
 	// Parse single node in FBXTree.Objects.Geometry
-	parseGeometry( relationships, geoNode, deformers ) {
+	*parseGeometry( relationships, geoNode, deformers ) {
 
 		switch ( geoNode.attrType ) {
 
 			case 'Mesh':
-				return this.parseMeshGeometry( relationships, geoNode, deformers );
+				return yield* this.parseMeshGeometry( relationships, geoNode, deformers );
 
 			case 'NurbsCurve':
 				return this.parseNurbsGeometry( geoNode );
@@ -1612,7 +1868,7 @@ class GeometryParser {
 	}
 
 	// Parse single node mesh geometry in FBXTree.Objects.Geometry
-	parseMeshGeometry( relationships, geoNode, deformers ) {
+	*parseMeshGeometry( relationships, geoNode, deformers ) {
 
 		const skeletons = deformers.skeletons;
 		const morphTargets = [];
@@ -1659,24 +1915,25 @@ class GeometryParser {
 
 		const transform = generateTransform( transformData );
 
-		return this.genGeometry( geoNode, skeleton, morphTargets, transform );
+		return yield* this.genGeometry( geoNode, skeleton, morphTargets, transform );
 
 	}
 
 	// Generate a BufferGeometry from a node in FBXTree.Objects.Geometry
-	genGeometry( geoNode, skeleton, morphTargets, preTransform ) {
+	*genGeometry( geoNode, skeleton, morphTargets, preTransform ) {
 
 		const geo = new BufferGeometry();
 		if ( geoNode.attrName ) geo.name = geoNode.attrName;
 
 		const geoInfo = this.parseGeoNode( geoNode, skeleton );
-		const buffers = this.genBuffers( geoInfo );
+		const buffers = yield* this.genBuffersWork( geoInfo );
 
 		const positionAttribute = new Float32BufferAttribute( buffers.vertex, 3 );
 
 		positionAttribute.applyMatrix4( preTransform );
 
 		geo.setAttribute( 'position', positionAttribute );
+		yield FBX_SCHEDULE;
 
 		if ( buffers.colors.length > 0 ) {
 
@@ -1703,6 +1960,7 @@ class GeometryParser {
 			normalAttribute.applyNormalMatrix( normalMatrix );
 
 			geo.setAttribute( 'normal', normalAttribute );
+			yield FBX_SCHEDULE;
 
 		}
 
@@ -1713,6 +1971,7 @@ class GeometryParser {
 			geo.setAttribute( name, new Float32BufferAttribute( buffers.uvs[ i ], 2 ) );
 
 		} );
+		yield FBX_SCHEDULE;
 
 		if ( geoInfo.material && geoInfo.material.mappingType !== 'AllSame' ) {
 
@@ -1758,6 +2017,7 @@ class GeometryParser {
 		}
 
 		this.addMorphTargets( geo, geoNode, morphTargets, preTransform );
+		yield FBX_SCHEDULE;
 
 		return geo;
 
@@ -1839,6 +2099,12 @@ class GeometryParser {
 
 	genBuffers( geoInfo ) {
 
+		return fbxRunSync( this.genBuffersWork( geoInfo ) );
+
+	}
+
+	*genBuffersWork( geoInfo ) {
+
 		const buffers = {
 			vertex: [],
 			normal: [],
@@ -1862,8 +2128,11 @@ class GeometryParser {
 		let faceWeightIndices = [];
 
 		const scope = this;
-		geoInfo.vertexIndices.forEach( function ( vertexIndex, polygonVertexIndex ) {
+		const vertexIndices = geoInfo.vertexIndices;
+		let lastYield = performance.now();
+		for ( let polygonVertexIndex = 0; polygonVertexIndex < vertexIndices.length; polygonVertexIndex ++ ) {
 
+			let vertexIndex = vertexIndices[ polygonVertexIndex ];
 			let materialIndex;
 			let endOfFace = false;
 
@@ -2023,7 +2292,14 @@ class GeometryParser {
 
 			}
 
-		} );
+			if ( ( polygonVertexIndex & 1023 ) === 0 && performance.now() - lastYield >= 8 ) {
+
+				yield FBX_SCHEDULE;
+				lastYield = performance.now();
+
+			}
+
+		}
 
 		return buffers;
 
@@ -3669,6 +3945,19 @@ class BinaryParser {
 
 	parse( buffer ) {
 
+		return fbxRunSync( this.parseGenerator( buffer ) );
+
+	}
+
+	async parseAsync( buffer, signal ) {
+
+		return fbxRunAsync( this.parseGenerator( buffer ), signal );
+
+	}
+
+	*parseGenerator( buffer ) {
+
+		this.parseState = { lastYield: performance.now() };
 		const reader = new BinaryReader( buffer );
 		reader.skip( 23 ); // skip magic 23 bytes
 
@@ -3684,12 +3973,25 @@ class BinaryParser {
 
 		while ( ! this.endOfContent( reader ) ) {
 
-			const node = this.parseNode( reader, version );
+			const node = yield* this.parseNode( reader, version );
 			if ( node !== null ) allNodes.add( node.name, node );
+			yield* this.checkYield();
 
 		}
 
+		this.parseState = null;
 		return allNodes;
+
+	}
+
+	*checkYield() {
+
+		if ( this.parseState !== null && performance.now() - this.parseState.lastYield >= 8 ) {
+
+			yield FBX_SCHEDULE;
+			this.parseState.lastYield = performance.now();
+
+		}
 
 	}
 
@@ -3717,7 +4019,7 @@ class BinaryParser {
 	}
 
 	// recursively parse nodes until the end of the file is reached
-	parseNode( reader, version ) {
+	*parseNode( reader, version ) {
 
 		const node = {};
 
@@ -3737,7 +4039,8 @@ class BinaryParser {
 
 		for ( let i = 0; i < numProperties; i ++ ) {
 
-			propertyList.push( this.parseProperty( reader ) );
+			propertyList.push( yield* this.parseProperty( reader ) );
+			yield* this.checkYield();
 
 		}
 
@@ -3752,9 +4055,10 @@ class BinaryParser {
 
 		while ( endOffset > reader.getOffset() ) {
 
-			const subNode = this.parseNode( reader, version );
+			const subNode = yield* this.parseNode( reader, version );
 
 			if ( subNode !== null ) this.parseSubNode( name, node, subNode );
+			yield* this.checkYield();
 
 		}
 
@@ -3887,7 +4191,7 @@ class BinaryParser {
 
 	}
 
-	parseProperty( reader ) {
+	*parseProperty( reader ) {
 
 		const type = reader.getString( 1 );
 		let length;
@@ -3937,44 +4241,45 @@ class BinaryParser {
 
 						case 'b':
 						case 'c':
-							return reader.getBooleanArray( arrayLength );
+							return yield* reader.getBooleanArray( arrayLength );
 
 						case 'd':
-							return reader.getFloat64Array( arrayLength );
+							return yield* reader.getFloat64Array( arrayLength );
 
 						case 'f':
-							return reader.getFloat32Array( arrayLength );
+							return yield* reader.getFloat32Array( arrayLength );
 
 						case 'i':
-							return reader.getInt32Array( arrayLength );
+							return yield* reader.getInt32Array( arrayLength );
 
 						case 'l':
-							return reader.getInt64Array( arrayLength );
+							return yield* reader.getInt64Array( arrayLength );
 
 					}
 
 				}
 
-				const data = unzlibSync( new Uint8Array( reader.getArrayBuffer( compressedLength ) ) );
+				const compressed = new Uint8Array( reader.getArrayBuffer( compressedLength ) );
+				const data = yield { kind: 'inflate', input: compressed };
 				const reader2 = new BinaryReader( data.buffer );
 
 				switch ( type ) {
 
 					case 'b':
 					case 'c':
-						return reader2.getBooleanArray( arrayLength );
+						return yield* reader2.getBooleanArray( arrayLength );
 
 					case 'd':
-						return reader2.getFloat64Array( arrayLength );
+						return yield* reader2.getFloat64Array( arrayLength );
 
 					case 'f':
-						return reader2.getFloat32Array( arrayLength );
+						return yield* reader2.getFloat32Array( arrayLength );
 
 					case 'i':
-						return reader2.getInt32Array( arrayLength );
+						return yield* reader2.getInt32Array( arrayLength );
 
 					case 'l':
-						return reader2.getInt64Array( arrayLength );
+						return yield* reader2.getInt64Array( arrayLength );
 
 				}
 
@@ -4027,11 +4332,19 @@ class BinaryReader {
 
 	}
 
-	getBooleanArray( size ) {
+	*getBooleanArray( size ) {
 
 		const a = [];
+		let lastYield = performance.now();
 
 		for ( let i = 0; i < size; i ++ ) {
+
+			if ( ( i & 8191 ) === 0 && performance.now() - lastYield >= 8 ) {
+
+				yield FBX_SCHEDULE;
+				lastYield = performance.now();
+
+			}
 
 			a.push( this.getBoolean() );
 
@@ -4065,11 +4378,19 @@ class BinaryReader {
 
 	}
 
-	getInt32Array( size ) {
+	*getInt32Array( size ) {
 
 		const a = [];
+		let lastYield = performance.now();
 
 		for ( let i = 0; i < size; i ++ ) {
+
+			if ( ( i & 8191 ) === 0 && performance.now() - lastYield >= 8 ) {
+
+				yield FBX_SCHEDULE;
+				lastYield = performance.now();
+
+			}
 
 			a.push( this.getInt32() );
 
@@ -4126,11 +4447,19 @@ class BinaryReader {
 
 	}
 
-	getInt64Array( size ) {
+	*getInt64Array( size ) {
 
 		const a = [];
+		let lastYield = performance.now();
 
 		for ( let i = 0; i < size; i ++ ) {
+
+			if ( ( i & 8191 ) === 0 && performance.now() - lastYield >= 8 ) {
+
+				yield FBX_SCHEDULE;
+				lastYield = performance.now();
+
+			}
 
 			a.push( this.getInt64() );
 
@@ -4169,11 +4498,19 @@ class BinaryReader {
 
 	}
 
-	getFloat32Array( size ) {
+	*getFloat32Array( size ) {
 
 		const a = [];
+		let lastYield = performance.now();
 
 		for ( let i = 0; i < size; i ++ ) {
+
+			if ( ( i & 8191 ) === 0 && performance.now() - lastYield >= 8 ) {
+
+				yield FBX_SCHEDULE;
+				lastYield = performance.now();
+
+			}
 
 			a.push( this.getFloat32() );
 
@@ -4191,11 +4528,19 @@ class BinaryReader {
 
 	}
 
-	getFloat64Array( size ) {
+	*getFloat64Array( size ) {
 
 		const a = [];
+		let lastYield = performance.now();
 
 		for ( let i = 0; i < size; i ++ ) {
+
+			if ( ( i & 8191 ) === 0 && performance.now() - lastYield >= 8 ) {
+
+				yield FBX_SCHEDULE;
+				lastYield = performance.now();
+
+			}
 
 			a.push( this.getFloat64() );
 

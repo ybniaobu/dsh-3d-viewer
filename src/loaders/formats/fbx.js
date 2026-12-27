@@ -44,43 +44,41 @@ export function parseFbxBytes(data) {
  */
 export async function loadFbxModel(data, options = {}) {
   const onWarn = options.onWarn ?? warn;
-
-  if (typeof options.readWorkspaceFile !== 'function' || typeof options.resourceAddress !== 'string') {
-    return { object: parseFbxBytes(data), assets: null };
-  }
-
-  const assets = createWorkspaceAssetLoader({
-    readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
+  const hasWorkspace = typeof options.readWorkspaceFile === 'function'
+    && typeof options.resourceAddress === 'string';
+  const assets = hasWorkspace
+    ? createWorkspaceAssetLoader({
+      readFile: (path) => options.readWorkspaceFile(options.resourceAddress, path, {
+        signal: options.signal,
+        maxBytes: MAX_TEXTURE_BYTES,
+      }),
       signal: options.signal,
-      maxBytes: MAX_TEXTURE_BYTES,
-    }),
-    signal: options.signal,
-    onWarn,
-    textureMemoryBytes: options.textureMemoryBytes,
-    textureMaxDimension: options.textureMaxDimension,
-  });
+      onWarn,
+      textureMemoryBytes: options.textureMemoryBytes,
+      textureMaxDimension: options.textureMaxDimension,
+    })
+    : null;
+  const manager = assets?.manager ?? new LoadingManager();
+  if (assets === null) manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
+  manager.onError = (url) => {
+    onWarn(`[dsh-3d-viewer] Could not load a referenced FBX resource: ${url}`);
+  };
 
   let object = null;
   try {
-    const loader = new FBXLoader(assets.manager);
-    loader.manager.onError = (url) => {
-      onWarn(`[dsh-3d-viewer] Could not load a referenced FBX resource: ${url}`);
-    };
-
-    object = loader.parse(toArrayBuffer(data), '');
-    await assets.settle();
-
-    if (options.signal?.aborted === true) {
-      assets.dispose();
-      disposeObject(object);
-      object = null;
-      throw abortError();
+    const loader = new FBXLoader(manager);
+    // Parsing large FBX files is CPU-heavy; the cooperative path yields to the
+    // page so closing the preview aborts promptly instead of waiting it out.
+    object = await loader.parseAsync(toArrayBuffer(data), '', { signal: options.signal });
+    if (assets !== null) {
+      await assets.settle();
+      if (options.signal?.aborted === true) throw abortError();
+      assets.releaseBlobUrls();
     }
-    assets.releaseBlobUrls();
     return { object, assets };
   } catch (error) {
     if (object !== null) disposeObject(object);
-    assets.dispose();
+    assets?.dispose();
     throw error;
   }
 }

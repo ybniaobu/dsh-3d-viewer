@@ -3,7 +3,7 @@ import { installDom } from '../helpers/dom.js';
 
 const window = installDom();
 
-const runtimeState = { fail: null };
+const runtimeState = { fail: null, hold: false, signal: null };
 let createdView = 0;
 let disposedView = 0;
 let painted = 0;
@@ -41,6 +41,20 @@ const fakeRuntime = {
   async loadModelBytes(_data, _format, options) {
     loadOptions.push(options);
     if (runtimeState.fail !== null) throw runtimeState.fail;
+    if (runtimeState.hold) {
+      runtimeState.signal = options.signal;
+      await new Promise((_resolve, reject) => {
+        if (options.signal.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'));
+          return;
+        }
+        options.signal.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true },
+        );
+      });
+    }
     return { object: {}, assets: null };
   },
   collectModelStats: () => ({
@@ -181,6 +195,26 @@ await act(async () => {
   rendererRoot.unmount();
 });
 rendererContainer.remove();
+
+// Closing the preview while a large model is still loading must abort the
+// loader immediately instead of waiting for it to finish.
+runtimeState.fail = null;
+runtimeState.hold = true;
+const loadingContainer = document.createElement('div');
+document.body.append(loadingContainer);
+const loadingRoot = ReactDOM.createRoot(loadingContainer);
+await act(async () => {
+  loadingRoot.render(React.createElement(FbxViewer, makeProps()));
+});
+await flush();
+await flush();
+assert.equal(runtimeState.signal?.aborted, false, 'the load must be pending before close');
+await act(async () => {
+  loadingRoot.unmount();
+});
+assert.equal(runtimeState.signal?.aborted, true, 'closing the preview must abort the pending load');
+loadingContainer.remove();
+runtimeState.hold = false;
 
 console.log('Model viewer effect verified:', {
   createdView,
