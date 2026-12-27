@@ -102,7 +102,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 | Vendored code | `src/vendor/`: modified FBX loader |
 | Build and tests | `scripts/build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
-`locale/*.json` is the single localization source: every file contains Host `meta` and runtime `messages`. The build bundles all eight message dictionaries directly into the entry. `src/client.js` is the lightweight entry that registers document previews and reads document bytes. Model and texture slot bodies share the lazy wrapper in `src/ui/lazy-viewer.js`; the model viewer UI loads from `client.ui.model.js`, while `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, and the texture viewer are separate package-local lazy chunks.
+`src/client.js` is the lightweight entry that registers document previews and reads document bytes. Model and texture slot bodies share the lazy wrapper in `src/ui/lazy-viewer.js`. The model viewer UI loads from `client.ui.model.js`, while `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass. It is used for standalone TGA, EXR, and HDR texture previews, so these previews do not download the 3D scene runtime. Format loaders, styles, and the texture viewer are split into separate package-local lazy chunks.
 
 ### Test and build
 

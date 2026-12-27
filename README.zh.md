@@ -102,7 +102,7 @@
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
 | 构建与测试 | `scripts/build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
-`locale/*.json` 是唯一的本地化源文件：每个文件同时包含 Host 使用的 `meta` 和运行时使用的 `messages`。构建会把八种语言的消息字典直接打包进入口包。`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型和纹理槽位共用 `src/ui/lazy-viewer.js` 的懒加载外壳；模型查看器 UI 从 `client.ui.model.js` 加载，`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表和纹理查看器拆成独立的包内懒加载 chunk。
+`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型和纹理槽位共用 `src/ui/lazy-viewer.js` 的懒加载外壳。模型查看器 UI 从 `client.ui.model.js` 加载，`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，用于 TGA、EXR、HDR 纹理的独立预览，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表和纹理查看器各自拆成独立的包内懒加载 chunk。
 
 ### 测试与构建
 
