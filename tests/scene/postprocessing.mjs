@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Scene } from 'three';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import {
+  BLOOM_LEVELS,
   configureSsaoBlur,
   configureSsaoScale,
   createPostProcessing,
@@ -10,6 +11,15 @@ import {
   SSAO_BLUR_RADII,
 } from '../../src/scene/postprocessing.js';
 import { createBlueNoiseTexture } from '../../src/scene/blue-noise.js';
+
+const bloomParameters = { strength: 0.5, radius: 0.5, threshold: 5 };
+assert.deepEqual(BLOOM_LEVELS, {
+  low: bloomParameters,
+  medium: bloomParameters,
+  high: bloomParameters,
+}, 'low, medium, and high Bloom must share the same fixed parameters');
+assert.equal(BLOOM_LEVELS.low, BLOOM_LEVELS.medium);
+assert.equal(BLOOM_LEVELS.medium, BLOOM_LEVELS.high);
 
 const state = { target: null, compiledTarget: null, resolve: null };
 const renderer = {

@@ -30,10 +30,14 @@ const SSAO_LEVELS = Object.freeze({
   high: Object.freeze({ kernelSize: 24, blurRadius: SSAO_BLUR_RADII.high }),
 });
 
-const BLOOM_LEVELS = Object.freeze({
-  low: Object.freeze({ strength: 0.25, radius: 0.3, threshold: 0.9 }),
-  medium: Object.freeze({ strength: 0.4, radius: 0.4, threshold: 0.85 }),
-  high: Object.freeze({ strength: 0.65, radius: 0.55, threshold: 0.8 }),
+/** Fixed UnrealBloomPass parameters shared by every enabled Bloom level. */
+const BLOOM_PARAMETERS = Object.freeze({ strength: 0.5, radius: 0.5, threshold: 5 });
+
+/** Bloom settings by stored level. Low, Medium, and High share the same parameters. */
+export const BLOOM_LEVELS = Object.freeze({
+  low: BLOOM_PARAMETERS,
+  medium: BLOOM_PARAMETERS,
+  high: BLOOM_PARAMETERS,
 });
 
 /**
@@ -43,7 +47,7 @@ const BLOOM_LEVELS = Object.freeze({
  * @returns {'off' | 'low' | 'medium' | 'high'} Normalized level.
  */
 function bloomLevel(value) {
-  if (Object.hasOwn(SSAO_LEVELS, value)) return value;
+  if (Object.hasOwn(BLOOM_LEVELS, value)) return value;
   if (value === true) return 'medium';
   return 'off';
 }
