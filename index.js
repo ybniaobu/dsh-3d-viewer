@@ -15,6 +15,7 @@
 import { readFile } from 'node:fs/promises';
 import Schema from '@deepseek-ai/schemastery';
 import {
+  APPEARANCE_THEMES,
   CUSTOM_QUALITY_DEFAULTS,
   MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
@@ -30,6 +31,9 @@ export const Config = Schema.object({
   renderQuality: Schema.union([...QUALITY_MODES]).default('auto')
     .description('Rendering quality used for model previews.')
     .volatile(),
+  appearanceTheme: Schema.union([...APPEARANCE_THEMES]).default('follow')
+    .description('Light or dark appearance of model and texture previews. Follow uses the DSH theme.')
+    .volatile(),
   rememberAppearance: Schema.boolean().default(true)
     .description('Remember the last material and environment across model previews.')
     .volatile(),
@@ -41,10 +45,10 @@ export const Config = Schema.object({
     .description('Custom maximum device-pixel ratio.')
     .volatile(),
   msaaSamples: Schema.union([...MSAA_OPTIONS]).default(CUSTOM_QUALITY_DEFAULTS.msaaSamples)
-    .description('Custom multisample anti-aliasing sample count; zero disables MSAA.')
+    .description('Custom multisample anti-aliasing sample count. Zero disables MSAA.')
     .volatile(),
   shadowMapSize: Schema.union([...SHADOW_MAP_SIZES]).default(CUSTOM_QUALITY_DEFAULTS.shadowMapSize)
-    .description('Custom shadow-map edge in pixels; zero disables shadows.')
+    .description('Custom shadow-map edge in pixels. Zero disables shadows.')
     .volatile(),
 });
 

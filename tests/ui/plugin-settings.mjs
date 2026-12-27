@@ -118,6 +118,9 @@ await act(async () => {
 
 const quality = container.querySelector('#dsh3ds-quality');
 assert.equal(quality.value, 'auto');
+const theme = container.querySelector('#dsh3ds-theme');
+assert.equal(theme.value, 'follow');
+assert.deepEqual([...theme.options].map((option) => option.value), ['follow', 'light', 'dark']);
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
 assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'true');
 assert.equal(container.querySelector('.dsh3ds-save').disabled, true);
@@ -136,6 +139,7 @@ assert.deepEqual([...shadow.options].map((option) => option.value), ['0', '512',
 await dispatchChange(ratio, '1.8', 'input');
 await dispatchChange(msaa, '4');
 await dispatchChange(shadow, '4096');
+await dispatchChange(theme, 'dark');
 await act(async () => {
   container.querySelector('[role="switch"]').click();
 });
@@ -154,6 +158,7 @@ assert.equal(calls.length, 1);
 assert.equal(calls[0].revision, 5);
 assert.deepEqual(calls[0].operations, [
   { op: 'set', path: ['renderQuality'], value: 'custom' },
+  { op: 'set', path: ['appearanceTheme'], value: 'dark' },
   { op: 'set', path: ['rememberAppearance'], value: false },
   { op: 'set', path: ['maxPixelRatio'], value: 1.8 },
   { op: 'set', path: ['msaaSamples'], value: 4 },
@@ -175,6 +180,7 @@ assert.deepEqual(calls[1].operations, [
 ]);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   renderQuality: 'high',
+  appearanceTheme: 'dark',
   rememberAppearance: false,
   maxPixelRatio: 1.8,
   msaaSamples: 4,

@@ -30,11 +30,13 @@ const registration = {
 };
 const pluginSettings = {
   renderQuality: 'custom',
+  appearanceTheme: 'dark',
   rememberAppearance: false,
   maxPixelRatio: 1.8,
   msaaSamples: 4,
   shadowMapSize: 4096,
 };
+const settingsListeners = new Set();
 const pluginConfigForm = {
   getSnapshot: () => ({
     status: 'ready',
@@ -44,7 +46,10 @@ const pluginConfigForm = {
     revision: 1,
     writable: true,
   }),
-  subscribe: () => () => {},
+  subscribe: (listener) => {
+    settingsListeners.add(listener);
+    return () => settingsListeners.delete(listener);
+  },
   mutate: async () => true,
 };
 
@@ -246,6 +251,12 @@ for (const definition of [fbx, obj, gltf, stl, dae, tga, exr, hdr, png, jpeg]) {
   assert.equal(typeof injected.loadBytes, 'function');
   assert.equal(typeof injected.getPluginSettings, 'function');
   assert.deepEqual(injected.getPluginSettings(), pluginSettings);
+  assert.equal(typeof injected.subscribePluginSettings, 'function');
+  const listener = () => {};
+  const stopListening = injected.subscribePluginSettings(listener);
+  assert.equal(settingsListeners.has(listener), true);
+  stopListening();
+  assert.equal(settingsListeners.has(listener), false);
 }
 
 const settingsSlot = registration.slots.find((slot) => slot.options.name === 'plugins.bundle.config');

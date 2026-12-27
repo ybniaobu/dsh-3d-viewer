@@ -102,6 +102,11 @@ export const ru = {
   settingsShadow: 'Тени',
   settingsShadowHelp: 'Разрешение карты теней. Выключение отключает тени и снижает потребление памяти GPU.',
   settingsOff: 'Выкл.',
+  settingsAppearanceTheme: 'Тема оформления',
+  settingsAppearanceThemeHelp: 'Управляет светлой или тёмной темой предпросмотра моделей и текстур. «Как в DSH» использует активное оформление DSH.',
+  settingsAppearanceFollow: 'Как в DSH',
+  settingsAppearanceLight: 'Светлая',
+  settingsAppearanceDark: 'Тёмная',
   settingsRememberAppearance: 'Запоминать последний вид',
   settingsRememberAppearanceHelp: 'Если выключено, каждый новый предпросмотр модели начинается с исходного материала и окружения «Природа».',
 };

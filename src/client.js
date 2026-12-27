@@ -151,8 +151,9 @@ async function ensureLocaleDictionary(ctx, locale, activation) {
  * @param {import('./core/formats.js').FormatDefinition | import('./core/texture-formats.js').TextureFormatDefinition} entry Format definition.
  * @param {(props: object) => unknown} component Slot body component.
  * @param {() => object} getPluginSettings Reads the current DSH plugin configuration.
+ * @param {(listener: () => void) => () => void} subscribePluginSettings Subscribes to DSH plugin configuration changes.
  */
-function registerPreview(ctx, t, entry, component, getPluginSettings) {
+function registerPreview(ctx, t, entry, component, getPluginSettings, subscribePluginSettings) {
 
   ctx.effect(() => ctx.documentPreviews.register({
     id: entry.id,
@@ -176,6 +177,7 @@ function registerPreview(ctx, t, entry, component, getPluginSettings) {
       },
       loadBytes: (address, signal, options) => readDocumentBytes(ctx, address, signal, options),
       getPluginSettings,
+      subscribePluginSettings,
     }),
   }, component)), `dsh-3d-viewer: ${entry.label} viewer body`);
 }
@@ -194,6 +196,7 @@ export async function apply(ctx) {
   const t = ctx.locale.bind(NS);
   const pluginConfigForm = ctx.configForms.get(SETTINGS_ENTRY_ID);
   const getPluginSettings = () => normalizePluginSettings(pluginConfigForm.getSnapshot().value);
+  const subscribePluginSettings = (listener) => pluginConfigForm.subscribe(listener);
   const activation = {
     active: true,
     stylePromise: null,
@@ -239,10 +242,24 @@ export async function apply(ctx) {
   }
 
   for (const entry of FORMAT_ENTRIES) {
-    registerPreview(ctx, t, entry, createLazyModelViewer(entry.format), getPluginSettings);
+    registerPreview(
+      ctx,
+      t,
+      entry,
+      createLazyModelViewer(entry.format),
+      getPluginSettings,
+      subscribePluginSettings,
+    );
   }
   for (const entry of TEXTURE_FORMAT_ENTRIES) {
-    registerPreview(ctx, t, entry, createLazyTextureViewer(entry.format), getPluginSettings);
+    registerPreview(
+      ctx,
+      t,
+      entry,
+      createLazyTextureViewer(entry.format),
+      getPluginSettings,
+      subscribePluginSettings,
+    );
   }
   ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config',

@@ -102,6 +102,11 @@ export const ja = {
   settingsShadow: '影',
   settingsShadowHelp: '影マップの解像度。オフにすると影を無効にし、GPU メモリ使用量を抑えます。',
   settingsOff: 'オフ',
+  settingsAppearanceTheme: '外観テーマ',
+  settingsAppearanceThemeHelp: 'モデルとテクスチャのプレビューのライトテーマまたはダークテーマを制御します。DSH に従う場合は、DSH の現在の外観を使用します。',
+  settingsAppearanceFollow: 'DSH に従う',
+  settingsAppearanceLight: 'ライト',
+  settingsAppearanceDark: 'ダーク',
   settingsRememberAppearance: '前回の外観を記憶',
   settingsRememberAppearanceHelp: 'オフにすると、新しいモデルプレビューは毎回、元のマテリアルと自然環境から始まります。',
 };

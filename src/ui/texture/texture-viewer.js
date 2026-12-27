@@ -16,6 +16,7 @@ import {
   readTextureVersion,
 } from './texture-preview-loader.js';
 import { zoomAtCenter } from './texture-zoom.js';
+import { usePluginSettings } from '../plugin-settings-hook.js';
 export { textureImageData } from './texture-canvas.js';
 
 const h = React.createElement;
@@ -55,12 +56,18 @@ function fallbackTranslate(key, params) {
  *   renderer?: { revision?: number, loaded?: (version?: unknown) => void, failed?: () => void },
  *   loadBytes?: (address: string, signal: AbortSignal) => Promise<object>,
  *   resourceAddress?: string,
+ *   getPluginSettings?: () => object,
+ *   subscribePluginSettings?: (listener: () => void) => () => void,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Texture format, document content, and translator.
  */
 function TextureViewer(props) {
   const format = props.format;
+  const pluginSettings = usePluginSettings(
+    props.getPluginSettings,
+    props.subscribePluginSettings,
+  );
   const content = props.content;
   const renderer = content !== undefined && content !== null && content.kind === 'renderer'
     ? content
@@ -593,6 +600,7 @@ function TextureViewer(props) {
     className: 'dsh3dv-root',
     'data-dsh3d-texture': '',
     'data-dsh3d-format': format,
+    'data-dsh3d-appearance': pluginSettings.appearanceTheme,
   },
   h('div', {
     ref: stageRef,

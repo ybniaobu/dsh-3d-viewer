@@ -74,24 +74,43 @@ const settingsComponent = components.find(({ key }) => key === 'dsh-3d-viewer')?
 assert.equal(typeof settingsComponent, 'function');
 const textureLoadingHtml = renderToStaticMarkup(React.createElement(textureComponent, {
   content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
+  getPluginSettings: () => ({ appearanceTheme: 'dark' }),
   t: (key) => key,
 }));
 assert.match(textureLoadingHtml, /data-dsh3d-texture/);
+assert.match(textureLoadingHtml, /data-dsh3d-appearance="dark"/);
 assert.match(textureLoadingHtml, /tabindex="0"/);
 assert.match(textureLoadingHtml, /aria-label="textureKeyboardHelp"/);
 
 const loadingHtml = renderToStaticMarkup(React.createElement(component, {
   content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
+  getPluginSettings: () => ({ appearanceTheme: 'light' }),
   t: (key) => key,
 }));
 
 assert.match(loadingHtml, /class="dsh3dv-root"/);
 assert.match(loadingHtml, /data-dsh3d-format="obj"/);
+assert.match(loadingHtml, /data-dsh3d-appearance="light"/);
 assert.match(loadingHtml, /data-dsh3d-status="loading"/);
 assert.match(CSS, /--dsh3dv-label-size:11px/);
 assert.doesNotMatch(CSS, /\.dsh3dv-texture-image\{[^}]*border-radius/);
 assert.match(CSS, /--dsh3dv-label-weight:600/);
 assert.match(CSS, /--dsh3dv-overlay-bg:#3a3a3a/);
+assert.match(
+  CSS,
+  /\.dsh3dv-root\[data-dsh3d-appearance="light"\]\{[^}]*--dsw-alias-bg-layer-1:rgb\(255,255,255\)/,
+  'the light preview theme must override DSH tokens inside the viewer',
+);
+assert.match(
+  CSS,
+  /\.dsh3dv-root\[data-dsh3d-appearance="dark"\]\{[^}]*--dsw-alias-bg-layer-1:rgb\(35,35,36\)/,
+  'the dark preview theme must override DSH tokens inside the viewer',
+);
+assert.match(
+  CSS,
+  /body\[data-ds-dark-theme\] \.dsh3dv-root\[data-dsh3d-appearance="light"\]\{--dsh3dv-overlay-bg:var\(--dsw-alias-bg-overlay\)\}/,
+  'a light preview inside a dark DSH page must also correct the overlay fill',
+);
 assert.match(CSS, /\.dsh3dv-overlay\[data-dsh3d-status="loading"\]\{animation:dsh3dv-loading-in \.16s ease \.36s both\}/);
 assert.match(CSS, /@keyframes dsh3dv-loading-in\{from\{opacity:0\}to\{opacity:1\}\}/);
 assert.match(loadingHtml, /class="dsh3dv-spinner"/);
@@ -175,6 +194,7 @@ const readyHtml = renderToStaticMarkup(React.createElement(ViewerSurface, {
   t: (key) => labels[key] ?? key,
   view: fakeView,
   settings,
+  appearanceTheme: 'dark',
   runtime,
   hostRef: { current: null },
   onSettingsChange: () => {},
@@ -189,6 +209,7 @@ assert.deepEqual(rows, [
   ['Triangles', '40,370'],
 ]);
 assert.match(readyHtml, /data-dsh3d-format="obj"/);
+assert.match(readyHtml, /data-dsh3d-appearance="dark"/);
 assert.match(readyHtml, /aria-label="viewFront"/);
 assert.match(readyHtml, /aria-label="viewTop"/);
 assert.doesNotMatch(readyHtml, /aria-label="front"/);

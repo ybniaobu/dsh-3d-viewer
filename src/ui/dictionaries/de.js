@@ -102,6 +102,11 @@ export const de = {
   settingsShadow: 'Schatten',
   settingsShadowHelp: 'Auflösung der Schattenkarte. Aus deaktiviert Schatten und reduziert den GPU-Speicher.',
   settingsOff: 'Aus',
+  settingsAppearanceTheme: 'Erscheinungsbild',
+  settingsAppearanceThemeHelp: 'Steuert das helle oder dunkle Erscheinungsbild von Modell- und Texturvorschauen. „DSH folgen“ übernimmt das aktive DSH-Erscheinungsbild.',
+  settingsAppearanceFollow: 'DSH folgen',
+  settingsAppearanceLight: 'Hell',
+  settingsAppearanceDark: 'Dunkel',
   settingsRememberAppearance: 'Letzte Darstellung merken',
   settingsRememberAppearanceHelp: 'Wenn aus, beginnt jede neue Modellvorschau mit dem Originalmaterial und der Umgebung „Natur“.',
 };

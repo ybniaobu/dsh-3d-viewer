@@ -102,6 +102,11 @@ export const fr = {
   settingsShadow: 'Ombre',
   settingsShadowHelp: 'Résolution de la carte d’ombres. Désactivé supprime les ombres et réduit la mémoire GPU.',
   settingsOff: 'Désactivé',
+  settingsAppearanceTheme: 'Thème d’apparence',
+  settingsAppearanceThemeHelp: 'Contrôle le thème clair ou sombre des aperçus de modèles et de textures. Suivre DSH reprend l’apparence active de DSH.',
+  settingsAppearanceFollow: 'Suivre DSH',
+  settingsAppearanceLight: 'Clair',
+  settingsAppearanceDark: 'Sombre',
   settingsRememberAppearance: 'Mémoriser la dernière apparence',
   settingsRememberAppearanceHelp: 'Lorsque cette option est désactivée, chaque nouvel aperçu de modèle commence avec le matériau d’origine et l’environnement Nature.',
 };

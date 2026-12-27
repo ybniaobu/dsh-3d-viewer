@@ -7,6 +7,7 @@ import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../viewer-runtime.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
 import { normalizePluginSettings } from '../../plugin-settings.js';
+import { usePluginSettings } from '../plugin-settings-hook.js';
 
 const h = React.createElement;
 
@@ -104,6 +105,7 @@ function applyViewSettings(view, settings) {
  *   resourceAddress?: string,
  *   readWorkspaceFile?: Function,
  *   getPluginSettings?: () => object,
+ *   subscribePluginSettings?: (listener: () => void) => () => void,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Model format, document content, workspace reader, and translator.
@@ -119,13 +121,17 @@ function ModelViewer(props) {
     ? content
     : null;
   const t = props.t ?? props.fallbackT ?? fallbackTranslate;
+  const livePluginSettings = usePluginSettings(
+    props.getPluginSettings,
+    props.subscribePluginSettings,
+  );
   const data = content !== undefined && content !== null
     && (content.kind === 'bytes' || content.kind === 'text')
     ? content.data
     : null;
 
   const [runtime, setRuntime] = React.useState(loadingState);
-  const [settings, setSettings] = React.useState(() => initialViewerSettings(pluginSettingsSource?.()));
+  const [settings, setSettings] = React.useState(() => initialViewerSettings(livePluginSettings));
   const [attempt, setAttempt] = React.useState(0);
   const [environmentFailure, setEnvironmentFailure] = React.useState(null);
   const hostRef = React.useRef(null);
@@ -469,6 +475,7 @@ function ModelViewer(props) {
   return h(ViewerSurface, {
     format,
     glb,
+    appearanceTheme: livePluginSettings.appearanceTheme,
     t,
     view: viewRef.current,
     settings,

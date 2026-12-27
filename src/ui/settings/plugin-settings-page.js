@@ -5,12 +5,14 @@ import {
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
 } from '../../scene/quality.js';
+import { APPEARANCE_THEMES } from '../../../plugin-options.js';
 import { DEFAULT_PLUGIN_SETTINGS, normalizePluginSettings } from '../../plugin-settings.js';
 
 const h = React.createElement;
 
 const FIELDS = Object.freeze([
   'renderQuality',
+  'appearanceTheme',
   'rememberAppearance',
   'maxPixelRatio',
   'msaaSamples',
@@ -23,6 +25,12 @@ const QUALITY_LABEL_KEYS = Object.freeze({
   balanced: 'settingsQualityBalanced',
   low: 'settingsQualityLow',
   custom: 'settingsQualityCustom',
+});
+
+const THEME_LABEL_KEYS = Object.freeze({
+  follow: 'settingsAppearanceFollow',
+  light: 'settingsAppearanceLight',
+  dark: 'settingsAppearanceDark',
 });
 
 const UNAVAILABLE = Object.freeze({
@@ -221,8 +229,19 @@ function SettingsForm({ pluginConfigForm, t }) {
             onChange: (event) => update({ shadowMapSize: Number(event.target.value) }),
           }, SHADOW_MAP_SIZES.map((size) => h('option', { key: size, value: size },
             size === 0 ? t('settingsOff') : `${size} × ${size}`))),
-          h('p', { id: 'dsh3ds-shadow-help', className: 'dsh3ds-help' }, t('settingsShadowHelp'))))
+        h('p', { id: 'dsh3ds-shadow-help', className: 'dsh3ds-help' }, t('settingsShadowHelp'))))
         : null,
+      h('div', { className: 'dsh3ds-field' },
+        h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-theme' }, t('settingsAppearanceTheme')),
+        h('select', {
+          id: 'dsh3ds-theme',
+          className: 'dsh3ds-select',
+          value: draft.appearanceTheme,
+          disabled: readOnly,
+          'aria-describedby': 'dsh3ds-theme-help',
+          onChange: (event) => update({ appearanceTheme: event.target.value }),
+        }, APPEARANCE_THEMES.map((mode) => h('option', { key: mode, value: mode }, t(THEME_LABEL_KEYS[mode])))),
+        h('p', { id: 'dsh3ds-theme-help', className: 'dsh3ds-help' }, t('settingsAppearanceThemeHelp'))),
       h('div', { className: 'dsh3ds-switch-row' },
         h('div', null,
           h('div', { id: 'dsh3ds-remember-label', className: 'dsh3ds-label' }, t('settingsRememberAppearance')),

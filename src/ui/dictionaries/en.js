@@ -102,6 +102,11 @@ export const en = {
   settingsShadow: 'Shadow',
   settingsShadowHelp: 'Shadow-map resolution. Off disables shadows and reduces GPU memory use.',
   settingsOff: 'Off',
+  settingsAppearanceTheme: 'Appearance theme',
+  settingsAppearanceThemeHelp: 'Controls the light or dark theme of model and texture previews. Follow DSH tracks the active DSH appearance.',
+  settingsAppearanceFollow: 'Follow DSH',
+  settingsAppearanceLight: 'Light',
+  settingsAppearanceDark: 'Dark',
   settingsRememberAppearance: 'Remember last appearance',
   settingsRememberAppearanceHelp: 'When off, each new model preview starts with the original material and Nature environment.',
 };

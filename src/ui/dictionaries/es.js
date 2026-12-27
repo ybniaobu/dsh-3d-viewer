@@ -102,6 +102,11 @@ export const es = {
   settingsShadow: 'Sombra',
   settingsShadowHelp: 'Resolución del mapa de sombras. Desactivado desactiva las sombras y reduce la memoria de la GPU.',
   settingsOff: 'Desactivado',
+  settingsAppearanceTheme: 'Tema de apariencia',
+  settingsAppearanceThemeHelp: 'Controla el tema claro u oscuro de las vistas previas de modelos y texturas. Seguir a DSH usa la apariencia activa de DSH.',
+  settingsAppearanceFollow: 'Seguir a DSH',
+  settingsAppearanceLight: 'Claro',
+  settingsAppearanceDark: 'Oscuro',
   settingsRememberAppearance: 'Recordar la última apariencia',
   settingsRememberAppearanceHelp: 'Si está desactivado, cada nueva vista previa de modelo empieza con el material original y el entorno Naturaleza.',
 };

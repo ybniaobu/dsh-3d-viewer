@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { asyncChunk } from '../../core/chunk-require.js';
+import { usePluginSettings } from '../plugin-settings-hook.js';
 
 const h = React.createElement;
 let componentsPromise = null;
@@ -31,6 +32,10 @@ export function createLazyModelViewer(format) {
     const [Component, setComponent] = React.useState(null);
     const [failure, setFailure] = React.useState(false);
     const revision = props.content?.revision;
+    const pluginSettings = usePluginSettings(
+      props.getPluginSettings,
+      props.subscribePluginSettings,
+    );
 
     React.useEffect(() => {
       let active = true;
@@ -62,6 +67,7 @@ export function createLazyModelViewer(format) {
       className: 'dsh3dv-root',
       'data-dsh3d-viewer': '',
       'data-dsh3d-format': format,
+      'data-dsh3d-appearance': pluginSettings.appearanceTheme,
       'data-dsh3d-status': failure ? 'error' : 'loading',
     }, h('div', {
       className: 'dsh3dv-overlay',

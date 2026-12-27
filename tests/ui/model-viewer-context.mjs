@@ -97,16 +97,24 @@ async function flush() {
 const container = document.createElement('div');
 document.body.append(container);
 const root = ReactDOM.createRoot(container);
+let currentPluginSettings = {
+  renderQuality: 'custom',
+  appearanceTheme: 'dark',
+  rememberAppearance: false,
+  maxPixelRatio: 1.8,
+  msaaSamples: 4,
+  shadowMapSize: 4096,
+};
+const settingsListeners = new Set();
+const subscribePluginSettings = (listener) => {
+  settingsListeners.add(listener);
+  return () => settingsListeners.delete(listener);
+};
 await act(async () => {
   root.render(React.createElement(FbxViewer, {
     content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
-    getPluginSettings: () => ({
-      renderQuality: 'custom',
-      rememberAppearance: false,
-      maxPixelRatio: 1.8,
-      msaaSamples: 4,
-      shadowMapSize: 4096,
-    }),
+    getPluginSettings: () => currentPluginSettings,
+    subscribePluginSettings,
   }));
 });
 await flush();
@@ -116,6 +124,19 @@ assert.equal(views[0].options.renderQuality, 'custom');
 assert.equal(views[0].options.maxPixelRatio, 1.8);
 assert.equal(views[0].options.msaaSamples, 4);
 assert.equal(views[0].options.shadowMapSize, 4096);
+assert.equal(
+  container.querySelector('[data-dsh3d-viewer]').getAttribute('data-dsh3d-appearance'),
+  'dark',
+);
+await act(async () => {
+  currentPluginSettings = { ...currentPluginSettings, appearanceTheme: 'light' };
+  for (const listener of [...settingsListeners]) listener();
+});
+assert.equal(
+  container.querySelector('[data-dsh3d-viewer]').getAttribute('data-dsh3d-appearance'),
+  'light',
+  'an open model preview must follow configuration changes immediately',
+);
 
 await act(async () => {
   views[0].options.onContextLost();
