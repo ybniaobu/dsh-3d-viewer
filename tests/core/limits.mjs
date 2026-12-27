@@ -22,7 +22,7 @@ import {
   assertTextureDimensions,
   totalTextureBudget,
 } from '../../src/core/limits.js';
-import { validateModelTextures } from '../../src/core/model.js';
+import { collectModelStats, validateModelTextures } from '../../src/core/model.js';
 
 assert.doesNotThrow(() => assertTextureDimensions(1024, 1024));
 assert.doesNotThrow(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION, MAX_TEXTURE_DIMENSION));
@@ -77,6 +77,12 @@ for (const [label, create] of renderables) {
     /edge limit/,
     `${label} materials must be included in the texture budget`,
   );
+  assert.equal(
+    collectModelStats(renderableGroup).materials,
+    1,
+    `${label} materials must be counted in model stats`,
+  );
+
   renderable.geometry?.dispose();
   renderable.material.dispose();
   renderableTexture.dispose();

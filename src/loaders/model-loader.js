@@ -1,5 +1,5 @@
 import { stripEmbeddedSceneNodes } from '../core/model.js';
-import { asyncChunk } from '../core/chunk-require.js';
+import { createChunkLoader } from '../core/chunk-require.js';
 
 /**
  * Package-local chunks and the export each one provides.
@@ -17,23 +17,7 @@ const CHUNKS = Object.freeze({
 });
 
 /** One in-flight chunk promise per file, so concurrent opens share it. */
-const chunkPromises = new Map();
-
-/**
- * Load and cache one format chunk.
- *
- * @param {string} file Relative chunk spec.
- * @returns {Promise<Record<string, unknown>>} Chunk exports.
- */
-function loadChunk(file) {
-  let promise = chunkPromises.get(file);
-  if (promise === undefined) {
-    promise = asyncChunk(file);
-    chunkPromises.set(file, promise);
-    promise.catch(() => chunkPromises.delete(file));
-  }
-  return promise;
-}
+const loadChunk = createChunkLoader();
 
 /**
  * Start fetching a format chunk while the root file is still being read.

@@ -16,3 +16,24 @@ export function asyncChunk(spec) {
   }
   return loader.async(spec);
 }
+
+/**
+ * Create a cached chunk loader that retries after a failed request.
+ *
+ * @param {string} [defaultSpec] Fixed chunk spec when the loader takes no argument.
+ * @returns {(spec?: string) => Promise<Record<string, unknown>>} Cached loader.
+ */
+export function createChunkLoader(defaultSpec) {
+  const pending = new Map();
+  return (spec = defaultSpec) => {
+    let promise = pending.get(spec);
+    if (promise === undefined) {
+      promise = asyncChunk(spec);
+      pending.set(spec, promise);
+      promise.catch(() => {
+        if (pending.get(spec) === promise) pending.delete(spec);
+      });
+    }
+    return promise;
+  };
+}

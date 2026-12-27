@@ -1,12 +1,12 @@
 import * as React from 'react';
 import {
-  APPEARANCE_THEMES,
   MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
-} from '../../../plugin-options.js';
-import { normalizePluginSettings } from '../../plugin-settings.js';
+} from '../../scene/quality.js';
+import { APPEARANCE_THEMES } from '../../../plugin-options.js';
+import { DEFAULT_PLUGIN_SETTINGS, normalizePluginSettings } from '../../plugin-settings.js';
 
 const h = React.createElement;
 
@@ -285,3 +285,5 @@ export function PluginSettingsPage(props) {
   if (props.view === 'summary') return t('settingsSummary');
   return h(SettingsForm, { pluginConfigForm: props.pluginConfigForm, t });
 }
+
+export { DEFAULT_PLUGIN_SETTINGS };

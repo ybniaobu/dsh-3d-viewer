@@ -344,6 +344,25 @@ function trackColladaTextures(assets) {
 }
 
 /**
+ * Parse one complete COLLADA document.
+ *
+ * @param {Uint8Array | ArrayBuffer | string} data Complete file bytes or text.
+ * @returns {import('three').Object3D} The parsed COLLADA scene graph.
+ */
+export function parseDaeBytes(data) {
+  const loader = new ColladaLoader(new LoadingManager());
+  loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
+  loader.manager.onError = (url) => {
+    warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
+  };
+  const result = loader.parse(decodeText(data), '');
+  if (result === null || result.scene === undefined) {
+    throw new Error('The COLLADA document contains no scene.');
+  }
+  return result.scene;
+}
+
+/**
  * Load a COLLADA scene, resolving external images through the workspace.
  *
  * @param {Uint8Array | ArrayBuffer | string} data COLLADA bytes or text.

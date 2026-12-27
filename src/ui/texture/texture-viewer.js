@@ -220,6 +220,13 @@ function TextureViewer(props) {
 
         let version;
         let cacheKey = null;
+        const cachedForVersion = () => {
+          if (version === undefined || activeRenderer === null || addressRef.current === null) {
+            return null;
+          }
+          cacheKey = previewCacheKey(addressRef.current, version, format);
+          return acquireCachedPreview(cacheKey);
+        };
         if (activeRenderer !== null && addressRef.current !== null) {
           version = await readTextureVersion({
             renderer: activeRenderer,
@@ -228,13 +235,10 @@ function TextureViewer(props) {
             signal: controller.signal,
           });
           if (disposed || controller.signal.aborted) return;
-          if (version !== undefined) {
-            cacheKey = previewCacheKey(addressRef.current, version, format);
-            const cached = acquireCachedPreview(cacheKey);
-            if (cached !== null) {
-              displayCached(cached, version);
-              return;
-            }
+          const cached = cachedForVersion();
+          if (cached !== null) {
+            displayCached(cached, version);
+            return;
           }
         }
 
@@ -249,28 +253,17 @@ function TextureViewer(props) {
           address: addressRef.current,
           signal: controller.signal,
         });
+        let cached = null;
         if (preparedVersion !== undefined && preparedVersion !== version) {
           version = preparedVersion;
-          if (activeRenderer !== null && addressRef.current !== null) {
-            cacheKey = previewCacheKey(addressRef.current, version, format);
-            const cached = acquireCachedPreview(cacheKey);
-            if (cached !== null) {
-              displayCached(cached, version);
-              return;
-            }
-          }
+          cached = cachedForVersion();
         } else if (version === undefined) {
           version = preparedVersion;
-          if (activeRenderer !== null
-            && addressRef.current !== null
-            && version !== undefined) {
-            cacheKey = previewCacheKey(addressRef.current, version, format);
-            const cached = acquireCachedPreview(cacheKey);
-            if (cached !== null) {
-              displayCached(cached, version);
-              return;
-            }
-          }
+          if (version !== undefined) cached = cachedForVersion();
+        }
+        if (cached !== null) {
+          displayCached(cached, version);
+          return;
         }
 
         const decoded = await decodeTexturePreview(
@@ -396,11 +389,7 @@ function TextureViewer(props) {
               // Cache capture is best-effort; the preview is already visible.
             }
           };
-          if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(capture, { timeout: 2000 });
-          } else {
-            setTimeout(capture, 0);
-          }
+          scheduleIdle(capture);
         }
       } catch (error) {
         if (disposed || controller.signal.aborted) return;

@@ -1,23 +1,9 @@
 import * as React from 'react';
-import { asyncChunk } from '../../core/chunk-require.js';
+import { createChunkLoader } from '../../core/chunk-require.js';
+import { useLazyComponent } from '../use-lazy-component.js';
 
 const h = React.createElement;
-let componentsPromise = null;
-
-/**
- * Load the settings form only when the Plugins page opens its Settings tab.
- *
- * @returns {Promise<Record<string, any>>} Settings UI chunk exports.
- */
-function loadSettingsComponents() {
-  if (componentsPromise === null) {
-    componentsPromise = asyncChunk('./client.ui.settings.js');
-    componentsPromise.catch(() => {
-      componentsPromise = null;
-    });
-  }
-  return componentsPromise;
-}
+const loadSettingsComponents = createChunkLoader('./client.ui.settings.js');
 
 /**
  * Build the settings page slot body.
@@ -28,27 +14,13 @@ export function createLazyPluginSettingsPage() {
   return function LazyPluginSettingsPage(props) {
     const t = typeof props.t === 'function' ? props.t : (key) => key;
     const shouldLoad = props.view !== 'summary';
-    const [Component, setComponent] = React.useState(null);
-    const [failure, setFailure] = React.useState(false);
-
-    React.useEffect(() => {
-      if (!shouldLoad) return undefined;
-      let active = true;
-      setFailure(false);
-      loadSettingsComponents()
-        .then((module) => {
-          if (typeof module.PluginSettingsPage !== 'function') {
-            throw new Error('The viewer settings page is unavailable.');
-          }
-          if (active) setComponent(() => module.PluginSettingsPage);
-        })
-        .catch(() => {
-          if (active) setFailure(true);
-        });
-      return () => {
-        active = false;
-      };
-    }, [shouldLoad]);
+    const [Component, failure] = useLazyComponent(
+      loadSettingsComponents,
+      (module) => module.PluginSettingsPage,
+      'The viewer settings page is unavailable.',
+      { enabled: shouldLoad },
+      [shouldLoad],
+    );
 
     if (props.view === 'summary') return t('settingsSummary');
     if (Component !== null) return h(Component, props);

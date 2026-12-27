@@ -10,7 +10,7 @@ import {
   Scene,
   Vector3,
 } from 'three';
-import { collectModelStats } from '../../src/core/model.js';
+import { collectModelStats, collectModelVertices } from '../../src/core/model.js';
 import { createGround, niceGridStep } from '../../src/scene/ground.js';
 
 const group = new Group();
@@ -34,6 +34,10 @@ assert.equal(stats.triangles, 2);
 assert.equal(stats.maxDimension, 2);
 assert.deepEqual([stats.box.min.x, stats.box.max.x], [0, 2]);
 assert.deepEqual([stats.size.x, stats.size.y, stats.size.z], [2, 0, 0]);
+
+const fastStats = collectModelStats(group, { countVertices: false });
+assert.equal(fastStats.vertices, 6, 'the fast pass keeps the raw position count');
+assert.equal(collectModelVertices(group), 3, 'the deferred pass still deduplicates positions');
 
 const signedZero = new Group();
 signedZero.add(new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(

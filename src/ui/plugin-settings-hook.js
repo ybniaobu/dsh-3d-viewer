@@ -1,5 +1,5 @@
-import * as React from 'react';
 import { normalizePluginSettings } from '../plugin-settings.js';
+import { useSyncValue } from './use-sync-value.js';
 
 /**
  * Track the plugin's DSH configuration inside a preview body. The getter and
@@ -11,24 +11,5 @@ import { normalizePluginSettings } from '../plugin-settings.js';
  * @returns {ReturnType<typeof normalizePluginSettings>} Current normalized settings.
  */
 export function usePluginSettings(getPluginSettings, subscribePluginSettings) {
-  const getterRef = React.useRef(typeof getPluginSettings === 'function' ? getPluginSettings : null);
-  const subscribeRef = React.useRef(
-    typeof subscribePluginSettings === 'function' ? subscribePluginSettings : null,
-  );
-  getterRef.current = typeof getPluginSettings === 'function' ? getPluginSettings : null;
-  subscribeRef.current = typeof subscribePluginSettings === 'function' ? subscribePluginSettings : null;
-  const [settings, setSettings] = React.useState(
-    () => normalizePluginSettings(getterRef.current?.()),
-  );
-
-  React.useEffect(() => {
-    const update = () => {
-      setSettings(normalizePluginSettings(getterRef.current?.()));
-    };
-    update();
-    const subscribe = subscribeRef.current;
-    return typeof subscribe === 'function' ? subscribe(update) : undefined;
-  }, []);
-
-  return settings;
+  return useSyncValue(getPluginSettings, subscribePluginSettings, normalizePluginSettings);
 }

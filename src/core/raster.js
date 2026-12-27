@@ -17,7 +17,7 @@ import { assertTextureHeaderDimensions } from './texture-header.js';
  *   premultiplyAlpha?: 'default' | 'none' | 'premultiply',
  *   colorSpaceConversion?: 'default' | 'none',
  * }} [options] Cancellation and ImageBitmap decode options.
- * @returns {Promise<{ image: ImageBitmap, width: number, height: number }>} Decoded bitmap and dimensions.
+ * @returns {Promise<{ image: ImageBitmap, width: number, height: number, blob: Blob }>} Decoded bitmap and temporary source blob.
  */
 export async function decodeRasterPreview(format, data, options = {}) {
   if (options.signal?.aborted === true) throw abortError();
@@ -58,5 +58,5 @@ export async function decodeRasterPreview(format, data, options = {}) {
     image.close?.();
     throw abortError();
   }
-  return { image, width: image.width, height: image.height };
+  return { image, width: image.width, height: image.height, blob };
 }

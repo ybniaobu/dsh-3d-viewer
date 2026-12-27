@@ -1,25 +1,10 @@
 import * as React from 'react';
-import { asyncChunk } from '../../core/chunk-require.js';
+import { createChunkLoader } from '../../core/chunk-require.js';
 import { usePluginSettings } from '../plugin-settings-hook.js';
+import { useLazyComponent } from '../use-lazy-component.js';
 
 const h = React.createElement;
-let componentsPromise = null;
-
-/**
- * Load the model viewer UI and runtime bridge lazily, keeping the entry bundle
- * small until a 3D document is actually opened.
- *
- * @returns {Promise<Record<string, any>>} Model UI chunk exports.
- */
-function loadModelComponents() {
-  if (componentsPromise === null) {
-    componentsPromise = asyncChunk('./client.ui.model.js');
-    componentsPromise.catch(() => {
-      componentsPromise = null;
-    });
-  }
-  return componentsPromise;
-}
+const loadModelComponents = createChunkLoader('./client.ui.model.js');
 
 /**
  * Build a 3D preview body that loads its implementation on first use.
@@ -29,34 +14,18 @@ function loadModelComponents() {
  */
 export function createLazyModelViewer(format) {
   return function LazyModelViewer(props) {
-    const [Component, setComponent] = React.useState(null);
-    const [failure, setFailure] = React.useState(false);
     const revision = props.content?.revision;
     const pluginSettings = usePluginSettings(
       props.getPluginSettings,
       props.subscribePluginSettings,
     );
-
-    React.useEffect(() => {
-      let active = true;
-      setFailure(false);
-      loadModelComponents()
-        .then((module) => {
-          const component = module.VIEWER_COMPONENTS?.[format];
-          if (typeof component !== 'function') {
-            throw new Error(`The ${format.toUpperCase()} viewer is unavailable.`);
-          }
-          if (active) setComponent(() => component);
-        })
-        .catch((error) => {
-          if (!active) return;
-          props.content?.failed?.(error);
-          setFailure(true);
-        });
-      return () => {
-        active = false;
-      };
-    }, [format, revision]);
+    const [Component, failure] = useLazyComponent(
+      loadModelComponents,
+      (module) => module.VIEWER_COMPONENTS?.[format],
+      `The ${format.toUpperCase()} viewer is unavailable.`,
+      { onError: (error) => props.content?.failed?.(error) },
+      [format, revision],
+    );
 
     if (Component !== null) {
       return h(Component, { ...props, format });

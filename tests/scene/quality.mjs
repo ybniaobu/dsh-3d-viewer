@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { CUSTOM_QUALITY_DEFAULTS } from '../../plugin-options.js';
 import {
+  CUSTOM_QUALITY_DEFAULTS,
   QUALITY_PROFILES,
   detectQualityProfile,
   normalizeQualitySettings,
