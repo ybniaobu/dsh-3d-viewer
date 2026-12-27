@@ -8,7 +8,7 @@ Preview FBX, OBJ, glTF, GLB, DAE, and STL models plus PNG, JPEG, TGA, EXR, and H
 
 ### Settings and rendering
 
-- Moved tone mapping, exposure, SSAO, and Bloom controls into Advanced rendering quality, then removed the Bloom setting and effect.
+- Moved tone mapping, exposure, and SSAO controls into Advanced rendering quality.
 - Added device-aware automatic MSAA, shadow, SSAO, and texture memory budget options, with concrete device-resolved SSAO display.
 - Unified low, medium, and high memory presets under one shared device-tier configuration.
 - Simplified the settings page with one combined Restore device defaults action and consistent group styling.
