@@ -65,10 +65,9 @@ export const POST_PROCESSING_MODES = Object.freeze(['default', 'advanced']);
 /** SSAO levels. Auto follows the detected device profile. */
 export const SSAO_LEVELS = Object.freeze(['auto', 'off', 'low', 'medium', 'high']);
 
-/** Defaults for the render effect settings. SSAO is automatic, Bloom is off. */
+/** Defaults for the render effect settings. SSAO is automatic. */
 export const RENDER_EFFECT_DEFAULTS = Object.freeze({
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'auto',
-  bloom: false,
 });

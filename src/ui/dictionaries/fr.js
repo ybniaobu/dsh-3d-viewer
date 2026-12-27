@@ -153,6 +153,4 @@ export const fr = {
   settingsExposureHelp: 'Ajuste la luminosité finale de l’image.',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: 'Renforce les creux et les zones de contact.',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Ajoute un halo doux autour des zones lumineuses.',
 };

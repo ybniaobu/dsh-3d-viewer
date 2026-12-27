@@ -2,7 +2,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
   Mesh,
   OrthographicCamera,
@@ -29,54 +28,6 @@ const SSAO_LEVELS = Object.freeze({
   medium: Object.freeze({ kernelSize: 16, blurRadius: SSAO_BLUR_RADII.medium }),
   high: Object.freeze({ kernelSize: 24, blurRadius: SSAO_BLUR_RADII.high }),
 });
-
-/** Fixed settings for the Bloom pass. */
-export const BLOOM_PARAMETERS = Object.freeze({
-  strength: 0.5,
-  radius: 0.5,
-  threshold: 5,
-  thresholdKnee: 0.5,
-});
-
-const BLOOM_HIGH_PASS_FRAGMENT_SHADER = `
-uniform sampler2D tDiffuse;
-uniform vec3 defaultColor;
-uniform float defaultOpacity;
-uniform float luminosityThreshold;
-uniform float thresholdKnee;
-
-varying vec2 vUv;
-
-void main() {
-  vec4 texel = texture2D(tDiffuse, vUv);
-  float v = luminance(texel.xyz);
-  vec4 outputColor = vec4(defaultColor.rgb, defaultOpacity);
-  float alpha = thresholdKnee > 0.0
-    ? smoothstep(luminosityThreshold - thresholdKnee, luminosityThreshold + thresholdKnee, v)
-    : step(luminosityThreshold, v);
-  gl_FragColor = mix(outputColor, texel, alpha);
-}
-`;
-
-/**
- * Replace UnrealBloomPass's narrow rising shoulder with a symmetric soft knee
- * centered on its luminance threshold.
- *
- * @param {import('three/addons/postprocessing/UnrealBloomPass.js').UnrealBloomPass} pass Active Bloom pass.
- * @param {number} [thresholdKnee] Half-width of the smoothstep transition in luminance units.
- * @returns {boolean} Whether the pass accepted the settings.
- */
-export function configureBloomHighPass(pass, thresholdKnee = BLOOM_PARAMETERS.thresholdKnee) {
-  if (!pass?.highPassUniforms || !pass?.materialHighPassFilter) return false;
-  const knee = Number.isFinite(thresholdKnee) && thresholdKnee >= 0
-    ? thresholdKnee
-    : BLOOM_PARAMETERS.thresholdKnee;
-  pass.thresholdKnee = knee;
-  pass.highPassUniforms.thresholdKnee = { value: knee };
-  pass.materialHighPassFilter.fragmentShader = BLOOM_HIGH_PASS_FRAGMENT_SHADER;
-  pass.materialHighPassFilter.needsUpdate = true;
-  return true;
-}
 
 const SSAO_RADIUS_RATIO = 0.1;
 const SSAO_MIN_DISTANCE_RATIO = 0.05;
@@ -439,12 +390,11 @@ warmupScene.add(warmupMesh);
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
  *   ssao?: 'auto' | 'off' | 'low' | 'medium' | 'high' | boolean,
- *   bloom?: boolean,
  * }} options Renderer, scene, camera, initial surface size, and MSAA samples.
  * @returns {{
  *   render: (delta: number) => void,
  *   setSize: (width: number, height: number, pixelRatio: number) => boolean,
- *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string, bloom?: boolean }) => void,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => void,
  *   compileScene: () => Promise<void> | null,
  *   warmup: (renderer: import('three').WebGLRenderer) => void,
  *   dispose: () => void,
@@ -462,7 +412,6 @@ export function createPostProcessing({
   toneMapping = 'aces',
   exposure = 1,
   ssao = 'auto',
-  bloom = false,
 }) {
   const composer = new EffectComposer(renderer);
   const maxSamples = renderer.capabilities.maxSamples || 0;
@@ -504,7 +453,6 @@ export function createPostProcessing({
   let currentHeight = height;
   let currentPixelRatio = pixelRatio;
   let ssaoPass = null;
-  let bloomPass = null;
   let activeSsaoLevel = 'off';
 
   function effectSize() {
@@ -539,29 +487,6 @@ export function createPostProcessing({
     configureSsaoBlur(pass, SSAO_LEVELS[level].blurRadius);
     shareBlueNoiseWithSsao(pass, blueNoise);
     ssaoPass = pass;
-    composer.insertPass(pass, composer.passes.indexOf(bloomPass ?? outputPass));
-  }
-
-  function removeBloom() {
-    if (bloomPass === null) return;
-    composer.removePass(bloomPass);
-    bloomPass.dispose?.();
-    bloomPass = null;
-  }
-
-  function applyBloom(value) {
-    const enabled = value === true;
-    if (enabled === (bloomPass !== null)) return;
-    removeBloom();
-    if (!enabled) return;
-    const pass = new UnrealBloomPass(
-      effectSize(),
-      BLOOM_PARAMETERS.strength,
-      BLOOM_PARAMETERS.radius,
-      BLOOM_PARAMETERS.threshold,
-    );
-    configureBloomHighPass(pass, BLOOM_PARAMETERS.thresholdKnee);
-    bloomPass = pass;
     composer.insertPass(pass, composer.passes.indexOf(outputPass));
   }
 
@@ -573,13 +498,12 @@ export function createPostProcessing({
       outputPass.material.uniforms.uExposure.value = effects.exposure;
     }
     if (effects.ssao !== undefined) applySsaoLevel(effects.ssao);
-    if (effects.bloom !== undefined) applyBloom(effects.bloom);
     updateSsaoScale();
   }
 
   composer.addPass(renderPass);
   composer.addPass(outputPass);
-  setRenderEffects({ toneMapping, exposure, ssao, bloom });
+  setRenderEffects({ toneMapping, exposure, ssao });
   composer.setSize(width, height);
 
   function updateSsaoScale() {
@@ -641,7 +565,6 @@ export function createPostProcessing({
 
   function dispose() {
     removeSsao();
-    removeBloom();
     composer.dispose();
     outputPass.dispose();
     renderPass.dispose?.();

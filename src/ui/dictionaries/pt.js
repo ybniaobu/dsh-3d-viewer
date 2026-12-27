@@ -153,6 +153,4 @@ export const pt = {
   settingsExposureHelp: 'Ajusta o brilho final da imagem.',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: 'Adiciona profundidade em frestas e áreas de contato.',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Adiciona um brilho suave ao redor de áreas claras.',
 };

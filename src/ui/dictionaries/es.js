@@ -153,6 +153,4 @@ export const es = {
   settingsExposureHelp: 'Ajusta el brillo final de la imagen.',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: 'Añade profundidad en huecos y zonas de contacto.',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Añade un brillo suave alrededor de zonas claras.',
 };

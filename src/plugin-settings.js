@@ -22,7 +22,6 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
   toneMapping: RENDER_EFFECT_DEFAULTS.toneMapping,
   exposure: RENDER_EFFECT_DEFAULTS.exposure,
   ssao: RENDER_EFFECT_DEFAULTS.ssao,
-  bloom: RENDER_EFFECT_DEFAULTS.bloom,
 });
 
 /**
@@ -75,9 +74,6 @@ export function normalizePluginSettings(value) {
       : RENDER_EFFECT_DEFAULTS.toneMapping,
     exposure,
     ssao: normalizeEffectLevel(source.ssao, RENDER_EFFECT_DEFAULTS.ssao, SSAO_LEVELS),
-    bloom: typeof source.bloom === 'boolean'
-      ? source.bloom
-      : RENDER_EFFECT_DEFAULTS.bloom,
   };
 }
 
@@ -85,12 +81,12 @@ export function normalizePluginSettings(value) {
  * Resolve the image effects that should be applied to a preview.
  *
  * Custom rendering quality applies the configured tone mapping, exposure,
- * SSAO, and Bloom toggle. Other render-quality modes use the built-in look.
+ * and SSAO. Other render-quality modes use the built-in look.
  * The legacy postProcessingMode field is retained for configuration
  * compatibility but no longer selects effects on its own.
  *
  * @param {unknown} value Plugin configuration.
- * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'auto' | 'off' | 'low' | 'medium' | 'high', bloom: boolean }} Active image effects.
+ * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'auto' | 'off' | 'low' | 'medium' | 'high' }} Active image effects.
  */
 export function resolveRenderEffects(value) {
   const settings = normalizePluginSettings(value);
@@ -99,7 +95,6 @@ export function resolveRenderEffects(value) {
     toneMapping: settings.toneMapping,
     exposure: settings.exposure,
     ssao: settings.ssao,
-    bloom: settings.bloom,
   };
 }
 
@@ -120,6 +115,5 @@ export function samePluginSettings(left, right) {
     && left.postProcessingMode === right.postProcessingMode
     && left.toneMapping === right.toneMapping
     && left.exposure === right.exposure
-    && left.ssao === right.ssao
-    && left.bloom === right.bloom;
+    && left.ssao === right.ssao;
 }

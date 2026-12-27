@@ -153,6 +153,4 @@ export const zh = {
   settingsExposureHelp: '调整最终画面亮度。',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: '让缝隙和接触处更有层次。',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: '高亮区域产生柔和泛光。',
 };

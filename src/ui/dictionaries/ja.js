@@ -153,6 +153,4 @@ export const ja = {
   settingsExposureHelp: '最終画像の明るさを調整します。',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: '隙間や接触部分に奥行きを加えます。',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: '明るい部分の周囲にやわらかい光を追加します。',
 };

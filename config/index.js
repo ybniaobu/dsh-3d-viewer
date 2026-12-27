@@ -44,7 +44,7 @@ export const Config = Schema.object({
     .description('Rendering quality used for model previews.')
     .volatile(),
   postProcessingMode: Schema.union([...POST_PROCESSING_MODES]).default('default')
-    .description('Legacy post-processing mode retained for configuration compatibility. Custom rendering quality now controls tone mapping, exposure, SSAO, and Bloom.')
+    .description('Legacy post-processing mode retained for configuration compatibility. Custom rendering quality now controls tone mapping, exposure, and SSAO.')
     .volatile(),
   appearanceTheme: Schema.union([...APPEARANCE_THEMES]).default('follow')
     .description('Light or dark appearance of model and texture previews. Follow uses the DSH theme.')
@@ -94,9 +94,6 @@ export const Config = Schema.object({
     .volatile(),
   ssao: Schema.union([...SSAO_LEVELS, true, false]).default(RENDER_EFFECT_DEFAULTS.ssao)
     .description('Screen-space ambient occlusion quality: auto, off, low, medium, or high. Auto follows the device profile. Legacy booleans map to off or medium.')
-    .volatile(),
-  bloom: Schema.boolean().default(RENDER_EFFECT_DEFAULTS.bloom)
-    .description('Enable Bloom for bright areas.')
     .volatile(),
 });
 

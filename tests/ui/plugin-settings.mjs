@@ -202,7 +202,12 @@ assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button mus
 
 await choose(quality, 'custom');
 assert.ok(container.querySelector('[data-dsh3d-advanced]'), 'selecting Advanced must expose the custom fields');
-for (const id of ['dsh3ds-tone-mapping', 'dsh3ds-exposure', 'dsh3ds-ssao', 'dsh3ds-bloom']) {
+assert.equal(
+  container.querySelector('#dsh3ds-bloom'),
+  null,
+  'Bloom must be removed from the settings page',
+);
+for (const id of ['dsh3ds-tone-mapping', 'dsh3ds-exposure', 'dsh3ds-ssao']) {
   const control = container.querySelector(`#${id}`);
   assert.ok(control, `${id} must appear immediately inside custom rendering quality`);
   assert.ok(control.closest('[data-dsh3d-advanced]'), `${id} must stay inside rendering quality`);
@@ -302,7 +307,6 @@ assert.deepEqual(saved, {
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'medium',
-  bloom: false,
 }, 'leaving custom mode must preserve the saved custom values');
 
 const memoryReset = container.querySelector('[data-dsh3d-memory-advanced] .dsh3ds-reset');
@@ -359,8 +363,7 @@ assert.equal(
 const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
 const exposure = container.querySelector('#dsh3ds-exposure');
 const ssao = container.querySelector('#dsh3ds-ssao');
-const bloom = container.querySelector('#dsh3ds-bloom');
-for (const effect of [toneMapping, exposure, ssao, bloom]) {
+for (const effect of [toneMapping, exposure, ssao]) {
   assert.ok(effect.closest('[data-dsh3d-advanced]'), 'render effects must stay inside custom rendering quality');
 }
 assert.equal(toneMapping.dataset.value, 'aces');
@@ -368,20 +371,11 @@ assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 're
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
 assert.equal(ssao.dataset.value, 'medium');
-assert.equal(bloom.tagName, 'BUTTON');
-assert.equal(bloom.getAttribute('role'), 'switch');
-assert.equal(bloom.getAttribute('aria-checked'), 'false');
-assert.equal(bloom.querySelector('.dsh3ds-switch-thumb') !== null, true);
 assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
 await choose(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
 await choose(ssao, 'high');
-await act(async () => {
-  bloom.click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
-assert.equal(container.querySelector('#dsh3ds-bloom').getAttribute('aria-checked'), 'true');
-assert.equal(calls.length, 24);
+assert.equal(calls.length, 23);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
   renderQuality: 'custom',
@@ -398,22 +392,19 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   toneMapping: 'agx',
   exposure: 1.25,
   ssao: 'high',
-  bloom: true,
 }, 'image effect edits must autosave');
 
 await act(async () => {
   qualityResetButton.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 25);
+assert.equal(calls.length, 24);
 const combinedReset = normalizePluginSettings(snapshot.value);
 assert.equal(combinedReset.msaaSamples, 4);
 assert.equal(combinedReset.shadowMapSize, 1024);
 assert.equal(combinedReset.toneMapping, 'aces');
 assert.equal(combinedReset.exposure, 1);
 assert.equal(combinedReset.ssao, 'medium');
-assert.equal(combinedReset.bloom, false);
-assert.equal(container.querySelector('#dsh3ds-bloom').getAttribute('aria-checked'), 'false');
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
   'medium',
@@ -426,7 +417,7 @@ await act(async () => {
   overallReset.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 26);
+assert.equal(calls.length, 25);
 assert.deepEqual(
   normalizePluginSettings(snapshot.value),
   DEFAULT_PLUGIN_SETTINGS,

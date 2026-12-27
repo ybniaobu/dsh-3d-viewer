@@ -53,7 +53,7 @@ assert.equal(defaults.memoryCustomTouched.get(), false);
 assert.equal(defaults.toneMapping.get(), RENDER_EFFECT_DEFAULTS.toneMapping);
 assert.equal(defaults.exposure.get(), RENDER_EFFECT_DEFAULTS.exposure);
 assert.equal(defaults.ssao.get(), 'auto');
-assert.equal(defaults.bloom.get(), false);
+assert.equal(defaults.bloom, undefined, 'Bloom is no longer a configurable setting');
 
 const configured = Config({
   renderQuality: 'custom',
@@ -73,7 +73,6 @@ const configured = Config({
   toneMapping: 'agx',
   exposure: 1.5,
   ssao: 'high',
-  bloom: true,
 });
 assert.equal(configured.renderQuality.get(), 'custom');
 assert.equal(configured.postProcessingMode.get(), 'advanced');
@@ -92,11 +91,10 @@ assert.equal(configured.memoryCustomTouched.get(), true);
 assert.equal(configured.toneMapping.get(), 'agx');
 assert.equal(configured.exposure.get(), 1.5);
 assert.equal(configured.ssao.get(), 'high');
-assert.equal(configured.bloom.get(), true);
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
-  18,
+  17,
   'every configurable field must be volatile so the DSH Settings form exposes it',
 );
 
@@ -117,8 +115,6 @@ for (const value of [
   { toneMapping: 'linear' },
   { exposure: 0.4 },
   { ssao: 'yes' },
-  { bloom: 1 },
-  { bloom: 'low' },
 ]) {
   assert.throws(() => Config(value), undefined, `invalid config must be rejected: ${JSON.stringify(value)}`);
 }
@@ -145,7 +141,6 @@ assert.deepEqual(normalizePluginSettings({
   toneMapping: 'reinhard',
   exposure: 1.25,
   ssao: 'high',
-  bloom: true,
 }), {
   renderQuality: 'custom',
   postProcessingMode: 'advanced',
@@ -164,14 +159,12 @@ assert.deepEqual(normalizePluginSettings({
   toneMapping: 'reinhard',
   exposure: 1.25,
   ssao: 'high',
-  bloom: true,
 });
 
 const advancedEffects = {
   toneMapping: 'agx',
   exposure: 1.5,
   ssao: 'high',
-  bloom: true,
 };
 assert.deepEqual(
   resolveRenderEffects({ renderQuality: 'auto', ...advancedEffects }),

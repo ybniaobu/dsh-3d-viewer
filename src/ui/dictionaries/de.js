@@ -153,6 +153,4 @@ export const de = {
   settingsExposureHelp: 'Passt die Helligkeit des fertigen Bildes an.',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: 'Verleiht Fugen und Kontaktbereichen mehr Tiefe.',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Erzeugt einen weichen Schein um helle Bereiche.',
 };

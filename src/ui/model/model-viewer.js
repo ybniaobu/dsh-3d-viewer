@@ -503,7 +503,6 @@ function ModelViewer(props) {
           toneMapping: renderEffects.toneMapping,
           exposure: renderEffects.exposure,
           ssao: renderEffects.ssao,
-          bloom: renderEffects.bloom,
           textureMemoryBytes: memory.textureMemoryBytes,
           textureMaxDimension: memory.textureMaxDimension,
           onEnvironmentApplied: (id) => viewLifecycle.current?.onEnvironmentApplied?.(id),

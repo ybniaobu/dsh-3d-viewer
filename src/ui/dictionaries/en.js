@@ -153,6 +153,4 @@ export const en = {
   settingsExposureHelp: 'Adjusts final image brightness.',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: 'Adds depth around creases and contact areas.',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Adds a soft glow around bright areas.',
 };

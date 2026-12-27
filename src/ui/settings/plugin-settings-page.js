@@ -48,7 +48,6 @@ const FIELDS = Object.freeze([
   'toneMapping',
   'exposure',
   'ssao',
-  'bloom',
 ]);
 
 const QUALITY_LABEL_KEYS = Object.freeze({
@@ -684,20 +683,6 @@ function SettingsForm({ pluginConfigForm, t }) {
             disabled: readOnly,
             onChange: (value) => update({ ssao: value }),
           })),
-        h('div', { className: 'dsh3ds-row' },
-          h('div', { className: 'dsh3ds-copy' },
-            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-bloom' }, t('settingsBloom')),
-            h('p', { id: 'dsh3ds-bloom-help', className: 'dsh3ds-help' }, t('settingsBloomHelp'))),
-          h('button', {
-            type: 'button',
-            id: 'dsh3ds-bloom',
-            className: 'dsh3ds-switch',
-            role: 'switch',
-            'aria-checked': draft.bloom,
-            'aria-describedby': 'dsh3ds-bloom-help',
-            disabled: readOnly,
-            onClick: () => update({ bloom: !draft.bloom }),
-          }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true }))),
         h('div', { className: 'dsh3ds-reset-row', 'data-dsh3d-quality-reset': '' },
           h('button', {
             type: 'button',

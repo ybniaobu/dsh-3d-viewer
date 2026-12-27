@@ -153,6 +153,4 @@ export const ru = {
   settingsExposureHelp: 'Настраивает яркость итогового изображения.',
   settingsSsao: 'SSAO',
   settingsSsaoHelp: 'Добавляет глубину в складках и местах контакта.',
-  settingsBloom: 'Bloom',
-  settingsBloomHelp: 'Добавляет мягкое свечение вокруг ярких участков.',
 };

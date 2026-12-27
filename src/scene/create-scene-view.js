@@ -61,7 +61,6 @@ const CAMERA_VIEWS = Object.freeze({
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
  *   ssao?: 'auto' | 'off' | 'low' | 'medium' | 'high',
- *   bloom?: boolean,
  *   textureMemoryBytes?: number,
  *   textureMaxDimension?: number,
  *   onContextLost?: () => void,
@@ -90,7 +89,7 @@ const CAMERA_VIEWS = Object.freeze({
  *   warmup: () => Promise<void>,
  *   attachHost: (host: HTMLElement) => boolean,
  *   detachHost: () => void,
- *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string, bloom?: boolean }) => void,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => void,
  *   environmentReady: Promise<void>,
  *   dispose: () => void,
  * }} View controls.
@@ -240,7 +239,6 @@ export function createSceneView(host, object, stats, options = {}) {
     toneMapping: options.toneMapping,
     exposure: options.exposure,
     ssao: options.ssao,
-    bloom: options.bloom,
   });
   cleanups.push(() => post.dispose());
 
