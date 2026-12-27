@@ -21,7 +21,7 @@ import {
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
-} from './plugin-options.js';
+} from './config/plugin-options.js';
 
 /**
  * Configuration exposed on the Plugins page. Every field is volatile so

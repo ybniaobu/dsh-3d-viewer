@@ -11,7 +11,7 @@ import {
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
-} from '../../plugin-options.js';
+} from '../../config/plugin-options.js';
 
 export {
   CUSTOM_QUALITY_DEFAULTS,

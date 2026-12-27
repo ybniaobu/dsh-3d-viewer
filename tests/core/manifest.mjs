@@ -17,7 +17,10 @@ assert.ok(pkg.files.includes('dist/client.*.js'), 'format loader chunks must be 
 assert.ok(pkg.files.includes('THIRD_PARTY_NOTICES.md'), 'third-party notices must be packaged');
 // The Host route reads the HDRIs from the installed package, so they must ship.
 assert.ok(pkg.files.includes('assets/hdri'), 'HDRI files must be packaged for the host route');
-assert.ok(pkg.files.includes('plugin-options.js'), 'Host Config options must be packaged');
+assert.ok(
+  pkg.files.includes('config/plugin-options.js'),
+  'Host Config options must be packaged',
+);
 // Source, build tooling, and generated data are build-time inputs only.
 assert.ok(!pkg.files.includes('src'), 'source is not needed at runtime');
 assert.ok(!pkg.files.includes('scripts'), 'build scripts are not needed at runtime');

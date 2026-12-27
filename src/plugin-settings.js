@@ -1,4 +1,4 @@
-import { APPEARANCE_THEMES } from '../plugin-options.js';
+import { APPEARANCE_THEMES } from '../config/plugin-options.js';
 import { normalizeQualitySettings } from './scene/quality.js';
 
 /** DSH patch row id and configuration namespace owned by this bundle. */

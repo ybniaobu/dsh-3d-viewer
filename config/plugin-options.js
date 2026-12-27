@@ -1,7 +1,7 @@
 /**
  * Shared rendering-quality options for the Host Config schema and the browser
- * viewer. Kept at the package root because the Host entry imports it at runtime
- * and the published package does not include `src`.
+ * viewer. Kept in the published config directory so the Host entry can import
+ * it at runtime while the package still excludes `src`.
  */
 
 /** Supported rendering-quality selections, in settings order. */

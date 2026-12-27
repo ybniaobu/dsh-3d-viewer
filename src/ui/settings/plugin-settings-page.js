@@ -5,7 +5,7 @@ import {
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
 } from '../../scene/quality.js';
-import { APPEARANCE_THEMES } from '../../../plugin-options.js';
+import { APPEARANCE_THEMES } from '../../../config/plugin-options.js';
 import {
   DEFAULT_PLUGIN_SETTINGS,
   normalizePluginSettings,

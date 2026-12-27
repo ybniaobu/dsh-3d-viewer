@@ -12,7 +12,7 @@ import {
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
-} from '../../plugin-options.js';
+} from '../../config/plugin-options.js';
 
 assert.equal(SETTINGS_ENTRY_ID, 'dsh-3d-viewer');
 assert.deepEqual(QUALITY_MODES, ['auto', 'high', 'balanced', 'low', 'custom']);

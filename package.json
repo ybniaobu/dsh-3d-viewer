@@ -50,7 +50,7 @@
     "dist/client.js",
     "dist/client.*.js",
     "index.js",
-    "plugin-options.js",
+    "config/plugin-options.js",
     "cordis.patch.yml",
     "locale/*.json",
     "README.md",
