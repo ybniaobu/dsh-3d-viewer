@@ -5,7 +5,7 @@ import {
   textureWorkerCount,
 } from '../../src/core/workers/texture-worker-client.js';
 
-assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 8 }), 2);
+assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 8 }), 4);
 assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 4 }), 1);
 assert.equal(textureWorkerCount({ hardwareConcurrency: 4 }), 2);
 assert.equal(textureWorkerCount({}), 2);
@@ -15,7 +15,7 @@ const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 Object.defineProperty(globalThis, 'navigator', {
-  value: { hardwareConcurrency: 8, deviceMemory: 8 },
+  value: { hardwareConcurrency: 4, deviceMemory: 8 },
   configurable: true,
 });
 const workers = [];

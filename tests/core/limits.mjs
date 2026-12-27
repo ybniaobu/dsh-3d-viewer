@@ -95,6 +95,27 @@ assert.equal(
     .previewCacheBytes,
   0,
 );
+assert.deepEqual(
+  resolveMemoryBudgetProfile({
+    memoryBudgetMode: 'custom',
+    textureMemoryBudget: 4096,
+    textureResolutionLimit: 'auto',
+    previewCacheBudget: 'auto',
+    modelFileLimit: 'auto',
+    documentCacheBudget: 'auto',
+    textureWorkerCount: 0,
+  }, { deviceMemory: 8, hardwareConcurrency: 8 }),
+  {
+    mode: 'custom',
+    textureMemoryBytes: 4 * 1024 * 1024 * 1024,
+    textureMaxDimension: 0,
+    previewCacheBytes: 256 * 1024 * 1024,
+    modelFileBytes: 2048 * 1024 * 1024,
+    documentCacheBytes: 128 * 1024 * 1024,
+    textureWorkers: 4,
+  },
+  'custom auto options and concurrency must follow the high device tier',
+);
 
 const texture = new Texture();
 texture.image = { width: MAX_TEXTURE_DIMENSION + 1, height: 1 };

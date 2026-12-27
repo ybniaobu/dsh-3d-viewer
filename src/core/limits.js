@@ -91,7 +91,9 @@ export function autoPreviewCacheBytes(navigatorLike = globalThis.navigator) {
  * @returns {1 | 2} Worker count.
  */
 export function autoTextureWorkerCount(navigatorLike = globalThis.navigator) {
-  return memoryDeviceTier(navigatorLike) === 'low' ? 1 : 2;
+  const tier = memoryDeviceTier(navigatorLike);
+  if (tier === 'low') return 1;
+  return tier === 'high' ? 4 : 2;
 }
 
 /**
@@ -140,8 +142,20 @@ export function memoryPresetSettings(mode = 'auto', navigatorLike = globalThis.n
  */
 export function resolveMemoryBudgetProfile(value, navigatorLike = globalThis.navigator) {
   const normalized = normalizeMemoryBudgetSettings(value);
+  const autoSettings = memoryPresetSettings('auto', navigatorLike);
   const settings = normalized.memoryBudgetMode === 'custom'
-    ? normalized
+    ? {
+      ...normalized,
+      textureResolutionLimit: normalized.textureResolutionLimit === 'auto'
+        ? autoSettings.textureResolutionLimit
+        : normalized.textureResolutionLimit,
+      modelFileLimit: normalized.modelFileLimit === 'auto'
+        ? autoSettings.modelFileLimit
+        : normalized.modelFileLimit,
+      documentCacheBudget: normalized.documentCacheBudget === 'auto'
+        ? autoSettings.documentCacheBudget
+        : normalized.documentCacheBudget,
+    }
     : memoryPresetSettings(normalized.memoryBudgetMode, navigatorLike);
   const previewCacheBudget = settings.previewCacheBudget;
   return {
@@ -197,7 +211,7 @@ const MEMORY_BUDGET_PRESETS = Object.freeze({
     previewCacheBudget: 256,
     modelFileLimit: 2048,
     documentCacheBudget: 128,
-    textureWorkerCount: 2,
+    textureWorkerCount: 4,
   }),
 });
 

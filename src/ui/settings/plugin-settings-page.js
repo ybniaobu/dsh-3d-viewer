@@ -221,15 +221,19 @@ function SettingsForm({ pluginConfigForm, t }) {
     textureMemory: TEXTURE_MEMORY_BUDGETS.map((value) => h('option', { key: value, value },
       formatMegabytes(value))),
     textureResolution: TEXTURE_RESOLUTION_LIMITS.map((value) => h('option', { key: value, value },
-      value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`)),
+      value === 'auto'
+        ? t('settingsMemoryOptionAuto')
+        : value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`)),
     previewCache: PREVIEW_CACHE_BUDGETS.map((value) => h('option', { key: value, value },
       value === 'auto'
         ? t('settingsMemoryOptionAuto')
         : value === 'off' ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
     modelFile: MODEL_FILE_LIMITS.map((value) => h('option', { key: value, value },
-      formatMegabytes(value))),
+      value === 'auto' ? t('settingsMemoryOptionAuto') : formatMegabytes(value))),
     documentCache: DOCUMENT_CACHE_BUDGETS.map((value) => h('option', { key: value, value },
-      value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
+      value === 'auto'
+        ? t('settingsMemoryOptionAuto')
+        : value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
     textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => h('option', { key: value, value },
       value === 0 ? t('settingsMemoryOptionAuto') : String(value))),
   }), [t]);
@@ -427,7 +431,10 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsModelFileLimitHelp',
           'modelFile',
           draft.modelFileLimit,
-          (event) => update({ modelFileLimit: Number(event.target.value) }),
+          (event) => {
+            const value = event.target.value;
+            update({ modelFileLimit: value === 'auto' ? value : Number(value) });
+          },
         ),
         memoryRow(
           'document-cache',
@@ -435,7 +442,10 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsDocumentCacheBudgetHelp',
           'documentCache',
           draft.documentCacheBudget,
-          (event) => update({ documentCacheBudget: Number(event.target.value) }),
+          (event) => {
+            const value = event.target.value;
+            update({ documentCacheBudget: value === 'auto' ? value : Number(value) });
+          },
         ),
         h('h4', { className: 'dsh3ds-group-title' }, t('settingsTextureMemoryGroup')),
         memoryRow(
@@ -452,7 +462,10 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureResolutionLimitHelp',
           'textureResolution',
           draft.textureResolutionLimit,
-          (event) => update({ textureResolutionLimit: Number(event.target.value) }),
+          (event) => {
+            const value = event.target.value;
+            update({ textureResolutionLimit: value === 'auto' ? value : Number(value) });
+          },
         ),
         memoryRow(
           'preview-cache',

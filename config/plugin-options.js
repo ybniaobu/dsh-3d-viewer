@@ -28,17 +28,17 @@ export const MEMORY_BUDGET_MODES = Object.freeze(['auto', 'low', 'balanced', 'hi
 /** Aggregate decoded-texture budgets in MiB accepted by custom mode. */
 export const TEXTURE_MEMORY_BUDGETS = Object.freeze([512, 1024, 2048, 4096]);
 
-/** Maximum texture edge in pixels. Zero keeps the original texture size. */
-export const TEXTURE_RESOLUTION_LIMITS = Object.freeze([0, 8192, 4096, 2048, 1024]);
+/** Maximum texture edge in pixels. `auto` follows the device, zero keeps the original texture size. */
+export const TEXTURE_RESOLUTION_LIMITS = Object.freeze(['auto', 0, 8192, 4096, 2048, 1024]);
 
 /** Texture preview cache limits in MiB. `auto` follows device memory and `off` disables caching. */
 export const PREVIEW_CACHE_BUDGETS = Object.freeze(['auto', 'off', 64, 128, 256, 512]);
 
-/** Root model file size limits in MiB. */
-export const MODEL_FILE_LIMITS = Object.freeze([512, 1024, 2048]);
+/** Root model file size limits in MiB. `auto` follows the device. */
+export const MODEL_FILE_LIMITS = Object.freeze(['auto', 512, 1024, 2048]);
 
-/** Root model byte cache limits in MiB. Zero disables caching. */
-export const DOCUMENT_CACHE_BUDGETS = Object.freeze([0, 32, 64, 128]);
+/** Root model byte cache limits in MiB. `auto` follows the device and zero disables caching. */
+export const DOCUMENT_CACHE_BUDGETS = Object.freeze(['auto', 0, 32, 64, 128]);
 
 /** Parallel texture decode workers. Zero follows device capability. */
 export const TEXTURE_WORKER_COUNTS = Object.freeze([0, 1, 2, 3, 4]);

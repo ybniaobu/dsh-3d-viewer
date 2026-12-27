@@ -215,20 +215,20 @@ const modelFile = container.querySelector('#dsh3ds-model-file');
 const documentCache = container.querySelector('#dsh3ds-document-cache');
 const textureWorkers = container.querySelector('#dsh3ds-texture-workers');
 assert.deepEqual([...textureMemory.options].map((option) => option.value), ['512', '1024', '2048', '4096']);
-assert.deepEqual([...textureResolution.options].map((option) => option.value), ['0', '8192', '4096', '2048', '1024']);
+assert.deepEqual([...textureResolution.options].map((option) => option.value), ['auto', '0', '8192', '4096', '2048', '1024']);
 assert.deepEqual([...previewCache.options].map((option) => option.value), ['auto', 'off', '64', '128', '256', '512']);
-assert.deepEqual([...modelFile.options].map((option) => option.value), ['512', '1024', '2048']);
-assert.deepEqual([...documentCache.options].map((option) => option.value), ['0', '32', '64', '128']);
+assert.deepEqual([...modelFile.options].map((option) => option.value), ['auto', '512', '1024', '2048']);
+assert.deepEqual([...documentCache.options].map((option) => option.value), ['auto', '0', '32', '64', '128']);
 assert.deepEqual([...textureWorkers.options].map((option) => option.value), ['0', '1', '2', '3', '4']);
 await dispatchChange(textureMemory, '4096');
 assert.equal(calls.length, 8);
 assert.deepEqual(calls[7].operations, [
   { op: 'set', path: ['textureMemoryBudget'], value: 4096 },
 ]);
-await dispatchChange(textureResolution, '2048');
+await dispatchChange(textureResolution, 'auto');
 assert.equal(calls.length, 9);
 assert.deepEqual(calls[8].operations, [
-  { op: 'set', path: ['textureResolutionLimit'], value: 2048 },
+  { op: 'set', path: ['textureResolutionLimit'], value: 'auto' },
 ]);
 await dispatchChange(previewCache, 'off');
 assert.equal(calls.length, 10);
@@ -240,15 +240,15 @@ assert.equal(calls.length, 11);
 assert.deepEqual(calls[10].operations, [
   { op: 'set', path: ['previewCacheBudget'], value: 256 },
 ]);
-await dispatchChange(modelFile, '2048');
+await dispatchChange(modelFile, 'auto');
 assert.equal(calls.length, 12);
 assert.deepEqual(calls[11].operations, [
-  { op: 'set', path: ['modelFileLimit'], value: 2048 },
+  { op: 'set', path: ['modelFileLimit'], value: 'auto' },
 ]);
-await dispatchChange(documentCache, '0');
+await dispatchChange(documentCache, 'auto');
 assert.equal(calls.length, 13);
 assert.deepEqual(calls[12].operations, [
-  { op: 'set', path: ['documentCacheBudget'], value: 0 },
+  { op: 'set', path: ['documentCacheBudget'], value: 'auto' },
 ]);
 await dispatchChange(textureWorkers, '1');
 assert.equal(calls.length, 14);
@@ -263,10 +263,10 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   shadowMapSize: 4096,
   memoryBudgetMode: 'custom',
   textureMemoryBudget: 4096,
-  textureResolutionLimit: 2048,
+  textureResolutionLimit: 'auto',
   previewCacheBudget: 256,
-  modelFileLimit: 2048,
-  documentCacheBudget: 0,
+  modelFileLimit: 'auto',
+  documentCacheBudget: 'auto',
   textureWorkerCount: 1,
 }, 'leaving custom mode must preserve the saved custom values');
 

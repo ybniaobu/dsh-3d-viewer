@@ -8,7 +8,7 @@ const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 Object.defineProperty(globalThis, 'navigator', {
-  value: { hardwareConcurrency: 8, deviceMemory: 8 },
+  value: { hardwareConcurrency: 4, deviceMemory: 8 },
   configurable: true,
 });
 
