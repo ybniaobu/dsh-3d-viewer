@@ -58,6 +58,10 @@ const CAMERA_VIEWS = Object.freeze({
  *   renderQuality?: 'auto' | 'high' | 'balanced' | 'low' | 'custom',
  *   msaaSamples?: number,
  *   shadowMapSize?: number,
+ *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
+ *   exposure?: number,
+ *   ssao?: boolean,
+ *   bloom?: boolean,
  *   textureMemoryBytes?: number,
  *   textureMaxDimension?: number,
  *   onContextLost?: () => void,
@@ -115,6 +119,7 @@ export function createSceneView(host, object, stats, options = {}) {
   cleanups.push(() => rendererPool.release(poolEntry));
   try {
     configureViewerRenderer(renderer);
+    renderer.toneMappingExposure = options.exposure ?? 1;
 
   const canvas = renderer.domElement;
   canvas.className = 'dsh3dv-canvas';
@@ -226,6 +231,10 @@ export function createSceneView(host, object, stats, options = {}) {
     height: initialHeight,
     pixelRatio: initialPixelRatio,
     samples: quality.samples,
+    toneMapping: options.toneMapping,
+    exposure: options.exposure,
+    ssao: options.ssao,
+    bloom: options.bloom,
   });
   cleanups.push(() => post.dispose());
 

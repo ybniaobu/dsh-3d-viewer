@@ -19,15 +19,18 @@ import {
   CUSTOM_QUALITY_DEFAULTS,
   CUSTOM_MEMORY_DEFAULTS,
   DOCUMENT_CACHE_BUDGETS,
+  EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
   MSAA_OPTIONS,
   PREVIEW_CACHE_BUDGETS,
   QUALITY_MODES,
+  RENDER_EFFECT_DEFAULTS,
   SHADOW_MAP_SIZES,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
   TEXTURE_WORKER_COUNTS,
+  TONE_MAPPING_MODES,
 } from './plugin-options.js';
 
 /**
@@ -73,6 +76,22 @@ export const Config = Schema.object({
     .volatile(),
   memoryCustomTouched: Schema.boolean().default(false)
     .description('Whether the custom memory controls were edited by the user.')
+    .volatile(),
+  toneMapping: Schema.union([...TONE_MAPPING_MODES]).default(RENDER_EFFECT_DEFAULTS.toneMapping)
+    .description('Tone-mapping operator used for the final rendered image.')
+    .volatile(),
+  exposure: Schema.number()
+    .min(EXPOSURE_RANGE.min)
+    .max(EXPOSURE_RANGE.max)
+    .step(EXPOSURE_RANGE.step)
+    .default(RENDER_EFFECT_DEFAULTS.exposure)
+    .description('Exposure multiplier for the final rendered image.')
+    .volatile(),
+  ssao: Schema.boolean().default(RENDER_EFFECT_DEFAULTS.ssao)
+    .description('Screen-space ambient occlusion. Enabled by default.')
+    .volatile(),
+  bloom: Schema.boolean().default(RENDER_EFFECT_DEFAULTS.bloom)
+    .description('Bloom effect for bright areas. Disabled by default.')
     .volatile(),
 });
 

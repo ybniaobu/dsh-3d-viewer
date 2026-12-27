@@ -364,6 +364,10 @@ function ModelViewer(props) {
           renderQuality: pluginSettings.renderQuality,
           msaaSamples: pluginSettings.msaaSamples,
           shadowMapSize: pluginSettings.shadowMapSize,
+          toneMapping: pluginSettings.toneMapping,
+          exposure: pluginSettings.exposure,
+          ssao: pluginSettings.ssao,
+          bloom: pluginSettings.bloom,
           textureMemoryBytes: memory.textureMemoryBytes,
           textureMaxDimension: memory.textureMaxDimension,
           onEnvironmentApplied: (id) => {

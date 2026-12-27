@@ -9,12 +9,14 @@ import {
 import {
   APPEARANCE_THEMES,
   DOCUMENT_CACHE_BUDGETS,
+  EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
   PREVIEW_CACHE_BUDGETS,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
   TEXTURE_WORKER_COUNTS,
+  TONE_MAPPING_MODES,
 } from '../../../config/plugin-options.js';
 import { memoryPresetSettings } from '../../core/limits.js';
 import {
@@ -39,6 +41,10 @@ const FIELDS = Object.freeze([
   'documentCacheBudget',
   'textureWorkerCount',
   'memoryCustomTouched',
+  'toneMapping',
+  'exposure',
+  'ssao',
+  'bloom',
 ]);
 
 const QUALITY_LABEL_KEYS = Object.freeze({
@@ -63,6 +69,13 @@ const MEMORY_MODE_LABEL_KEYS = Object.freeze({
   custom: 'settingsMemoryModeCustom',
 });
 
+const TONE_MAPPING_LABEL_KEYS = Object.freeze({
+  aces: 'settingsToneMappingAces',
+  neutral: 'settingsToneMappingNeutral',
+  agx: 'settingsToneMappingAgx',
+  reinhard: 'settingsToneMappingReinhard',
+});
+
 function formatMegabytes(value) {
   return value >= 1024 ? `${value / 1024} GB` : `${value} MB`;
 }
@@ -83,11 +96,14 @@ const SETTINGS_CSS = `
 .dsh3ds-label{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh3ds-select{box-sizing:border-box;flex:0 0 180px;width:180px;height:34px;margin-left:auto;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
 .dsh3ds-select:hover{border-color:var(--dsw-alias-border-l2)}
-.dsh3ds-select:focus-visible,.dsh3ds-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3ds-select:focus-visible,.dsh3ds-range:focus-visible,.dsh3ds-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh3ds-help{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-advanced{display:flex;flex-direction:column;gap:15px;box-sizing:border-box;margin:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh3ds-advanced legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-group-title{margin:2px 0 -4px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.dsh3ds-range-control{display:flex;flex:0 0 180px;width:180px;align-items:center;gap:8px;margin-left:auto}
+.dsh3ds-range{flex:1 1 auto;min-width:0;width:auto;accent-color:var(--dsw-alias-brand-primary)}
+.dsh3ds-value{flex:none;min-width:38px;font-variant-numeric:tabular-nums;font-size:12px;text-align:right;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-switch{position:relative;flex:none;box-sizing:border-box;width:36px;height:20px;margin-left:auto;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-2);cursor:pointer}
 .dsh3ds-switch[aria-checked="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary)}
 .dsh3ds-switch-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-switch-thumb,#fff);box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .15s ease}
@@ -98,7 +114,7 @@ const SETTINGS_CSS = `
 .dsh3ds-reset:hover{border-color:var(--dsw-alias-border-l2)}
 .dsh3ds-reset:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh3ds-reset:disabled{opacity:.5;cursor:not-allowed}
-.dsh3ds-switch:disabled,.dsh3ds-select:disabled{opacity:.5;cursor:not-allowed}
+.dsh3ds-switch:disabled,.dsh3ds-select:disabled,.dsh3ds-range:disabled{opacity:.5;cursor:not-allowed}
 .dsh3ds-notice{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}
 .dsh3ds-state{padding:8px 0;font-size:13px;color:var(--dsw-alias-label-secondary)}
@@ -240,6 +256,8 @@ function SettingsForm({ pluginConfigForm, t }) {
         : value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
     textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => h('option', { key: value, value },
       value === 0 ? t('settingsMemoryOptionAuto') : String(value))),
+    toneMapping: TONE_MAPPING_MODES.map((mode) => h('option', { key: mode, value: mode },
+      t(TONE_MAPPING_LABEL_KEYS[mode]))),
   }), [t]);
   const [draft, setDraft] = React.useState(accepted);
   const [notice, setNotice] = React.useState(null);
@@ -517,6 +535,68 @@ function SettingsForm({ pluginConfigForm, t }) {
             }),
           }, t('settingsRestoreDeviceDefaults'))))
         : null,
+      h('fieldset', {
+        className: 'dsh3ds-advanced',
+        'data-dsh3d-effects': '',
+        disabled: readOnly,
+      },
+      h('legend', null, t('settingsPostEffectsTitle')),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-tone-mapping' }, t('settingsToneMapping')),
+          h('p', { id: 'dsh3ds-tone-mapping-help', className: 'dsh3ds-help' }, t('settingsToneMappingHelp'))),
+        h('select', {
+          id: 'dsh3ds-tone-mapping',
+          className: 'dsh3ds-select',
+          value: draft.toneMapping,
+          'aria-describedby': 'dsh3ds-tone-mapping-help',
+          onChange: (event) => update({ toneMapping: event.target.value }),
+        }, options.toneMapping)),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-exposure' }, t('settingsExposure')),
+          h('p', { id: 'dsh3ds-exposure-help', className: 'dsh3ds-help' }, t('settingsExposureHelp'))),
+        h('div', { className: 'dsh3ds-range-control' },
+          h('input', {
+            id: 'dsh3ds-exposure',
+            className: 'dsh3ds-range',
+            type: 'range',
+            min: EXPOSURE_RANGE.min,
+            max: EXPOSURE_RANGE.max,
+            step: EXPOSURE_RANGE.step,
+            value: draft.exposure,
+            'aria-describedby': 'dsh3ds-exposure-help',
+            onChange: (event) => update({ exposure: Number(event.target.value) }),
+          }),
+          h('output', { className: 'dsh3ds-value', htmlFor: 'dsh3ds-exposure' }, Number(draft.exposure).toFixed(2)))),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('div', { id: 'dsh3ds-ssao-label', className: 'dsh3ds-label' }, t('settingsSsao')),
+          h('p', { id: 'dsh3ds-ssao-help', className: 'dsh3ds-help' }, t('settingsSsaoHelp'))),
+        h('button', {
+          type: 'button',
+          className: 'dsh3ds-switch',
+          role: 'switch',
+          'aria-checked': draft.ssao,
+          'aria-labelledby': 'dsh3ds-ssao-label',
+          'aria-describedby': 'dsh3ds-ssao-help',
+          disabled: readOnly,
+          onClick: () => update({ ssao: !draft.ssao }),
+        }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true }))),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('div', { id: 'dsh3ds-bloom-label', className: 'dsh3ds-label' }, t('settingsBloom')),
+          h('p', { id: 'dsh3ds-bloom-help', className: 'dsh3ds-help' }, t('settingsBloomHelp'))),
+        h('button', {
+          type: 'button',
+          className: 'dsh3ds-switch',
+          role: 'switch',
+          'aria-checked': draft.bloom,
+          'aria-labelledby': 'dsh3ds-bloom-label',
+          'aria-describedby': 'dsh3ds-bloom-help',
+          disabled: readOnly,
+          onClick: () => update({ bloom: !draft.bloom }),
+        }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true })))),
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-theme' }, t('settingsAppearanceTheme')),

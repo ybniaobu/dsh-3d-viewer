@@ -52,3 +52,17 @@ export const CUSTOM_MEMORY_DEFAULTS = Object.freeze({
   documentCacheBudget: 64,
   textureWorkerCount: 2,
 });
+
+/** Tone-mapping operators available to the post-processing output pass. */
+export const TONE_MAPPING_MODES = Object.freeze(['aces', 'neutral', 'agx', 'reinhard']);
+
+/** Bounds for the final image exposure multiplier. */
+export const EXPOSURE_RANGE = Object.freeze({ min: 0.5, max: 2, step: 0.05 });
+
+/** Defaults for the always-on render effect settings. */
+export const RENDER_EFFECT_DEFAULTS = Object.freeze({
+  toneMapping: 'aces',
+  exposure: 1,
+  ssao: true,
+  bloom: false,
+});

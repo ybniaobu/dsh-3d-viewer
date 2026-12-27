@@ -36,4 +36,19 @@ assert.equal(renderer.getRenderTarget(), previous, 'target must be restored befo
 state.resolve();
 await pending;
 post.dispose();
+
+const effects = createPostProcessing({
+  renderer,
+  scene: new Scene(),
+  camera: new PerspectiveCamera(),
+  width: 640,
+  height: 360,
+  pixelRatio: 1,
+  ssao: false,
+  bloom: true,
+  toneMapping: 'agx',
+  exposure: 1.25,
+});
+assert.equal(typeof effects.render, 'function');
+effects.dispose();
 console.log('Post-processing warmup target verified.');

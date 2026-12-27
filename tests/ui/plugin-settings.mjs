@@ -152,7 +152,7 @@ const theme = container.querySelector('#dsh3ds-theme');
 assert.equal(theme.value, 'follow');
 assert.deepEqual([...theme.options].map((option) => option.value), ['follow', 'light', 'dark']);
 assert.equal(container.querySelector('[data-dsh3d-advanced]'), null);
-assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'true');
+assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').getAttribute('aria-checked'), 'true');
 assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button must be removed');
 
 await dispatchChange(quality, 'custom');
@@ -177,10 +177,10 @@ await dispatchChange(msaa, '8');
 await dispatchChange(shadow, '4096');
 await dispatchChange(theme, 'dark');
 await act(async () => {
-  container.querySelector('[role="switch"]').click();
+  container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'false');
+assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').getAttribute('aria-checked'), 'false');
 assert.equal(calls.length, 5, 'every quality and appearance edit must autosave');
 assert.equal(container.querySelector('.dsh3ds-actions'), null, 'successful autosave must not show a status area');
 
@@ -230,6 +230,10 @@ assert.deepEqual(saved, {
   documentCacheBudget: 'auto',
   textureWorkerCount: 1,
   memoryCustomTouched: true,
+  toneMapping: 'aces',
+  exposure: 1,
+  ssao: true,
+  bloom: false,
 }, 'leaving custom mode must preserve the saved custom values');
 
 const memoryReset = container.querySelector('[data-dsh3d-memory-advanced] .dsh3ds-reset');
@@ -271,6 +275,42 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   textureWorkerCount: 2,
   memoryCustomTouched: false,
 }, 'render quality reset must restore the device MSAA and shadow profile');
+
+const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
+const exposure = container.querySelector('#dsh3ds-exposure');
+const ssao = container.querySelector('[aria-labelledby="dsh3ds-ssao-label"]');
+const bloom = container.querySelector('[aria-labelledby="dsh3ds-bloom-label"]');
+assert.equal(toneMapping.value, 'aces');
+assert.deepEqual([...toneMapping.options].map((option) => option.value), ['aces', 'neutral', 'agx', 'reinhard']);
+assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
+assert.equal(exposure.value, '1');
+assert.equal(ssao.getAttribute('aria-checked'), 'true');
+assert.equal(bloom.getAttribute('aria-checked'), 'false');
+await dispatchChange(toneMapping, 'agx');
+await dispatchChange(exposure, '1.25', 'input');
+await act(async () => {
+  ssao.click();
+  bloom.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(calls.length, 21);
+assert.deepEqual(normalizePluginSettings(snapshot.value), {
+  ...saved,
+  renderQuality: 'custom',
+  msaaSamples: 4,
+  shadowMapSize: 1024,
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 128,
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 2,
+  memoryCustomTouched: false,
+  toneMapping: 'agx',
+  exposure: 1.25,
+  ssao: false,
+  bloom: true,
+}, 'image effect edits must autosave');
 
 await act(async () => {
   root.unmount();

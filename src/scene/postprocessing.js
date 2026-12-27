@@ -1,14 +1,24 @@
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
   Scene,
   ShaderMaterial,
+  Vector2,
 } from 'three';
 import { BLUE_NOISE_SIZE, createBlueNoiseTexture } from './blue-noise.js';
+
+const TONE_MAPPING_INDEX = Object.freeze({
+  aces: 0,
+  neutral: 1,
+  agx: 2,
+  reinhard: 3,
+});
 
 const POST_VERTEX_SHADER = `
 varying vec2 vUv;
@@ -24,6 +34,7 @@ uniform sampler2D tDiffuse;
 uniform sampler2D uBlueNoise;
 uniform float uExposure;
 uniform float uBlueNoiseScale;
+uniform float uToneMapping;
 
 varying vec2 vUv;
 
@@ -44,9 +55,75 @@ vec3 acesFilmic(vec3 color) {
     vec3(-0.53108, 1.10813, -0.07276),
     vec3(-0.07367, -0.00605, 1.07602)
   );
+  color *= uExposure / 0.6;
   color = ACESInputMat * color;
   color = RRTAndODTFit(color);
   color = ACESOutputMat * color;
+  return clamp(color, 0.0, 1.0);
+}
+
+vec3 reinhard(vec3 color) {
+  color *= uExposure;
+  return clamp(color / (vec3(1.0) + color), 0.0, 1.0);
+}
+
+vec3 neutral(vec3 color) {
+  const float StartCompression = 0.8 - 0.04;
+  const float Desaturation = 0.15;
+  color *= uExposure;
+  float x = min(color.r, min(color.g, color.b));
+  float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  color -= offset;
+  float peak = max(color.r, max(color.g, color.b));
+  if (peak < StartCompression) return color;
+  float d = 1.0 - StartCompression;
+  float newPeak = 1.0 - d * d / (peak + d - StartCompression);
+  color *= newPeak / peak;
+  float g = 1.0 - 1.0 / (Desaturation * (peak - newPeak) + 1.0);
+  return mix(color, vec3(newPeak), g);
+}
+
+vec3 agxDefaultContrastApprox(vec3 x) {
+  vec3 x2 = x * x;
+  vec3 x4 = x2 * x2;
+  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4
+    - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+
+vec3 agx(vec3 color) {
+  const mat3 LINEAR_REC2020_TO_LINEAR_SRGB = mat3(
+    vec3(1.6605, -0.1246, -0.0182),
+    vec3(-0.5876, 1.1329, -0.1006),
+    vec3(-0.0728, -0.0083, 1.1187)
+  );
+  const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mat3(
+    vec3(0.6274, 0.0691, 0.0164),
+    vec3(0.3293, 0.9195, 0.0880),
+    vec3(0.0433, 0.0113, 0.8956)
+  );
+  const mat3 AgXInsetMatrix = mat3(
+    vec3(0.856627153315983, 0.137318972929847, 0.11189821299995),
+    vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903),
+    vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859)
+  );
+  const mat3 AgXOutsetMatrix = mat3(
+    vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826),
+    vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294),
+    vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405)
+  );
+  const float AgxMinEv = -12.47393;
+  const float AgxMaxEv = 4.026069;
+  color *= uExposure;
+  color = LINEAR_SRGB_TO_LINEAR_REC2020 * color;
+  color = AgXInsetMatrix * color;
+  color = max(color, 1e-10);
+  color = log2(color);
+  color = (color - AgxMinEv) / (AgxMaxEv - AgxMinEv);
+  color = clamp(color, 0.0, 1.0);
+  color = agxDefaultContrastApprox(color);
+  color = AgXOutsetMatrix * color;
+  color = pow(max(vec3(0.0), color), vec3(2.2));
+  color = LINEAR_REC2020_TO_LINEAR_SRGB * color;
   return clamp(color, 0.0, 1.0);
 }
 
@@ -69,10 +146,12 @@ void main() {
   vec4 base = texture2D(tDiffuse, vUv);
   float alpha = clamp(base.a, 0.0, 1.0);
   vec3 linear = base.rgb / max(alpha, 1e-4);
-
-  linear *= uExposure;
-  linear = acesFilmic(linear);
-  vec3 color = sRGBTransferOETF(linear);
+  vec3 mapped;
+  if (uToneMapping < 0.5) mapped = acesFilmic(linear);
+  else if (uToneMapping < 1.5) mapped = neutral(linear);
+  else if (uToneMapping < 2.5) mapped = agx(linear);
+  else mapped = reinhard(linear);
+  vec3 color = sRGBTransferOETF(mapped);
 
   // Keep the canvas transparent so the themed host background shows through.
   // Dither only pixels that actually contain scene content.
@@ -100,6 +179,10 @@ warmupScene.add(warmupMesh);
  *   height: number,
  *   pixelRatio: number,
  *   samples?: number,
+ *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
+ *   exposure?: number,
+ *   ssao?: boolean,
+ *   bloom?: boolean,
  * }} options Renderer, scene, camera, initial surface size, and MSAA samples.
  * @returns {{
  *   render: (delta: number) => void,
@@ -117,6 +200,10 @@ export function createPostProcessing({
   height,
   pixelRatio,
   samples = 4,
+  toneMapping = 'aces',
+  exposure = 1,
+  ssao = true,
+  bloom = false,
 }) {
   const composer = new EffectComposer(renderer);
   const maxSamples = renderer.capabilities.maxSamples || 0;
@@ -137,8 +224,9 @@ export function createPostProcessing({
     uniforms: {
       tDiffuse: { value: null },
       uBlueNoise: { value: blueNoise },
-      uExposure: { value: renderer.toneMappingExposure },
+      uExposure: { value: Number.isFinite(exposure) ? exposure : 1 },
       uBlueNoiseScale: { value: 1 / BLUE_NOISE_SIZE },
+      uToneMapping: { value: TONE_MAPPING_INDEX[toneMapping] ?? 0 },
     },
     vertexShader: POST_VERTEX_SHADER,
     fragmentShader: POST_FRAGMENT_SHADER,
@@ -147,7 +235,32 @@ export function createPostProcessing({
   outputPass.renderToScreen = true;
 
   composer.addPass(renderPass);
+  let ssaoPass = null;
+  if (ssao) {
+    ssaoPass = new SSAOPass(
+      scene,
+      camera,
+      Math.max(1, Math.round(width * pixelRatio)),
+      Math.max(1, Math.round(height * pixelRatio)),
+      16,
+    );
+    composer.addPass(ssaoPass);
+  }
+  let bloomPass = null;
+  if (bloom) {
+    bloomPass = new UnrealBloomPass(
+      new Vector2(
+        Math.max(1, Math.round(width * pixelRatio)),
+        Math.max(1, Math.round(height * pixelRatio)),
+      ),
+      0.4,
+      0.4,
+      0.85,
+    );
+    composer.addPass(bloomPass);
+  }
   composer.addPass(outputPass);
+  composer.setSize(width, height);
 
   let currentWidth = width;
   let currentHeight = height;
@@ -210,6 +323,8 @@ export function createPostProcessing({
     outputPass.dispose();
     blueNoise.dispose();
     renderPass.dispose?.();
+    ssaoPass?.dispose?.();
+    bloomPass?.dispose?.();
   }
 
   return { render, setSize, compileScene, warmup, dispose };

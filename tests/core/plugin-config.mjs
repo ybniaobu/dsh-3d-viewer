@@ -9,10 +9,13 @@ import {
   APPEARANCE_THEMES,
   CUSTOM_MEMORY_DEFAULTS,
   CUSTOM_QUALITY_DEFAULTS,
+  EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MSAA_OPTIONS,
   QUALITY_MODES,
+  RENDER_EFFECT_DEFAULTS,
   SHADOW_MAP_SIZES,
+  TONE_MAPPING_MODES,
 } from '../../config/plugin-options.js';
 
 assert.equal(SETTINGS_ENTRY_ID, 'dsh-3d-viewer');
@@ -21,6 +24,8 @@ assert.deepEqual(APPEARANCE_THEMES, ['follow', 'light', 'dark']);
 assert.deepEqual(MEMORY_BUDGET_MODES, ['auto', 'low', 'balanced', 'high', 'custom']);
 assert.deepEqual(MSAA_OPTIONS, [0, 2, 4, 8]);
 assert.deepEqual(SHADOW_MAP_SIZES, [0, 512, 1024, 2048, 4096]);
+assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
+assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
 
 const defaults = Config({});
 assert.equal(defaults.renderQuality.get(), 'auto');
@@ -37,6 +42,10 @@ assert.equal(defaults.modelFileLimit.get(), CUSTOM_MEMORY_DEFAULTS.modelFileLimi
 assert.equal(defaults.documentCacheBudget.get(), CUSTOM_MEMORY_DEFAULTS.documentCacheBudget);
 assert.equal(defaults.textureWorkerCount.get(), CUSTOM_MEMORY_DEFAULTS.textureWorkerCount);
 assert.equal(defaults.memoryCustomTouched.get(), false);
+assert.equal(defaults.toneMapping.get(), RENDER_EFFECT_DEFAULTS.toneMapping);
+assert.equal(defaults.exposure.get(), RENDER_EFFECT_DEFAULTS.exposure);
+assert.equal(defaults.ssao.get(), true);
+assert.equal(defaults.bloom.get(), false);
 
 const configured = Config({
   renderQuality: 'custom',
@@ -52,6 +61,10 @@ const configured = Config({
   documentCacheBudget: 0,
   textureWorkerCount: 1,
   memoryCustomTouched: true,
+  toneMapping: 'agx',
+  exposure: 1.5,
+  ssao: false,
+  bloom: true,
 });
 assert.equal(configured.renderQuality.get(), 'custom');
 assert.equal(configured.appearanceTheme.get(), 'dark');
@@ -66,10 +79,14 @@ assert.equal(configured.modelFileLimit.get(), 2048);
 assert.equal(configured.documentCacheBudget.get(), 0);
 assert.equal(configured.textureWorkerCount.get(), 1);
 assert.equal(configured.memoryCustomTouched.get(), true);
+assert.equal(configured.toneMapping.get(), 'agx');
+assert.equal(configured.exposure.get(), 1.5);
+assert.equal(configured.ssao.get(), false);
+assert.equal(configured.bloom.get(), true);
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
-  13,
+  17,
   'every configurable field must be volatile so the DSH Settings form exposes it',
 );
 
@@ -86,6 +103,10 @@ for (const value of [
   { modelFileLimit: 900 },
   { documentCacheBudget: 16 },
   { textureWorkerCount: 5 },
+  { toneMapping: 'linear' },
+  { exposure: 0.4 },
+  { ssao: 'yes' },
+  { bloom: 1 },
 ]) {
   assert.throws(() => Config(value), undefined, `invalid config must be rejected: ${JSON.stringify(value)}`);
 }
@@ -108,6 +129,10 @@ assert.deepEqual(normalizePluginSettings({
   documentCacheBudget: 16,
   textureWorkerCount: 5,
   memoryCustomTouched: true,
+  toneMapping: 'reinhard',
+  exposure: 1.25,
+  ssao: false,
+  bloom: true,
 }), {
   renderQuality: 'custom',
   appearanceTheme: 'light',
@@ -122,6 +147,10 @@ assert.deepEqual(normalizePluginSettings({
   documentCacheBudget: CUSTOM_MEMORY_DEFAULTS.documentCacheBudget,
   textureWorkerCount: CUSTOM_MEMORY_DEFAULTS.textureWorkerCount,
   memoryCustomTouched: true,
+  toneMapping: 'reinhard',
+  exposure: 1.25,
+  ssao: false,
+  bloom: true,
 });
 
 console.log('DSH plugin configuration schema verified:', {

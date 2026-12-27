@@ -266,13 +266,13 @@ const SIZE_BUDGETS = Object.freeze({
   'client.locales.de.js': { raw: 8 * 1024, gzip: 4 * 1024 },
   'client.locales.es.js': { raw: 8 * 1024, gzip: 4 * 1024 },
   'client.locales.fr.js': { raw: 8 * 1024, gzip: 4 * 1024 },
-  'client.locales.ja.js': { raw: 12 * 1024, gzip: 5 * 1024 },
+  'client.locales.ja.js': { raw: 14 * 1024, gzip: 5 * 1024 },
   'client.locales.pt.js': { raw: 8 * 1024, gzip: 4 * 1024 },
-  'client.locales.ru.js': { raw: 20 * 1024, gzip: 6 * 1024 },
+  'client.locales.ru.js': { raw: 22 * 1024, gzip: 6 * 1024 },
 });
 const TOTAL_SIZE_BUDGET = Object.freeze({
   raw: Math.round(1.65 * 1024 * 1024),
-  gzip: 460 * 1024,
+  gzip: 475 * 1024,
 });
 
 const files = (await readdir(distDir)).filter((file) => file.endsWith('.js')).sort();

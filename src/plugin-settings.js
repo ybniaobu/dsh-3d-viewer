@@ -1,4 +1,9 @@
-import { APPEARANCE_THEMES } from '../config/plugin-options.js';
+import {
+  APPEARANCE_THEMES,
+  EXPOSURE_RANGE,
+  RENDER_EFFECT_DEFAULTS,
+  TONE_MAPPING_MODES,
+} from '../config/plugin-options.js';
 import { normalizeQualitySettings } from './scene/quality.js';
 import { MEMORY_BUDGET_FIELDS, normalizeMemoryBudgetSettings } from './core/limits.js';
 
@@ -11,6 +16,10 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
   ...normalizeMemoryBudgetSettings({}),
   appearanceTheme: 'follow',
   rememberAppearance: true,
+  toneMapping: RENDER_EFFECT_DEFAULTS.toneMapping,
+  exposure: RENDER_EFFECT_DEFAULTS.exposure,
+  ssao: RENDER_EFFECT_DEFAULTS.ssao,
+  bloom: RENDER_EFFECT_DEFAULTS.bloom,
 });
 
 /**
@@ -22,6 +31,15 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
  */
 export function normalizePluginSettings(value) {
   const source = value !== null && typeof value === 'object' ? value : {};
+  const requestedExposure = Number(source.exposure);
+  const exposure = Number.isFinite(requestedExposure)
+    ? Number((
+      Math.round(
+        Math.min(EXPOSURE_RANGE.max, Math.max(EXPOSURE_RANGE.min, requestedExposure))
+          / EXPOSURE_RANGE.step,
+      ) * EXPOSURE_RANGE.step
+    ).toFixed(2))
+    : RENDER_EFFECT_DEFAULTS.exposure;
   return {
     ...normalizeQualitySettings(source),
     ...normalizeMemoryBudgetSettings(source),
@@ -31,6 +49,12 @@ export function normalizePluginSettings(value) {
     rememberAppearance: typeof source.rememberAppearance === 'boolean'
       ? source.rememberAppearance
       : DEFAULT_PLUGIN_SETTINGS.rememberAppearance,
+    toneMapping: TONE_MAPPING_MODES.includes(source.toneMapping)
+      ? source.toneMapping
+      : RENDER_EFFECT_DEFAULTS.toneMapping,
+    exposure,
+    ssao: typeof source.ssao === 'boolean' ? source.ssao : RENDER_EFFECT_DEFAULTS.ssao,
+    bloom: typeof source.bloom === 'boolean' ? source.bloom : RENDER_EFFECT_DEFAULTS.bloom,
   };
 }
 
@@ -47,5 +71,9 @@ export function samePluginSettings(left, right) {
     && left.memoryBudgetMode === right.memoryBudgetMode
     && left.memoryCustomTouched === right.memoryCustomTouched
     && left.appearanceTheme === right.appearanceTheme
-    && left.rememberAppearance === right.rememberAppearance;
+    && left.rememberAppearance === right.rememberAppearance
+    && left.toneMapping === right.toneMapping
+    && left.exposure === right.exposure
+    && left.ssao === right.ssao
+    && left.bloom === right.bloom;
 }
