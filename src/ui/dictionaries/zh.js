@@ -88,7 +88,7 @@ export const zh = {
   settingsSaved: '已保存。',
   settingsSaveFailed: '保存设置失败。',
   settingsQuality: '渲染质量',
-  settingsQualityHelp: '控制模型预览的抗锯齿、阴影分辨率和后处理效果。MSAA 和阴影更改在下次打开模型预览时生效；后处理更改立即生效。',
+  settingsQualityHelp: '调整模型预览渲染质量参数',
   settingsQualityAuto: '自动（按设备性能）',
   settingsQualityHigh: '高质量',
   settingsQualityBalanced: '均衡',
