@@ -10,7 +10,11 @@ import {
   RGFormat,
   UnsignedByteType,
 } from 'three';
-import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../limits.js';
+import {
+  MAX_TEXTURE_BYTES,
+  assertTextureDimensions,
+  autoTextureWorkerCount,
+} from '../limits.js';
 import { assertTextureHeaderDimensions } from '../texture-header.js';
 import { asyncChunk } from '../chunk-require.js';
 
@@ -63,11 +67,21 @@ const state = getSharedState();
  * @returns {1 | 2} Worker count.
  */
 export function textureWorkerCount(navigatorLike = globalThis.navigator) {
-  const cores = Number(navigatorLike?.hardwareConcurrency);
-  const memory = Number(navigatorLike?.deviceMemory);
-  if (Number.isFinite(memory) && memory > 0 && memory <= 4) return 1;
-  if (Number.isFinite(cores) && cores > 0 && cores <= 4) return 1;
-  return MAX_WORKER_COUNT;
+  return autoTextureWorkerCount(navigatorLike);
+}
+
+/**
+ * Limit the shared texture worker pool for subsequent decodes. Zero restores
+ * automatic device selection.
+ *
+ * @param {number} count Requested worker count.
+ * @returns {void}
+ */
+export function configureTextureWorkerCount(count) {
+  const value = Number(count);
+  state.workerLimit = Number.isInteger(value) && value > 0
+    ? Math.min(value, MAX_WORKER_COUNT)
+    : 0;
 }
 
 /**
@@ -261,37 +275,72 @@ function createWorker(source) {
  *
  * @returns {Promise<Array<{ worker: Worker, url: string, pending: Set<number> }>>} Worker pool.
  */
-function ensureWorkerPool() {
-  if (state.workerPoolPromise !== null) return state.workerPoolPromise;
-  state.workerPoolPromise = (async () => {
+function desiredWorkerCount() {
+  return state.workerLimit > 0 ? state.workerLimit : textureWorkerCount();
+}
+
+async function createWorkers(workerSource, count) {
+  const created = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      created.push(createWorker(workerSource));
+    }
+    await Promise.all(created.map((entry) => entry.readyPromise));
+    return created;
+  } catch (error) {
+    for (const entry of created) {
+      entry.worker.terminate();
+      URL.revokeObjectURL(entry.url);
+    }
+    throw error;
+  }
+}
+
+async function growWorkerPool(desired) {
+  if (state.growPromise !== null && state.growPromise !== undefined) return state.growPromise;
+  state.growPromise = (async () => {
     if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
     const module = await asyncChunk(WORKER_CHUNK);
     if (typeof module.workerSource !== 'string') {
       throw new Error('The texture worker chunk is unavailable.');
     }
-    const created = [];
-    try {
-      const count = textureWorkerCount();
-      for (let index = 0; index < count; index += 1) {
-        created.push(createWorker(module.workerSource));
-      }
-      await Promise.all(created.map((entry) => entry.readyPromise));
-    } catch (error) {
-      for (const entry of created) {
-        entry.worker.terminate();
-        URL.revokeObjectURL(entry.url);
-      }
-      throw error;
-    }
-    state.workerPool = created;
+    const extra = await createWorkers(module.workerSource, Math.max(0, desired - state.workerPool.length));
+    state.workerPool.push(...extra);
     state.workerIndex = 0;
     return state.workerPool;
   })().catch((error) => {
-    state.workerPoolPromise = null;
-    state.workerPool = [];
     throw workerUnavailable(error);
+  }).finally(() => {
+    state.growPromise = null;
   });
-  return state.workerPoolPromise;
+  return state.growPromise;
+}
+
+function ensureWorkerPool() {
+  if (state.workerPoolPromise === null) {
+    state.workerPoolPromise = (async () => {
+      if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
+      const module = await asyncChunk(WORKER_CHUNK);
+      if (typeof module.workerSource !== 'string') {
+        throw new Error('The texture worker chunk is unavailable.');
+      }
+      const created = await createWorkers(module.workerSource, desiredWorkerCount());
+      state.workerPool = created;
+      state.workerIndex = 0;
+      return state.workerPool;
+    })().catch((error) => {
+      state.workerPoolPromise = null;
+      state.workerPool = [];
+      throw workerUnavailable(error);
+    });
+  }
+  return (async () => {
+    await state.workerPoolPromise;
+    const desired = desiredWorkerCount();
+    if (state.workerPool.length < desired) await growWorkerPool(desired);
+    if (state.workerPool.length === 0) throw workerUnavailable(new Error('No texture workers are available.'));
+    return state.workerPool.slice(0, desired);
+  })();
 }
 
 /**

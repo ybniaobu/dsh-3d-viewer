@@ -362,6 +362,8 @@ export function parseDaeBytes(data) {
  *   resourceAddress?: string,
  *   signal?: AbortSignal,
  *   onWarn?: (message: string) => void,
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
  * }} [options] Workspace reader, address, and cancellation.
  * @returns {Promise<{ object: import('three').Object3D, assets: object | null }>} Scene and asset controls.
  */
@@ -376,6 +378,8 @@ export async function loadDaeModel(data, options = {}) {
       }),
       signal: options.signal,
       onWarn,
+      textureMemoryBytes: options.textureMemoryBytes,
+      textureMaxDimension: options.textureMaxDimension,
     })
     : null;
   const loader = new ColladaLoader(assets?.manager ?? new LoadingManager());

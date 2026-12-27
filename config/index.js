@@ -17,9 +17,17 @@ import Schema from '@deepseek-ai/schemastery';
 import {
   APPEARANCE_THEMES,
   CUSTOM_QUALITY_DEFAULTS,
+  CUSTOM_MEMORY_DEFAULTS,
+  DOCUMENT_CACHE_BUDGETS,
+  MEMORY_BUDGET_MODES,
+  MODEL_FILE_LIMITS,
   MSAA_OPTIONS,
+  PREVIEW_CACHE_BUDGETS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
+  TEXTURE_MEMORY_BUDGETS,
+  TEXTURE_RESOLUTION_LIMITS,
+  TEXTURE_WORKER_COUNTS,
 } from './plugin-options.js';
 
 /**
@@ -41,6 +49,27 @@ export const Config = Schema.object({
     .volatile(),
   shadowMapSize: Schema.union([...SHADOW_MAP_SIZES]).default(CUSTOM_QUALITY_DEFAULTS.shadowMapSize)
     .description('Custom shadow-map edge in pixels. Zero disables shadows.')
+    .volatile(),
+  memoryBudgetMode: Schema.union([...MEMORY_BUDGET_MODES]).default('auto')
+    .description('Memory budget mode. Low, Balanced, and High apply fixed presets. Custom exposes individual budgets.')
+    .volatile(),
+  textureMemoryBudget: Schema.union([...TEXTURE_MEMORY_BUDGETS]).default(CUSTOM_MEMORY_DEFAULTS.textureMemoryBudget)
+    .description('Aggregate decoded texture memory budget in MiB for custom memory mode.')
+    .volatile(),
+  textureResolutionLimit: Schema.union([...TEXTURE_RESOLUTION_LIMITS]).default(CUSTOM_MEMORY_DEFAULTS.textureResolutionLimit)
+    .description('Maximum texture edge in pixels. Zero keeps the original texture size.')
+    .volatile(),
+  previewCacheBudget: Schema.union([...PREVIEW_CACHE_BUDGETS]).default(CUSTOM_MEMORY_DEFAULTS.previewCacheBudget)
+    .description('Texture preview cache limit in MiB. Auto follows device memory and off disables caching.')
+    .volatile(),
+  modelFileLimit: Schema.union([...MODEL_FILE_LIMITS]).default(CUSTOM_MEMORY_DEFAULTS.modelFileLimit)
+    .description('Maximum root model file size in MiB.')
+    .volatile(),
+  documentCacheBudget: Schema.union([...DOCUMENT_CACHE_BUDGETS]).default(CUSTOM_MEMORY_DEFAULTS.documentCacheBudget)
+    .description('Root model byte cache limit in MiB. Zero disables caching.')
+    .volatile(),
+  textureWorkerCount: Schema.union([...TEXTURE_WORKER_COUNTS]).default(CUSTOM_MEMORY_DEFAULTS.textureWorkerCount)
+    .description('Parallel texture decode workers. Zero follows device capability.')
     .volatile(),
 });
 

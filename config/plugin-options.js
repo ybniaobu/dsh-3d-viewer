@@ -21,3 +21,34 @@ export const CUSTOM_QUALITY_DEFAULTS = Object.freeze({
   msaaSamples: 2,
   shadowMapSize: 1024,
 });
+
+/** Memory-budget presets. `custom` reveals the individual budget controls. */
+export const MEMORY_BUDGET_MODES = Object.freeze(['auto', 'low', 'balanced', 'high', 'custom']);
+
+/** Aggregate decoded-texture budgets in MiB accepted by custom mode. */
+export const TEXTURE_MEMORY_BUDGETS = Object.freeze([512, 1024, 2048, 4096]);
+
+/** Maximum texture edge in pixels. Zero keeps the original texture size. */
+export const TEXTURE_RESOLUTION_LIMITS = Object.freeze([0, 8192, 4096, 2048, 1024]);
+
+/** Texture preview cache limits in MiB. `auto` follows device memory and `off` disables caching. */
+export const PREVIEW_CACHE_BUDGETS = Object.freeze(['auto', 'off', 64, 128, 256, 512]);
+
+/** Root model file size limits in MiB. */
+export const MODEL_FILE_LIMITS = Object.freeze([512, 1024, 2048]);
+
+/** Root model byte cache limits in MiB. Zero disables caching. */
+export const DOCUMENT_CACHE_BUDGETS = Object.freeze([0, 32, 64, 128]);
+
+/** Parallel texture decode workers. Zero follows device capability. */
+export const TEXTURE_WORKER_COUNTS = Object.freeze([0, 1, 2]);
+
+/** Fallback values for the memory-budget controls in custom mode. */
+export const CUSTOM_MEMORY_DEFAULTS = Object.freeze({
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 0,
+  previewCacheBudget: 'auto',
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 0,
+});

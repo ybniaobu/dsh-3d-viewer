@@ -243,6 +243,24 @@ assert.deepEqual(hostStatCalls, [
 ]);
 assert.deepEqual(hostReadCalls, hostStatCalls);
 
+clearDocumentBytesCache();
+const limitedAddress = 'dsh-resource://file/session/session-1/C:/workspace/models/limited.obj';
+const readsBeforeLimit = reads;
+const tooLarge = await readDocumentBytes(ctx, limitedAddress, controller.signal, { maxBytes: 4 });
+assert.equal(tooLarge.ok, false);
+assert.match(tooLarge.error.message, /preview limit/);
+assert.equal(reads, readsBeforeLimit, 'an oversized model must fail before its bytes are read');
+
+clearDocumentBytesCache();
+const uncachedAddress = 'dsh-resource://file/session/session-1/C:/workspace/models/uncached.obj';
+const readsBeforeUncached = reads;
+const uncachedFirst = await readDocumentBytes(ctx, uncachedAddress, controller.signal, { cacheBytes: 0 });
+const uncachedSecond = await readDocumentBytes(ctx, uncachedAddress, controller.signal, { cacheBytes: 0 });
+assert.equal(uncachedFirst.ok, true);
+assert.equal(uncachedSecond.ok, true);
+assert.equal(reads, readsBeforeUncached + 2, 'a zero cache budget must disable document caching');
+assert.equal(uncachedFirst.value.transferable, true);
+
 console.log('Document byte reader verified:', {
   bytes: first.value.data.byteLength,
   reads,

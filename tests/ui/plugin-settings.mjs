@@ -32,6 +32,7 @@ const { act } = React;
 const {
   PluginSettingsPage,
   buildSettingsOperations,
+  changeMemoryBudgetMode,
   changeQualityMode,
 } = await import('../../src/ui/settings/plugin-settings-page.js');
 const { DEFAULT_PLUGIN_SETTINGS, normalizePluginSettings } = await import('../../src/plugin-settings.js');
@@ -69,6 +70,8 @@ const backToHigh = changeQualityMode({
   shadowMapSize: 4096,
 }, 'high', baseline);
 assert.deepEqual(backToHigh, { ...baseline, renderQuality: 'high' });
+const customMemoryDraft = changeMemoryBudgetMode(baseline, 'custom', baseline);
+assert.deepEqual(customMemoryDraft, { ...baseline, memoryBudgetMode: 'custom' });
 
 let snapshot = {
   status: 'ready',
@@ -192,12 +195,75 @@ assert.equal(calls.length, 6);
 assert.deepEqual(calls[5].operations, [
   { op: 'set', path: ['renderQuality'], value: 'high' },
 ]);
+const memoryMode = container.querySelector('#dsh3ds-memory-mode');
+assert.equal(memoryMode.value, 'auto');
+assert.equal(container.querySelector('[data-dsh3d-memory-advanced]'), null);
+await dispatchChange(memoryMode, 'custom');
+assert.ok(container.querySelector('[data-dsh3d-memory-advanced]'));
+assert.equal(calls.length, 7);
+assert.deepEqual(calls[6].operations, [
+  { op: 'set', path: ['memoryBudgetMode'], value: 'custom' },
+]);
+const textureMemory = container.querySelector('#dsh3ds-texture-memory');
+const textureResolution = container.querySelector('#dsh3ds-texture-resolution');
+const previewCache = container.querySelector('#dsh3ds-preview-cache');
+const modelFile = container.querySelector('#dsh3ds-model-file');
+const documentCache = container.querySelector('#dsh3ds-document-cache');
+const textureWorkers = container.querySelector('#dsh3ds-texture-workers');
+assert.deepEqual([...textureMemory.options].map((option) => option.value), ['512', '1024', '2048', '4096']);
+assert.deepEqual([...textureResolution.options].map((option) => option.value), ['0', '8192', '4096', '2048', '1024']);
+assert.deepEqual([...previewCache.options].map((option) => option.value), ['auto', 'off', '64', '128', '256', '512']);
+assert.deepEqual([...modelFile.options].map((option) => option.value), ['512', '1024', '2048']);
+assert.deepEqual([...documentCache.options].map((option) => option.value), ['0', '32', '64', '128']);
+assert.deepEqual([...textureWorkers.options].map((option) => option.value), ['0', '1', '2']);
+await dispatchChange(textureMemory, '4096');
+assert.equal(calls.length, 8);
+assert.deepEqual(calls[7].operations, [
+  { op: 'set', path: ['textureMemoryBudget'], value: 4096 },
+]);
+await dispatchChange(textureResolution, '4096');
+assert.equal(calls.length, 9);
+assert.deepEqual(calls[8].operations, [
+  { op: 'set', path: ['textureResolutionLimit'], value: 4096 },
+]);
+await dispatchChange(previewCache, 'off');
+assert.equal(calls.length, 10);
+assert.deepEqual(calls[9].operations, [
+  { op: 'set', path: ['previewCacheBudget'], value: 'off' },
+]);
+await dispatchChange(previewCache, '256');
+assert.equal(calls.length, 11);
+assert.deepEqual(calls[10].operations, [
+  { op: 'set', path: ['previewCacheBudget'], value: 256 },
+]);
+await dispatchChange(modelFile, '2048');
+assert.equal(calls.length, 12);
+assert.deepEqual(calls[11].operations, [
+  { op: 'set', path: ['modelFileLimit'], value: 2048 },
+]);
+await dispatchChange(documentCache, '0');
+assert.equal(calls.length, 13);
+assert.deepEqual(calls[12].operations, [
+  { op: 'set', path: ['documentCacheBudget'], value: 0 },
+]);
+await dispatchChange(textureWorkers, '1');
+assert.equal(calls.length, 14);
+assert.deepEqual(calls[13].operations, [
+  { op: 'set', path: ['textureWorkerCount'], value: 1 },
+]);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   renderQuality: 'high',
   appearanceTheme: 'dark',
   rememberAppearance: false,
   msaaSamples: 8,
   shadowMapSize: 4096,
+  memoryBudgetMode: 'custom',
+  textureMemoryBudget: 4096,
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 256,
+  modelFileLimit: 2048,
+  documentCacheBudget: 0,
+  textureWorkerCount: 1,
 }, 'leaving custom mode must preserve the saved custom values');
 
 await act(async () => {

@@ -1,13 +1,15 @@
 import * as React from 'react';
 import { StatusOverlay } from '../chrome.js';
 import { en } from '../dictionaries/en.js';
+import { resolveMemoryBudgetProfile } from '../../core/limits.js';
+import { resizeTextureImage } from '../../core/texture-image.js';
 import {
   acquireCachedPreview,
   getCachedPreview,
-  previewCacheBudget,
   previewCacheKey,
   releaseCachedPreview,
   setCachedPreview,
+  trimTexturePreviewCache,
 } from './texture-preview-cache.js';
 import {
   contextFor,
@@ -124,10 +126,12 @@ function TextureViewer(props) {
   const loadBytesRef = React.useRef(typeof props.loadBytes === 'function' ? props.loadBytes : null);
   const addressRef = React.useRef(typeof props.resourceAddress === 'string' ? props.resourceAddress : null);
   const rendererRef = React.useRef(renderer);
+  const pluginSettingsRef = React.useRef(pluginSettings);
 
   loadBytesRef.current = typeof props.loadBytes === 'function' ? props.loadBytes : null;
   addressRef.current = typeof props.resourceAddress === 'string' ? props.resourceAddress : null;
   rendererRef.current = renderer;
+  pluginSettingsRef.current = pluginSettings;
 
   // High-frequency pan/zoom stays outside React state. Writing the transform
   // and zoom label directly avoids a new state object on every animation frame;
@@ -171,6 +175,10 @@ function TextureViewer(props) {
   React.useEffect(() => {
     const controller = new AbortController();
     let disposed = false;
+    const memory = resolveMemoryBudgetProfile(pluginSettingsRef.current);
+    const previewBudget = memory.previewCacheBytes;
+    const loadOptions = { cacheBytes: memory.documentCacheBytes };
+    trimTexturePreviewCache(previewBudget);
 
     const run = async () => {
       const cacheToken = (cacheTokenRef.current += 1);
@@ -227,7 +235,7 @@ function TextureViewer(props) {
             return null;
           }
           cacheKey = previewCacheKey(addressRef.current, version, format);
-          return acquireCachedPreview(cacheKey);
+          return acquireCachedPreview(cacheKey, previewBudget);
         };
         if (activeRenderer !== null && addressRef.current !== null) {
           version = await readTextureVersion({
@@ -235,6 +243,7 @@ function TextureViewer(props) {
             loadBytes: loadBytesRef.current,
             address: addressRef.current,
             signal: controller.signal,
+            loadOptions,
           });
           if (disposed || controller.signal.aborted) return;
           const cached = cachedForVersion();
@@ -254,6 +263,7 @@ function TextureViewer(props) {
           loadBytes: loadBytesRef.current,
           address: addressRef.current,
           signal: controller.signal,
+          loadOptions,
         });
         let cached = null;
         if (preparedVersion !== undefined && preparedVersion !== version) {
@@ -272,7 +282,7 @@ function TextureViewer(props) {
           format,
           bytes,
           controller.signal,
-          { transfer: transferable },
+          { transfer: transferable, workers: memory.textureWorkers },
         );
         if (disposed || controller.signal.aborted) {
           if (decoded.kind === 'raster') decoded.preview.image.close?.();
@@ -283,6 +293,13 @@ function TextureViewer(props) {
         if (decoded.kind === 'raster') {
           const preview = decoded.preview;
           try {
+            const limited = resizeTextureImage(preview.image, memory.textureMaxDimension);
+            if (limited.resized) {
+              preview.image.close?.();
+              preview.image = limited.image;
+              preview.width = limited.width;
+              preview.height = limited.height;
+            }
             bitmapOwnedRef.current = true;
             imageRef.current = preview.image;
             glPreviewRef.current = null;
@@ -292,7 +309,7 @@ function TextureViewer(props) {
             showReady(preview.width, preview.height, 8);
 
             if (cacheKey !== null
-              && preview.width * preview.height * 4 <= previewCacheBudget()) {
+              && preview.width * preview.height * 4 <= previewBudget) {
               scheduleIdle(async () => {
                 if (disposed || controller.signal.aborted || cacheTokenRef.current !== cacheToken) {
                   return;
@@ -319,7 +336,7 @@ function TextureViewer(props) {
                   bits: 8,
                   bytes: preview.width * preview.height * 4,
                   dispose: () => copy.close?.(),
-                });
+                }, previewBudget);
                 if (!retained) copy.close?.();
               });
             }
@@ -334,6 +351,11 @@ function TextureViewer(props) {
         const { texture, runtime } = decoded;
         let info;
         try {
+          const limited = resizeTextureImage(texture.image, memory.textureMaxDimension);
+          if (limited.resized) {
+            texture.image = limited.image;
+            texture.needsUpdate = true;
+          }
           info = drawTexture(canvasRef.current, texture, runtime);
         } finally {
           texture.dispose();
@@ -350,11 +372,11 @@ function TextureViewer(props) {
             width: info.width,
             height: info.height,
             bits: info.bits,
-          });
+          }, previewBudget);
         } else if (cacheKey !== null
           && info.image === undefined
           && info.width * info.height * 4 <= Math.min(
-            previewCacheBudget(),
+            previewBudget,
             MAX_GL_PREVIEW_CACHE_BYTES,
           )) {
           const capture = () => {
@@ -370,7 +392,7 @@ function TextureViewer(props) {
                 width: info.width,
                 height: info.height,
                 bits: info.bits,
-              });
+              }, previewBudget);
             } catch {
               // Cache capture is best-effort; the preview is already visible.
             }

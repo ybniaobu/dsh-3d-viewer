@@ -20,6 +20,7 @@ import {
   totalTextureBudget,
 } from '../../core/limits.js';
 import { decodeRasterPreview } from '../../core/raster.js';
+import { resizeTextureImage } from '../../core/texture-image.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
 import { textureFormatFromPath } from '../../core/texture-formats.js';
 import { readWithBasenameFallback, WHITE_PIXEL } from './read.js';
@@ -142,7 +143,8 @@ export class WorkspaceTextureLoader extends Loader {
     this.onLimit = options.onLimit;
     this.totalSourceBytes = 0;
     this.totalDecodedBytes = 0;
-    this.totalTextureBudget = totalTextureBudget();
+    this.totalTextureBudget = options.textureMemoryBytes ?? totalTextureBudget();
+    this.textureMaxDimension = options.textureMaxDimension ?? 0;
     this.prepareConcurrency = prepareConcurrency();
     this.activePrepares = 0;
     this.prepareQueue = [];
@@ -252,6 +254,11 @@ export class WorkspaceTextureLoader extends Loader {
             decoded.dispose();
             throw abortError('Texture loading was cancelled.');
           }
+          const limited = resizeTextureImage(decoded.image, this.textureMaxDimension);
+          if (limited.resized) {
+            decoded.image = limited.image;
+            decoded.needsUpdate = true;
+          }
           return { kind: 'data', texture: decoded };
         }
 
@@ -267,6 +274,11 @@ export class WorkspaceTextureLoader extends Loader {
           if (this.signal?.aborted === true || this.disposed?.() === true) {
             preview.image.close?.();
             throw abortError('Texture loading was cancelled.');
+          }
+          const limited = resizeTextureImage(preview.image, this.textureMaxDimension);
+          if (limited.resized) {
+            preview.image.close?.();
+            preview.image = limited.image;
           }
           validateDecodedTexture({ image: preview.image });
           return {
@@ -288,12 +300,13 @@ export class WorkspaceTextureLoader extends Loader {
         throw abortError('Texture loading was cancelled.');
       }
       validateDecodedTexture({ image });
+      const limited = resizeTextureImage(image, this.textureMaxDimension);
       if (blobUrl !== null) {
         Cache.remove(`image:${blobUrl}`);
         URL.revokeObjectURL(blobUrl);
         this.blobUrls.delete(blobUrl);
       }
-      return { kind: 'image', image };
+      return { kind: 'image', image: limited.image };
     } catch (error) {
       if (blobUrl !== null && this.blobUrls.has(blobUrl)) {
         Cache.remove(`image:${blobUrl}`);
@@ -368,6 +381,11 @@ export class WorkspaceTextureLoader extends Loader {
                 if (this.signal?.aborted === true || this.disposed?.() === true) {
                   preview.image.close?.();
                   throw abortError('Texture loading was cancelled.');
+                }
+                const limited = resizeTextureImage(preview.image, this.textureMaxDimension);
+                if (limited.resized) {
+                  preview.image.close?.();
+                  preview.image = limited.image;
                 }
                 return preview.image;
               })();

@@ -20,9 +20,15 @@ import {
   MAX_TEXTURE_PIXELS,
   MAX_TOTAL_TEXTURE_BYTES,
   assertTextureDimensions,
+  normalizeMemoryBudgetSettings,
+  resolveMemoryBudgetProfile,
   totalTextureBudget,
 } from '../../src/core/limits.js';
-import { collectModelStats, validateModelTextures } from '../../src/core/model.js';
+import {
+  collectModelStats,
+  limitModelTextureResolution,
+  validateModelTextures,
+} from '../../src/core/model.js';
 
 assert.doesNotThrow(() => assertTextureDimensions(1024, 1024));
 assert.doesNotThrow(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION, MAX_TEXTURE_DIMENSION));
@@ -34,6 +40,45 @@ assert.equal(MAX_TOTAL_TEXTURE_BYTES, 4 * 1024 * 1024 * 1024);
 assert.equal(totalTextureBudget({ deviceMemory: 4, hardwareConcurrency: 8 }), 1024 * 1024 * 1024);
 assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 4 }), 2 * 1024 * 1024 * 1024);
 assert.equal(totalTextureBudget({ deviceMemory: 8, hardwareConcurrency: 8 }), 4 * 1024 * 1024 * 1024);
+assert.deepEqual(normalizeMemoryBudgetSettings({
+  memoryBudgetMode: 'custom',
+  textureMemoryBudget: 1024,
+  textureResolutionLimit: 2048,
+  previewCacheBudget: 'off',
+  modelFileLimit: 2048,
+  documentCacheBudget: 0,
+  textureWorkerCount: 1,
+}), {
+  memoryBudgetMode: 'custom',
+  textureMemoryBudget: 1024,
+  textureResolutionLimit: 2048,
+  previewCacheBudget: 'off',
+  modelFileLimit: 2048,
+  documentCacheBudget: 0,
+  textureWorkerCount: 1,
+});
+assert.deepEqual(resolveMemoryBudgetProfile({ memoryBudgetMode: 'low' }, {}), {
+  mode: 'low',
+  textureMemoryBytes: 1024 * 1024 * 1024,
+  textureMaxDimension: 2048,
+  previewCacheBytes: 64 * 1024 * 1024,
+  modelFileBytes: 512 * 1024 * 1024,
+  documentCacheBytes: 32 * 1024 * 1024,
+  textureWorkers: 1,
+});
+assert.equal(
+  resolveMemoryBudgetProfile({
+    memoryBudgetMode: 'custom',
+    previewCacheBudget: 'auto',
+    textureWorkerCount: 0,
+  }, { deviceMemory: 8, hardwareConcurrency: 8 }).previewCacheBytes,
+  160 * 1024 * 1024,
+);
+assert.equal(
+  resolveMemoryBudgetProfile({ memoryBudgetMode: 'custom', previewCacheBudget: 'off' }, {})
+    .previewCacheBytes,
+  0,
+);
 
 const texture = new Texture();
 texture.image = { width: MAX_TEXTURE_DIMENSION + 1, height: 1 };
@@ -47,6 +92,25 @@ assert.throws(() => validateModelTextures(group), /edge limit/);
 
 texture.image = { width: 1024, height: 1024 };
 assert.doesNotThrow(() => validateModelTextures(group));
+
+const resizedTexture = new Texture();
+resizedTexture.image = { data: new Uint8Array(1024 * 512 * 4), width: 1024, height: 512 };
+const resizedMaterial = new MeshStandardMaterial();
+resizedMaterial.map = resizedTexture;
+const resizedGroup = new Group();
+resizedGroup.add(new Mesh(new BufferGeometry(), resizedMaterial));
+limitModelTextureResolution(resizedGroup, 256);
+assert.deepEqual(
+  [resizedTexture.image.width, resizedTexture.image.height],
+  [256, 128],
+  'texture resolution limits must preserve aspect ratio',
+);
+assert.equal(resizedTexture.image.data.byteLength, 256 * 128 * 4);
+resizedGroup.traverse((node) => {
+  node.geometry?.dispose();
+  node.material?.dispose();
+});
+resizedTexture.dispose();
 assert.throws(
   () => validateModelTextures(group, undefined, 1024 * 1024),
   /total budget/,

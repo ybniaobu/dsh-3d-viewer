@@ -5,9 +5,24 @@
  * A preview must still be allowed to open large production assets, while a
  * malformed file cannot exhaust the process without bound.
  */
+import {
+  CUSTOM_MEMORY_DEFAULTS,
+  DOCUMENT_CACHE_BUDGETS,
+  MEMORY_BUDGET_MODES,
+  MODEL_FILE_LIMITS,
+  PREVIEW_CACHE_BUDGETS,
+  TEXTURE_MEMORY_BUDGETS,
+  TEXTURE_RESOLUTION_LIMITS,
+  TEXTURE_WORKER_COUNTS,
+} from '../../config/plugin-options.js';
+
+const MEBIBYTE = 1024 * 1024;
 
 /** Largest root model file read into memory. 1 GiB. */
 export const MAX_MODEL_BYTES = 1 * 1024 * 1024 * 1024;
+
+/** Hard ceiling when the configurable model-file budget is raised to its high preset. */
+export const MAX_MODEL_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 
 /** Largest texture edge. */
 export const MAX_TEXTURE_DIMENSION = 16384;
@@ -47,6 +62,105 @@ export function totalTextureBudget(navigatorLike = globalThis.navigator) {
   return BALANCED_TOTAL_TEXTURE_BYTES;
 }
 
+/**
+ * Pick the automatic texture preview cache budget.
+ *
+ * @param {{ deviceMemory?: number }} [navigatorLike] Navigator-like capability source.
+ * @returns {number} Byte budget.
+ */
+export function autoPreviewCacheBytes(navigatorLike = globalThis.navigator) {
+  const memory = Number(navigatorLike?.deviceMemory);
+  return Number.isFinite(memory) && memory > 0 && memory <= 4
+    ? 64 * MEBIBYTE
+    : 160 * MEBIBYTE;
+}
+
+/**
+ * Pick the automatic texture decode worker count.
+ *
+ * @param {{ hardwareConcurrency?: number, deviceMemory?: number }} [navigatorLike] Navigator-like capability source.
+ * @returns {1 | 2} Worker count.
+ */
+export function autoTextureWorkerCount(navigatorLike = globalThis.navigator) {
+  const cores = Number(navigatorLike?.hardwareConcurrency);
+  const memory = Number(navigatorLike?.deviceMemory);
+  if (Number.isFinite(memory) && memory > 0 && memory <= 4) return 1;
+  if (Number.isFinite(cores) && cores > 0 && cores <= 4) return 1;
+  return 2;
+}
+
+/**
+ * Normalize the memory budget mode and its six custom controls.
+ *
+ * @param {unknown} value Partial or untrusted memory settings.
+ * @returns {{ memoryBudgetMode: 'auto' | 'low' | 'balanced' | 'high' | 'custom', textureMemoryBudget: number, textureResolutionLimit: number, previewCacheBudget: 'auto' | 'off' | number, modelFileLimit: number, documentCacheBudget: number, textureWorkerCount: number }} Normalized fields.
+ */
+export function normalizeMemoryBudgetSettings(value) {
+  const source = value !== null && typeof value === 'object' ? value : {};
+  const pick = (key, options) => (
+    options.includes(source[key]) ? source[key] : CUSTOM_MEMORY_DEFAULTS[key]
+  );
+  return {
+    memoryBudgetMode: MEMORY_BUDGET_MODES.includes(source.memoryBudgetMode)
+      ? source.memoryBudgetMode
+      : 'auto',
+    textureMemoryBudget: pick('textureMemoryBudget', TEXTURE_MEMORY_BUDGETS),
+    textureResolutionLimit: pick('textureResolutionLimit', TEXTURE_RESOLUTION_LIMITS),
+    previewCacheBudget: pick('previewCacheBudget', PREVIEW_CACHE_BUDGETS),
+    modelFileLimit: pick('modelFileLimit', MODEL_FILE_LIMITS),
+    documentCacheBudget: pick('documentCacheBudget', DOCUMENT_CACHE_BUDGETS),
+    textureWorkerCount: pick('textureWorkerCount', TEXTURE_WORKER_COUNTS),
+  };
+}
+
+/**
+ * Return the custom-control values for a named memory mode.
+ *
+ * @param {'auto' | 'low' | 'balanced' | 'high' | 'custom'} [mode] Memory mode.
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Device capability source.
+ * @returns {{ textureMemoryBudget: number, textureResolutionLimit: number, previewCacheBudget: 'auto' | 'off' | number, modelFileLimit: number, documentCacheBudget: number, textureWorkerCount: number }} Values shown after switching to custom.
+ */
+export function memoryPresetSettings(mode = 'auto', navigatorLike = globalThis.navigator) {
+  const preset = MEMORY_BUDGET_PRESETS[mode];
+  if (preset !== undefined) return { ...preset };
+  return {
+    textureMemoryBudget: Math.round(totalTextureBudget(navigatorLike) / MEBIBYTE),
+    textureResolutionLimit: 0,
+    previewCacheBudget: 'auto',
+    modelFileLimit: 1024,
+    documentCacheBudget: 64,
+    textureWorkerCount: 0,
+  };
+}
+
+/**
+ * Resolve a memory mode into effective runtime budgets.
+ *
+ * @param {unknown} value Partial or untrusted memory settings.
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Device capability source.
+ * @returns {{ mode: string, textureMemoryBytes: number, textureMaxDimension: number, previewCacheBytes: number, modelFileBytes: number, documentCacheBytes: number, textureWorkers: number }} Effective budgets.
+ */
+export function resolveMemoryBudgetProfile(value, navigatorLike = globalThis.navigator) {
+  const normalized = normalizeMemoryBudgetSettings(value);
+  const settings = normalized.memoryBudgetMode === 'custom'
+    ? normalized
+    : memoryPresetSettings(normalized.memoryBudgetMode, navigatorLike);
+  const previewCacheBudget = settings.previewCacheBudget;
+  return {
+    mode: normalized.memoryBudgetMode,
+    textureMemoryBytes: settings.textureMemoryBudget * MEBIBYTE,
+    textureMaxDimension: settings.textureResolutionLimit,
+    previewCacheBytes: previewCacheBudget === 'auto'
+      ? autoPreviewCacheBytes(navigatorLike)
+      : previewCacheBudget === 'off' ? 0 : previewCacheBudget * MEBIBYTE,
+    modelFileBytes: settings.modelFileLimit * MEBIBYTE,
+    documentCacheBytes: settings.documentCacheBudget * MEBIBYTE,
+    textureWorkers: settings.textureWorkerCount === 0
+      ? autoTextureWorkerCount(navigatorLike)
+      : settings.textureWorkerCount,
+  };
+}
+
 /** Aggregate external buffer/image source budget for one glTF/DAE document. */
 export const MAX_TOTAL_EXTERNAL_BYTES = 16 * 1024 * 1024 * 1024;
 
@@ -58,6 +172,43 @@ export const MAX_DAE_IMAGE_REFS = 4096;
 
 /** Largest number of external URI references discovered in one glTF file. */
 export const MAX_GLTF_URI_REFS = 4096;
+
+/** Individual memory-budget fields exposed in the custom memory mode. */
+export const MEMORY_BUDGET_FIELDS = Object.freeze([
+  'textureMemoryBudget',
+  'textureResolutionLimit',
+  'previewCacheBudget',
+  'modelFileLimit',
+  'documentCacheBudget',
+  'textureWorkerCount',
+]);
+
+const MEMORY_BUDGET_PRESETS = Object.freeze({
+  low: Object.freeze({
+    textureMemoryBudget: 1024,
+    textureResolutionLimit: 2048,
+    previewCacheBudget: 64,
+    modelFileLimit: 512,
+    documentCacheBudget: 32,
+    textureWorkerCount: 1,
+  }),
+  balanced: Object.freeze({
+    textureMemoryBudget: 2048,
+    textureResolutionLimit: 4096,
+    previewCacheBudget: 128,
+    modelFileLimit: 1024,
+    documentCacheBudget: 64,
+    textureWorkerCount: 2,
+  }),
+  high: Object.freeze({
+    textureMemoryBudget: 4096,
+    textureResolutionLimit: 0,
+    previewCacheBudget: 256,
+    modelFileLimit: 2048,
+    documentCacheBudget: 128,
+    textureWorkerCount: 2,
+  }),
+});
 
 /** Overall model/preview loading budget: 15 minutes. */
 export const MODEL_LOAD_TIMEOUT_MS = 15 * 60 * 1000;

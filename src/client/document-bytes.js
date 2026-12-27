@@ -1,5 +1,5 @@
 import { ABSOLUTE_PATH } from '../core/bytes.js';
-import { MAX_MODEL_BYTES, formatBytesLimit } from '../core/limits.js';
+import { MAX_MODEL_BYTES, MAX_MODEL_FILE_BYTES, formatBytesLimit } from '../core/limits.js';
 import { parseFileAddress } from '../loaders/workspace/read.js';
 
 // workspace-files caps a single byte window at 2 MiB. Root files are read in
@@ -26,9 +26,13 @@ function cacheDelete(key) {
  * @param {string} version File version.
  * @returns {Uint8Array | null} Cached bytes for this exact version.
  */
-function cacheGet(key, version) {
+function cacheGet(key, version, maxCacheBytes = READ_CACHE_BYTES) {
   const entry = readCache.get(key);
   if (entry === undefined) return null;
+  if (maxCacheBytes <= 0 || entry.data.byteLength > maxCacheBytes) {
+    cacheDelete(key);
+    return null;
+  }
   if (entry.version !== version) {
     cacheDelete(key);
     return null;
@@ -45,10 +49,10 @@ function cacheGet(key, version) {
  * @param {Uint8Array} data Complete bytes.
  * @returns {void}
  */
-function cacheSet(key, version, data) {
-  if (version === undefined || data.byteLength > READ_CACHE_BYTES) return;
+function cacheSet(key, version, data, maxCacheBytes = READ_CACHE_BYTES) {
+  if (version === undefined || maxCacheBytes <= 0 || data.byteLength > maxCacheBytes) return;
   cacheDelete(key);
-  while (readCacheBytes + data.byteLength > READ_CACHE_BYTES) {
+  while (readCacheBytes + data.byteLength > maxCacheBytes) {
     const oldest = readCache.keys().next().value;
     if (oldest === undefined) break;
     cacheDelete(oldest);
@@ -128,9 +132,9 @@ function changedFailure() {
  * @param {number} bytes Reported file size.
  * @returns {{ ok: false, error: { code: string, message: string } }} Size failure.
  */
-function tooLargeFailure(bytes) {
+function tooLargeFailure(bytes, maxBytes = MAX_MODEL_BYTES) {
   return failure(new Error(
-    `The model is ${formatBytesLimit(bytes)}; the preview limit is ${formatBytesLimit(MAX_MODEL_BYTES)}.`,
+    `The model is ${formatBytesLimit(bytes)}; the preview limit is ${formatBytesLimit(maxBytes)}.`,
   ));
 }
 
@@ -148,6 +152,7 @@ function tooLargeFailure(bytes) {
  * @param {{ data: Uint8Array, version: string | undefined }} [initial] Already-read first window.
  * @param {number} totalSize Complete file size.
  * @param {string} [expectedVersion] Version reported by the preceding stat.
+ * @param {number} [maxBytes] Largest accepted root file size.
  * @returns {Promise<object>} A complete-byte result shaped like `readBytes`.
  */
 async function readRanges(
@@ -159,11 +164,12 @@ async function readRanges(
   initial,
   totalSize,
   expectedVersion,
+  maxBytes = MAX_MODEL_BYTES,
 ) {
   if (!Number.isInteger(totalSize) || totalSize < 0) {
     return failure(new Error('The workspace reported an invalid file size.'));
   }
-  if (totalSize > MAX_MODEL_BYTES) return tooLargeFailure(totalSize);
+  if (totalSize > maxBytes) return tooLargeFailure(totalSize, maxBytes);
   const output = new Uint8Array(totalSize);
   let version = initial?.version ?? expectedVersion;
   let error = null;
@@ -247,13 +253,22 @@ async function readRanges(
  * @param {number} size Complete file size.
  * @param {AbortSignal} signal Cancellation signal.
  * @param {string} [expectedVersion] Version reported by the preceding stat.
+ * @param {number} [maxBytes] Largest accepted root file size.
  * @returns {Promise<object>} Complete-byte result.
  */
-function readBySize(workspaceFiles, sessionId, location, size, signal, expectedVersion) {
+function readBySize(
+  workspaceFiles,
+  sessionId,
+  location,
+  size,
+  signal,
+  expectedVersion,
+  maxBytes = MAX_MODEL_BYTES,
+) {
   if (!Number.isFinite(size) || size < 0) {
     return Promise.resolve(failure(new Error('The workspace reported an invalid file size.')));
   }
-  if (size > MAX_MODEL_BYTES) return Promise.resolve(tooLargeFailure(size));
+  if (size > maxBytes) return Promise.resolve(tooLargeFailure(size, maxBytes));
   const ranges = [];
   for (let offset = 0; offset < size; offset += READ_CHUNK_BYTES) {
     ranges.push({
@@ -270,6 +285,7 @@ function readBySize(workspaceFiles, sessionId, location, size, signal, expectedV
     undefined,
     size,
     expectedVersion,
+    maxBytes,
   );
 }
 
@@ -281,9 +297,16 @@ function readBySize(workspaceFiles, sessionId, location, size, signal, expectedV
  * @param {string} sessionId Session identity.
  * @param {{ path: string, hostId?: string }} location Host workspace location.
  * @param {AbortSignal} signal Cancellation signal.
+ * @param {number} [maxBytes] Largest accepted root file size.
  * @returns {Promise<object>} Complete-byte result.
  */
-async function readWithoutStat(workspaceFiles, sessionId, location, signal) {
+async function readWithoutStat(
+  workspaceFiles,
+  sessionId,
+  location,
+  signal,
+  maxBytes = MAX_MODEL_BYTES,
+) {
   const first = await readWindow(workspaceFiles, sessionId, location, 0, READ_CHUNK_BYTES, signal);
   if (first?.ok !== true) return first;
 
@@ -295,13 +318,13 @@ async function readWithoutStat(workspaceFiles, sessionId, location, signal) {
   if (value?.offset !== undefined && value.offset !== 0) {
     return failure(new Error('The workspace returned a byte window at the wrong offset.'));
   }
-  if (data.byteLength > MAX_MODEL_BYTES) return tooLargeFailure(data.byteLength);
+  if (data.byteLength > maxBytes) return tooLargeFailure(data.byteLength, maxBytes);
   if (value.eof) {
     return { ok: true, value: { data, version: value.version, bytes: data.byteLength } };
   }
 
   if (typeof value.bytes === 'number' && value.bytes >= data.byteLength) {
-    if (value.bytes > MAX_MODEL_BYTES) return tooLargeFailure(value.bytes);
+    if (value.bytes > maxBytes) return tooLargeFailure(value.bytes, maxBytes);
     const ranges = [];
     for (let offset = data.byteLength; offset < value.bytes; offset += READ_CHUNK_BYTES) {
       ranges.push({
@@ -312,7 +335,7 @@ async function readWithoutStat(workspaceFiles, sessionId, location, signal) {
     return readRanges(workspaceFiles, sessionId, location, ranges, signal, {
       data,
       version: value.version,
-    }, value.bytes);
+    }, value.bytes, undefined, maxBytes);
   }
 
   const chunks = [data];
@@ -332,8 +355,8 @@ async function readWithoutStat(workspaceFiles, sessionId, location, signal) {
     else if (result.value.version !== undefined && result.value.version !== version) {
       return changedFailure();
     }
-    if (offset + next.byteLength > MAX_MODEL_BYTES) {
-      return tooLargeFailure(offset + next.byteLength);
+    if (offset + next.byteLength > maxBytes) {
+      return tooLargeFailure(offset + next.byteLength, maxBytes);
     }
     chunks.push(next);
     if (result.value.eof) break;
@@ -355,10 +378,16 @@ async function readWithoutStat(workspaceFiles, sessionId, location, signal) {
  * @param {import('@deepseek-ai/cordis').Context} ctx Owning Client context.
  * @param {string} address Document resource address.
  * @param {AbortSignal} signal Cancellation signal for the tab.
- * @param {{ versionOnly?: boolean }} [options] Ask for a cheap version probe without reading bytes.
+ * @param {{ versionOnly?: boolean, maxBytes?: number, cacheBytes?: number }} [options] Version probe and root file/cache limits.
  * @returns {Promise<object>} Workspace `readBytes` result.
  */
 export async function readDocumentBytes(ctx, address, signal, options = {}) {
+  const maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0
+    ? Math.min(options.maxBytes, MAX_MODEL_FILE_BYTES)
+    : MAX_MODEL_BYTES;
+  const cacheBytes = Number.isFinite(options.cacheBytes) && options.cacheBytes >= 0
+    ? options.cacheBytes
+    : READ_CACHE_BYTES;
   const parsed = parseFileAddress(address);
   if (parsed === undefined) {
     return failure(new Error(`Not a session file address: ${String(address)}`));
@@ -424,11 +453,11 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
   }
 
   if (info?.version !== undefined) {
-    const cached = cacheGet(key, info.version);
+    const cached = cacheGet(key, info.version, cacheBytes);
     if (cached !== null) {
-      if (cached.byteLength > MAX_MODEL_BYTES) {
+      if (cached.byteLength > maxBytes) {
         cacheDelete(key);
-        return tooLargeFailure(cached.byteLength);
+        return tooLargeFailure(cached.byteLength, maxBytes);
       }
       return {
         ok: true,
@@ -442,14 +471,22 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
     }
   }
 
-  if (typeof info?.bytes === 'number' && info.bytes > MAX_MODEL_BYTES) {
-    return tooLargeFailure(info.bytes);
+  if (typeof info?.bytes === 'number' && info.bytes > maxBytes) {
+    return tooLargeFailure(info.bytes, maxBytes);
   }
 
   try {
     let result = info !== undefined && typeof info.bytes === 'number'
-      ? await readBySize(workspaceFiles, parsed.sessionId, location, info.bytes, signal, info.version)
-      : await readWithoutStat(workspaceFiles, parsed.sessionId, location, signal);
+      ? await readBySize(
+        workspaceFiles,
+        parsed.sessionId,
+        location,
+        info.bytes,
+        signal,
+        info.version,
+        maxBytes,
+      )
+      : await readWithoutStat(workspaceFiles, parsed.sessionId, location, signal, maxBytes);
 
     if (result?.ok === true
       && info?.version !== undefined
@@ -462,8 +499,9 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
     }
     if (result?.ok === true && typeof result.value?.data?.byteLength === 'number') {
       const retained = result.value?.version !== undefined
-        && result.value.data.byteLength <= READ_CACHE_BYTES;
-      if (retained) cacheSet(key, result.value.version, result.value.data);
+        && cacheBytes > 0
+        && result.value.data.byteLength <= cacheBytes;
+      if (retained) cacheSet(key, result.value.version, result.value.data, cacheBytes);
       result = {
         ...result,
         value: { ...result.value, transferable: !retained },

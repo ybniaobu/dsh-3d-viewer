@@ -1,7 +1,11 @@
 import * as React from 'react';
 import { toBytes } from '../../core/bytes.js';
 import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
-import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
+import {
+  MODEL_LOAD_TIMEOUT_MS,
+  formatBytesLimit,
+  resolveMemoryBudgetProfile,
+} from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
 import { en } from '../dictionaries/en.js';
 import { ViewerSurface } from './viewer-surface.js';
@@ -174,11 +178,13 @@ function ModelViewer(props) {
     const timeoutSeconds = Math.round(MODEL_LOAD_TIMEOUT_MS / 1000);
     const controller = new AbortController();
     const runtimePromise = loadViewerRuntime();
+    const memory = resolveMemoryBudgetProfile(pluginSettingsRef.current?.());
 
     // Start the format chunk and the HDRI fetch as soon as the shared runtime
     // is available, while the root file is still being read.
     void runtimePromise.then((api) => {
       if (disposed) return;
+      api.configureTextureWorkerCount?.(memory.textureWorkers);
       api.preloadModelFormat(format);
       api.prefetchEnvironment(settingsRef.current.environment);
     }).catch(() => {});
@@ -267,7 +273,10 @@ function ModelViewer(props) {
               throw new ViewerError('parse', 'The preview supplied no binary model content.');
             }
 
-            const result = await loadBytes(address, controller.signal);
+            const result = await loadBytes(address, controller.signal, {
+              maxBytes: memory.modelFileBytes,
+              cacheBytes: memory.documentCacheBytes,
+            });
             if (disposed || controller.signal.aborted) return;
             if (result?.ok !== true) {
               throw new ViewerError('parse', result?.error?.message ?? 'The model file could not be read.');
@@ -286,10 +295,10 @@ function ModelViewer(props) {
           }
 
           bytesSize = byteLengthOf(bytes);
-          if (bytesSize !== null && bytesSize > MAX_MODEL_BYTES) {
+          if (bytesSize !== null && bytesSize > memory.modelFileBytes) {
             throw new ViewerError(
               'parse',
-              `The model is ${formatBytesLimit(bytesSize)}; the preview limit is ${formatBytesLimit(MAX_MODEL_BYTES)}.`,
+              `The model is ${formatBytesLimit(bytesSize)}; the preview limit is ${formatBytesLimit(memory.modelFileBytes)}.`,
             );
           }
 
@@ -301,6 +310,8 @@ function ModelViewer(props) {
             resourceAddress: addressRef.current ?? undefined,
             readWorkspaceFile: readerRef.current ?? undefined,
             signal: controller.signal,
+            textureMemoryBytes: memory.textureMemoryBytes,
+            textureMaxDimension: memory.textureMaxDimension,
           });
         } catch (error) {
           if (disposed || controller.signal.aborted) return;
@@ -353,6 +364,8 @@ function ModelViewer(props) {
           renderQuality: pluginSettings.renderQuality,
           msaaSamples: pluginSettings.msaaSamples,
           shadowMapSize: pluginSettings.shadowMapSize,
+          textureMemoryBytes: memory.textureMemoryBytes,
+          textureMaxDimension: memory.textureMaxDimension,
           onEnvironmentApplied: (id) => {
             if (!disposed && settingsRef.current.environment === id) {
               setEnvironmentFailure(null);

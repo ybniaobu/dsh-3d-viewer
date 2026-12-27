@@ -1,5 +1,5 @@
-const HIGH_MEMORY_BUDGET = 160 * 1024 * 1024;
-const LOW_MEMORY_BUDGET = 64 * 1024 * 1024;
+import { autoPreviewCacheBytes } from '../../core/limits.js';
+
 const MAX_ENTRIES = 4;
 
 const entries = new Map();
@@ -24,10 +24,7 @@ function releaseIfUnused(preview) {
  * @returns {number} Byte budget.
  */
 export function previewCacheBudget(navigatorLike = globalThis.navigator) {
-  const memory = Number(navigatorLike?.deviceMemory);
-  return Number.isFinite(memory) && memory > 0 && memory <= 4
-    ? LOW_MEMORY_BUDGET
-    : HIGH_MEMORY_BUDGET;
+  return autoPreviewCacheBytes(navigatorLike);
 }
 
 /**
@@ -57,9 +54,10 @@ function previewBytes(preview) {
  * @param {string} key Cache key.
  * @returns {{ image: ImageData | ImageBitmap, width: number, height: number, bits: number, bytes?: number, dispose?: () => void } | null} Cached preview.
  */
-export function getCachedPreview(key) {
+export function getCachedPreview(key, budget = previewCacheBudget()) {
   const entry = entries.get(key);
   if (entry === undefined) return null;
+  if (budget <= 0 || previewBytes(entry) > budget) return null;
   // Refresh the LRU order.
   entries.delete(key);
   entries.set(key, entry);
@@ -74,9 +72,10 @@ export function getCachedPreview(key) {
  * @param {string} key Cache key.
  * @returns {object | null} Leased preview, or null when absent.
  */
-export function acquireCachedPreview(key) {
+export function acquireCachedPreview(key, budget = previewCacheBudget()) {
   const preview = entries.get(key);
   if (preview === undefined) return null;
+  if (budget <= 0 || previewBytes(preview) > budget) return null;
   entries.delete(key);
   entries.set(key, preview);
   leases.set(preview, (leases.get(preview) ?? 0) + 1);
@@ -108,9 +107,13 @@ export function releaseCachedPreview(preview) {
  * @param {{ image: ImageData | ImageBitmap, width: number, height: number, bits: number, bytes?: number, dispose?: () => void }} preview Preview result.
  * @returns {boolean} Whether the preview was retained.
  */
-export function setCachedPreview(key, preview) {
+export function setCachedPreview(key, preview, budget = previewCacheBudget()) {
   const size = previewBytes(preview);
-  if (!Number.isFinite(size) || size <= 0 || size > previewCacheBudget()) return false;
+  if (budget <= 0) {
+    clearTexturePreviewCache();
+    return false;
+  }
+  if (!Number.isFinite(size) || size <= 0 || size > budget) return false;
 
   const previous = entries.get(key);
   if (previous !== undefined) {
@@ -120,7 +123,7 @@ export function setCachedPreview(key, preview) {
     releaseIfUnused(previous);
   }
 
-  while (entries.size > 0 && (entries.size >= MAX_ENTRIES || cachedBytes + size > previewCacheBudget())) {
+  while (entries.size > 0 && (entries.size >= MAX_ENTRIES || cachedBytes + size > budget)) {
     const oldestKey = entries.keys().next().value;
     const oldest = entries.get(oldestKey);
     entries.delete(oldestKey);
@@ -133,6 +136,27 @@ export function setCachedPreview(key, preview) {
   retained.add(preview);
   cachedBytes += size;
   return true;
+}
+
+/**
+ * Evict least-recently-used entries until the cache fits the requested budget.
+ *
+ * @param {number} [budget] Byte budget. Zero or less clears the cache.
+ * @returns {void}
+ */
+export function trimTexturePreviewCache(budget = previewCacheBudget()) {
+  if (budget <= 0) {
+    clearTexturePreviewCache();
+    return;
+  }
+  while (entries.size > 0 && (entries.size > MAX_ENTRIES || cachedBytes > budget)) {
+    const oldestKey = entries.keys().next().value;
+    const oldest = entries.get(oldestKey);
+    entries.delete(oldestKey);
+    cachedBytes -= previewBytes(oldest);
+    retained.delete(oldest);
+    releaseIfUnused(oldest);
+  }
 }
 
 /** Release every cached texture preview, for example when the plugin deactivates. */

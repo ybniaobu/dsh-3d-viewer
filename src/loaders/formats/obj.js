@@ -97,6 +97,8 @@ function combineAssetControllers(libraries) {
  *   resourceAddress: string,
  *   signal?: AbortSignal,
  *   onWarn: (message: string) => void,
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
  * }} options Workspace reader and diagnostics.
  * @returns {Promise<{ materials: object, assets: object } | null>} Combined materials and asset loader.
  */
@@ -137,6 +139,8 @@ async function loadObjMaterials(text, options) {
         }),
         signal: options.signal,
         onWarn: options.onWarn,
+        textureMemoryBytes: options.textureMemoryBytes,
+        textureMaxDimension: options.textureMaxDimension,
       });
 
       const loader = new MTLLoader(assets.manager);
@@ -203,6 +207,8 @@ export function parseObjBytes(data) {
  *   resourceAddress?: string,
  *   signal?: AbortSignal,
  *   onWarn?: (message: string) => void,
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
  * }} [options] Workspace reader, address, and cancellation.
  * @returns {Promise<{ object: import('three').Object3D, assets: object | null }>} Scene and asset controls.
  */
@@ -218,6 +224,8 @@ export async function loadObjModel(data, options = {}) {
       resourceAddress: options.resourceAddress,
       signal: options.signal,
       onWarn,
+      textureMemoryBytes: options.textureMemoryBytes,
+      textureMaxDimension: options.textureMaxDimension,
     });
     materials = loaded?.materials ?? null;
     assets = loaded?.assets ?? null;

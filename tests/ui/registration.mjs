@@ -35,6 +35,13 @@ const pluginSettings = {
   rememberAppearance: false,
   msaaSamples: 4,
   shadowMapSize: 4096,
+  memoryBudgetMode: 'auto',
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 0,
+  previewCacheBudget: 'auto',
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 0,
 };
 const settingsListeners = new Set();
 const pluginConfigForm = {

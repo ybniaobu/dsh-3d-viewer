@@ -30,6 +30,9 @@ let createdView = 0;
 let disposedView = 0;
 let painted = 0;
 let deferredVertexCalls = 0;
+const workerLimits = [];
+const loadOptions = [];
+const viewOptions = [];
 
 const fakeView = {
   animations: [],
@@ -54,9 +57,11 @@ const fakeView = {
 };
 
 const fakeRuntime = {
+  configureTextureWorkerCount: (count) => { workerLimits.push(count); },
   preloadModelFormat: () => {},
   prefetchEnvironment: () => {},
-  async loadModelBytes() {
+  async loadModelBytes(_data, _format, options) {
+    loadOptions.push(options);
     if (runtimeState.fail !== null) throw runtimeState.fail;
     return { object: {}, assets: null };
   },
@@ -71,7 +76,8 @@ const fakeRuntime = {
     center: { x: 0.5, y: 0.5, z: 0.5 },
     maxDimension: 1,
   }),
-  createSceneView: () => {
+  createSceneView: (_host, _object, _stats, options) => {
+    viewOptions.push(options);
     createdView += 1;
     return fakeView;
   },
@@ -94,11 +100,20 @@ const ReactDOM = await import('react-dom/client');
 const { act } = React;
 const { FbxViewer } = await import('../../src/ui/model/model-viewer.js');
 
-function makeProps() {
+function makeProps(extra = {}) {
   return {
     content: { kind: 'bytes', data: new Uint8Array([1, 2, 3]) },
+    getPluginSettings: () => ({
+      memoryBudgetMode: 'custom',
+      textureMemoryBudget: 1024,
+      textureResolutionLimit: 2048,
+      modelFileLimit: 512,
+      documentCacheBudget: 0,
+      textureWorkerCount: 1,
+    }),
     t: undefined,
     fallbackT: undefined,
+    ...extra,
   };
 }
 
@@ -122,6 +137,11 @@ await flush();
 assert.equal(createdView, 1, 'the effect should create exactly one scene view');
 assert.equal(painted, 1, 'the first frame should be painted once');
 assert.equal(deferredVertexCalls, 0, 'the HUD must not change vertices after the first frame');
+assert.equal(workerLimits[0], 1);
+assert.equal(loadOptions[0].textureMemoryBytes, 1024 * 1024 * 1024);
+assert.equal(loadOptions[0].textureMaxDimension, 2048);
+assert.equal(viewOptions[0].textureMemoryBytes, 1024 * 1024 * 1024);
+assert.equal(viewOptions[0].textureMaxDimension, 2048);
 assert.ok(container.querySelector('[data-dsh3d-viewer]'), 'the viewer root must render');
 assert.ok(container.querySelector('.dsh3dv-stats'), 'the ready HUD must render');
 
@@ -149,6 +169,31 @@ await act(async () => {
   errorRoot.unmount();
 });
 assert.ok(createdView === 1, 'a failed load must not create a scene view');
+
+const rendererLoads = [];
+const rendererContainer = document.createElement('div');
+document.body.append(rendererContainer);
+const rendererRoot = ReactDOM.createRoot(rendererContainer);
+await act(async () => {
+  rendererRoot.render(React.createElement(FbxViewer, makeProps({
+    content: { kind: 'renderer', revision: 1 },
+    resourceAddress: 'dsh-resource://file/session/s1/C:/workspace/model.fbx',
+    loadBytes: async (_address, _signal, options) => {
+      rendererLoads.push(options);
+      return { ok: true, value: { data: new Uint8Array([1, 2, 3]), version: 'v1' } };
+    },
+  })));
+});
+await flush();
+await flush();
+assert.deepEqual(rendererLoads[0], {
+  maxBytes: 512 * 1024 * 1024,
+  cacheBytes: 0,
+});
+await act(async () => {
+  rendererRoot.unmount();
+});
+rendererContainer.remove();
 
 console.log('Model viewer effect verified:', {
   createdView,

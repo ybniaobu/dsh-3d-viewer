@@ -6,6 +6,7 @@ import {
   assertTextureDimensions,
   totalTextureBudget,
 } from './limits.js';
+import { resizeTextureImage } from './texture-image.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
@@ -456,6 +457,42 @@ export function collectMaterialTextures(material, textures) {
 }
 
 /**
+ * Collect every texture referenced by materials in one model graph.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @returns {Set<object>} Unique textures.
+ */
+function collectModelTextures(root) {
+  const materials = new Set();
+  const textures = new Set();
+  root.traverse((node) => {
+    if (node.material !== undefined && node.material !== null) {
+      collectMaterials(node.material, materials);
+    }
+  });
+  for (const material of materials) collectMaterialTextures(material, textures);
+  return textures;
+}
+
+/**
+ * Shrink oversized model textures before GPU upload.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @param {number} maxEdge Maximum edge in pixels. Zero keeps original dimensions.
+ * @returns {void}
+ */
+export function limitModelTextureResolution(root, maxEdge) {
+  if (!(maxEdge > 0)) return;
+  for (const texture of collectModelTextures(root)) {
+    if (texture.isCompressedTexture === true) continue;
+    const limited = resizeTextureImage(texture.image, maxEdge);
+    if (!limited.resized) continue;
+    texture.image = limited.image;
+    texture.needsUpdate = true;
+  }
+}
+
+/**
  * Reject textures that exceed the decoded resource ceiling.
  *
  * The loaders already wait for every texture, so image dimensions and raw
@@ -471,20 +508,7 @@ export function validateModelTextures(
   maxTextureDimension = MAX_TEXTURE_DIMENSION,
   maxTotalTextureBytes = totalTextureBudget(),
 ) {
-  const materials = new Set();
-  const textures = new Set();
-
-  root.traverse((node) => {
-    // Points, lines, and sprites are rendered too, so their materials must
-    // participate in the same texture budget as mesh materials.
-    if (node.material !== undefined && node.material !== null) {
-      collectMaterials(node.material, materials);
-    }
-  });
-
-  for (const material of materials) {
-    collectMaterialTextures(material, textures);
-  }
+  const textures = collectModelTextures(root);
 
   if (textures.size > MAX_TEXTURE_COUNT) {
     throw new Error(

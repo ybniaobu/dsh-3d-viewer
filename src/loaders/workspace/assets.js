@@ -15,6 +15,8 @@ const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
  *   readFile: (path: string) => Promise<object | undefined>,
  *   signal?: AbortSignal,
  *   onWarn?: (message: string) => void,
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
  * }} options Workspace reader, cancellation, and diagnostics.
  * @returns {{
  *   manager: LoadingManager,
@@ -26,7 +28,13 @@ const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
  *   dispose: () => void,
  * }} Asset loader controls.
  */
-export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) {
+export function createWorkspaceAssetLoader({
+  readFile,
+  signal,
+  onWarn = warn,
+  textureMemoryBytes,
+  textureMaxDimension,
+}) {
   const pending = new Set();
   const blobUrls = new Set();
   const listeners = new Set();
@@ -59,6 +67,8 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     readFile,
     signal,
     onWarn,
+    textureMemoryBytes,
+    textureMaxDimension,
     pending,
     blobUrls,
     listeners,

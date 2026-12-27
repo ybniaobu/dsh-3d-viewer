@@ -90,6 +90,15 @@ assert.equal(clearedDisposed, 1);
 clearTexturePreviewCache();
 assert.equal(getCachedPreview(key('evict-4.exr')), null, 'cache cleanup clears every entry');
 
+const disabledPreview = { image: image(1024), width: 1, height: 1, bits: 16 };
+assert.equal(setCachedPreview(key('disabled.exr'), disabledPreview, 0), false);
+assert.equal(getCachedPreview(key('disabled.exr'), 0), null);
+const smallBudgetPreview = { image: image(1024), width: 1, height: 1, bits: 16 };
+assert.equal(setCachedPreview(key('budget.exr'), smallBudgetPreview, 512), false);
+const exactBudgetPreview = { image: image(1024), width: 1, height: 1, bits: 16 };
+assert.equal(setCachedPreview(key('exact.exr'), exactBudgetPreview, 1024), true);
+assert.equal(acquireCachedPreview(key('exact.exr'), 512), null);
+
 console.log('Texture preview cache verified:', {
   highBudget: previewCacheBudget({ deviceMemory: 8 }),
   lowBudget: previewCacheBudget({ deviceMemory: 4 }),

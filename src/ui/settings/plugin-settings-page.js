@@ -6,7 +6,18 @@ import {
   SHADOW_MAP_SIZES,
   detectQualityProfile,
 } from '../../scene/quality.js';
-import { APPEARANCE_THEMES } from '../../../config/plugin-options.js';
+import {
+  APPEARANCE_THEMES,
+  CUSTOM_MEMORY_DEFAULTS,
+  DOCUMENT_CACHE_BUDGETS,
+  MEMORY_BUDGET_MODES,
+  MODEL_FILE_LIMITS,
+  PREVIEW_CACHE_BUDGETS,
+  TEXTURE_MEMORY_BUDGETS,
+  TEXTURE_RESOLUTION_LIMITS,
+  TEXTURE_WORKER_COUNTS,
+} from '../../../config/plugin-options.js';
+import { MEMORY_BUDGET_FIELDS, memoryPresetSettings } from '../../core/limits.js';
 import {
   DEFAULT_PLUGIN_SETTINGS,
   normalizePluginSettings,
@@ -21,6 +32,13 @@ const FIELDS = Object.freeze([
   'rememberAppearance',
   'msaaSamples',
   'shadowMapSize',
+  'memoryBudgetMode',
+  'textureMemoryBudget',
+  'textureResolutionLimit',
+  'previewCacheBudget',
+  'modelFileLimit',
+  'documentCacheBudget',
+  'textureWorkerCount',
 ]);
 
 const QUALITY_LABEL_KEYS = Object.freeze({
@@ -36,6 +54,18 @@ const THEME_LABEL_KEYS = Object.freeze({
   light: 'settingsAppearanceLight',
   dark: 'settingsAppearanceDark',
 });
+
+const MEMORY_MODE_LABEL_KEYS = Object.freeze({
+  auto: 'settingsMemoryModeAuto',
+  low: 'settingsMemoryModeLow',
+  balanced: 'settingsMemoryModeBalanced',
+  high: 'settingsMemoryModeHigh',
+  custom: 'settingsMemoryModeCustom',
+});
+
+function formatMegabytes(value) {
+  return value >= 1024 ? `${value / 1024} GB` : `${value} MB`;
+}
 
 const UNAVAILABLE = Object.freeze({
   status: 'unavailable',
@@ -116,6 +146,38 @@ export function changeQualityMode(draft, renderQuality, baseline, deviceProfile 
   };
 }
 
+/**
+ * Switch memory budget mode while preserving saved custom controls.
+ *
+ * @param {ReturnType<typeof normalizePluginSettings>} draft Current draft.
+ * @param {string} memoryBudgetMode Next memory mode.
+ * @param {ReturnType<typeof normalizePluginSettings>} baseline Accepted settings.
+ * @returns {ReturnType<typeof normalizePluginSettings>} Next draft.
+ */
+export function changeMemoryBudgetMode(draft, memoryBudgetMode, baseline) {
+  if (memoryBudgetMode === 'custom') {
+    const untouched = baseline.memoryBudgetMode !== 'custom'
+      && MEMORY_BUDGET_FIELDS.every(
+        (field) => baseline[field] === CUSTOM_MEMORY_DEFAULTS[field],
+      );
+    return {
+      ...draft,
+      memoryBudgetMode,
+      ...(untouched ? memoryPresetSettings(baseline.memoryBudgetMode) : {}),
+    };
+  }
+  return {
+    ...draft,
+    memoryBudgetMode,
+    textureMemoryBudget: baseline.textureMemoryBudget,
+    textureResolutionLimit: baseline.textureResolutionLimit,
+    previewCacheBudget: baseline.previewCacheBudget,
+    modelFileLimit: baseline.modelFileLimit,
+    documentCacheBudget: baseline.documentCacheBudget,
+    textureWorkerCount: baseline.textureWorkerCount,
+  };
+}
+
 function stateMessage(t, key) {
   return h(React.Fragment, null,
     h('style', null, SETTINGS_CSS),
@@ -154,6 +216,22 @@ function SettingsForm({ pluginConfigForm, t }) {
       samples === 0 ? t('settingsOff') : `${samples}×`)),
     shadow: SHADOW_MAP_SIZES.map((size) => h('option', { key: size, value: size },
       size === 0 ? t('settingsOff') : `${size} × ${size}`)),
+    memoryMode: MEMORY_BUDGET_MODES.map((mode) => h('option', { key: mode, value: mode },
+      t(MEMORY_MODE_LABEL_KEYS[mode]))),
+    textureMemory: TEXTURE_MEMORY_BUDGETS.map((value) => h('option', { key: value, value },
+      formatMegabytes(value))),
+    textureResolution: TEXTURE_RESOLUTION_LIMITS.map((value) => h('option', { key: value, value },
+      value === 0 ? t('settingsMemoryOptionOriginal') : `${value / 1024}K`)),
+    previewCache: PREVIEW_CACHE_BUDGETS.map((value) => h('option', { key: value, value },
+      value === 'auto'
+        ? t('settingsMemoryOptionAuto')
+        : value === 'off' ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
+    modelFile: MODEL_FILE_LIMITS.map((value) => h('option', { key: value, value },
+      formatMegabytes(value))),
+    documentCache: DOCUMENT_CACHE_BUDGETS.map((value) => h('option', { key: value, value },
+      value === 0 ? t('settingsMemoryOptionOff') : formatMegabytes(value))),
+    textureWorkers: TEXTURE_WORKER_COUNTS.map((value) => h('option', { key: value, value },
+      value === 0 ? t('settingsMemoryOptionAuto') : String(value))),
   }), [t]);
   const [draft, setDraft] = React.useState(accepted);
   const [notice, setNotice] = React.useState(null);
@@ -307,6 +385,101 @@ function SettingsForm({ pluginConfigForm, t }) {
             'aria-describedby': 'dsh3ds-shadow-help',
             onChange: (event) => update({ shadowMapSize: Number(event.target.value) }),
           }, options.shadow)))
+        : null,
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-memory-mode' }, t('settingsMemoryBudget')),
+          h('p', { id: 'dsh3ds-memory-mode-help', className: 'dsh3ds-help' }, t('settingsMemoryBudgetHelp'))),
+        h('select', {
+          id: 'dsh3ds-memory-mode',
+          className: 'dsh3ds-select',
+          value: draft.memoryBudgetMode,
+          disabled: readOnly,
+          'aria-describedby': 'dsh3ds-memory-mode-help',
+          onChange: (event) => applyDraft(changeMemoryBudgetMode(
+            draftRef.current,
+            event.target.value,
+            baselineRef.current,
+          )),
+        }, options.memoryMode)),
+      draft.memoryBudgetMode === 'custom'
+        ? h('fieldset', {
+          className: 'dsh3ds-advanced',
+          'data-dsh3d-memory-advanced': '',
+          disabled: readOnly,
+        },
+        h('legend', null, t('settingsMemoryCustomTitle')),
+        h('div', { className: 'dsh3ds-row' },
+          h('div', { className: 'dsh3ds-copy' },
+            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-texture-memory' }, t('settingsTextureMemoryBudget')),
+            h('p', { id: 'dsh3ds-texture-memory-help', className: 'dsh3ds-help' }, t('settingsTextureMemoryBudgetHelp'))),
+          h('select', {
+            id: 'dsh3ds-texture-memory',
+            className: 'dsh3ds-select',
+            value: draft.textureMemoryBudget,
+            'aria-describedby': 'dsh3ds-texture-memory-help',
+            onChange: (event) => update({ textureMemoryBudget: Number(event.target.value) }),
+          }, options.textureMemory)),
+        h('div', { className: 'dsh3ds-row' },
+          h('div', { className: 'dsh3ds-copy' },
+            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-texture-resolution' }, t('settingsTextureResolutionLimit')),
+            h('p', { id: 'dsh3ds-texture-resolution-help', className: 'dsh3ds-help' }, t('settingsTextureResolutionLimitHelp'))),
+          h('select', {
+            id: 'dsh3ds-texture-resolution',
+            className: 'dsh3ds-select',
+            value: draft.textureResolutionLimit,
+            'aria-describedby': 'dsh3ds-texture-resolution-help',
+            onChange: (event) => update({ textureResolutionLimit: Number(event.target.value) }),
+          }, options.textureResolution)),
+        h('div', { className: 'dsh3ds-row' },
+          h('div', { className: 'dsh3ds-copy' },
+            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-preview-cache' }, t('settingsPreviewCacheBudget')),
+            h('p', { id: 'dsh3ds-preview-cache-help', className: 'dsh3ds-help' }, t('settingsPreviewCacheBudgetHelp'))),
+          h('select', {
+            id: 'dsh3ds-preview-cache',
+            className: 'dsh3ds-select',
+            value: draft.previewCacheBudget,
+            'aria-describedby': 'dsh3ds-preview-cache-help',
+            onChange: (event) => {
+              const value = event.target.value;
+              update({
+                previewCacheBudget: value === 'auto' || value === 'off' ? value : Number(value),
+              });
+            },
+          }, options.previewCache)),
+        h('div', { className: 'dsh3ds-row' },
+          h('div', { className: 'dsh3ds-copy' },
+            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-model-file' }, t('settingsModelFileLimit')),
+            h('p', { id: 'dsh3ds-model-file-help', className: 'dsh3ds-help' }, t('settingsModelFileLimitHelp'))),
+          h('select', {
+            id: 'dsh3ds-model-file',
+            className: 'dsh3ds-select',
+            value: draft.modelFileLimit,
+            'aria-describedby': 'dsh3ds-model-file-help',
+            onChange: (event) => update({ modelFileLimit: Number(event.target.value) }),
+          }, options.modelFile)),
+        h('div', { className: 'dsh3ds-row' },
+          h('div', { className: 'dsh3ds-copy' },
+            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-document-cache' }, t('settingsDocumentCacheBudget')),
+            h('p', { id: 'dsh3ds-document-cache-help', className: 'dsh3ds-help' }, t('settingsDocumentCacheBudgetHelp'))),
+          h('select', {
+            id: 'dsh3ds-document-cache',
+            className: 'dsh3ds-select',
+            value: draft.documentCacheBudget,
+            'aria-describedby': 'dsh3ds-document-cache-help',
+            onChange: (event) => update({ documentCacheBudget: Number(event.target.value) }),
+          }, options.documentCache)),
+        h('div', { className: 'dsh3ds-row' },
+          h('div', { className: 'dsh3ds-copy' },
+            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-texture-workers' }, t('settingsTextureWorkers')),
+            h('p', { id: 'dsh3ds-texture-workers-help', className: 'dsh3ds-help' }, t('settingsTextureWorkersHelp'))),
+          h('select', {
+            id: 'dsh3ds-texture-workers',
+            className: 'dsh3ds-select',
+            value: draft.textureWorkerCount,
+            'aria-describedby': 'dsh3ds-texture-workers-help',
+            onChange: (event) => update({ textureWorkerCount: Number(event.target.value) }),
+          }, options.textureWorkers)))
         : null,
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },

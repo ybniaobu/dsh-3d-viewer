@@ -37,6 +37,8 @@ export function parseFbxBytes(data) {
  *   resourceAddress?: string,
  *   signal?: AbortSignal,
  *   onWarn?: (message: string) => void,
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
  * }} [options] Workspace reader, address, and cancellation.
  * @returns {Promise<{ object: import('three').Object3D, assets: object | null }>} Scene and asset controls.
  */
@@ -54,6 +56,8 @@ export async function loadFbxModel(data, options = {}) {
     }),
     signal: options.signal,
     onWarn,
+    textureMemoryBytes: options.textureMemoryBytes,
+    textureMaxDimension: options.textureMaxDimension,
   });
 
   let object = null;

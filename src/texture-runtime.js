@@ -13,7 +13,7 @@ import {
   RGFormat,
   UnsignedByteType,
 } from 'three';
-import { decodeTextureInWorker } from './core/workers/texture-worker-client.js';
+import { configureTextureWorkerCount, decodeTextureInWorker } from './core/workers/texture-worker-client.js';
 import { decodeWorkspaceTexture } from './loaders/workspace/texture-decode.js';
 import { createWebGlPreview } from './ui/texture/texture-webgl.js';
 
@@ -43,4 +43,4 @@ globalThis.__DSH3DV_THREE__ = {
   __esModule: true,
 };
 
-export { createWebGlPreview, decodeWorkspaceTexture };
+export { configureTextureWorkerCount, createWebGlPreview, decodeWorkspaceTexture };
