@@ -132,4 +132,5 @@ export const en = {
   settingsTextureWorkersHelp: 'Number of workers decoding textures at once.',
   settingsModelMemoryGroup: 'Model settings',
   settingsTextureMemoryGroup: 'Texture settings',
+  settingsRestoreDeviceDefaults: 'Restore device defaults',
 };

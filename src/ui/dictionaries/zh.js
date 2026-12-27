@@ -132,4 +132,5 @@ export const zh = {
   settingsTextureWorkersHelp: '同时解码纹理的 Worker 数量。',
   settingsModelMemoryGroup: '模型设置',
   settingsTextureMemoryGroup: '纹理设置',
+  settingsRestoreDeviceDefaults: '恢复设备默认',
 };

@@ -132,4 +132,5 @@ export const ru = {
   settingsTextureWorkersHelp: 'Число воркеров, одновременно декодирующих текстуры.',
   settingsModelMemoryGroup: 'Настройки модели',
   settingsTextureMemoryGroup: 'Настройки текстур',
+  settingsRestoreDeviceDefaults: 'Восстановить настройки устройства',
 };

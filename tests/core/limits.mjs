@@ -29,6 +29,7 @@ import {
   limitModelTextureResolution,
   validateModelTextures,
 } from '../../src/core/model.js';
+import { resizeTextureImage } from '../../src/core/texture-image.js';
 
 assert.doesNotThrow(() => assertTextureDimensions(1024, 1024));
 assert.doesNotThrow(() => assertTextureDimensions(MAX_TEXTURE_DIMENSION, MAX_TEXTURE_DIMENSION));
@@ -144,6 +145,17 @@ assert.deepEqual(
   'texture resolution limits must preserve aspect ratio',
 );
 assert.equal(resizedTexture.image.data.byteLength, 256 * 128 * 4);
+const bilinear = resizeTextureImage({
+  width: 2,
+  height: 2,
+  data: new Uint8Array([
+    0, 0, 0, 255,
+    100, 0, 0, 255,
+    200, 0, 0, 255,
+    40, 0, 0, 255,
+  ]),
+}, 1);
+assert.deepEqual([...bilinear.image.data], [85, 0, 0, 255], 'raw texture buffers must use bilinear sampling');
 resizedGroup.traverse((node) => {
   node.geometry?.dispose();
   node.material?.dispose();

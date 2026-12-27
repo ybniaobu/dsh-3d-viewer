@@ -132,4 +132,5 @@ export const pt = {
   settingsTextureWorkersHelp: 'Número de workers que decodificam texturas ao mesmo tempo.',
   settingsModelMemoryGroup: 'Configurações do modelo',
   settingsTextureMemoryGroup: 'Configurações de textura',
+  settingsRestoreDeviceDefaults: 'Restaurar padrões do dispositivo',
 };

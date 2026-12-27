@@ -132,4 +132,5 @@ export const ja = {
   settingsTextureWorkersHelp: '同時にテクスチャをデコードする Worker の数。',
   settingsModelMemoryGroup: 'モデル設定',
   settingsTextureMemoryGroup: 'テクスチャ設定',
+  settingsRestoreDeviceDefaults: 'デバイスのデフォルトに戻す',
 };

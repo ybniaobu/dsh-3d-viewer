@@ -93,6 +93,11 @@ const SETTINGS_CSS = `
 .dsh3ds-switch-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-switch-thumb,#fff);box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .15s ease}
 .dsh3ds-switch[aria-checked="true"] .dsh3ds-switch-thumb{transform:translateX(16px)}
 .dsh3ds-actions{display:flex;align-items:center;gap:12px;min-height:34px}
+.dsh3ds-reset-row{display:flex;justify-content:flex-end}
+.dsh3ds-reset{box-sizing:border-box;height:30px;padding:0 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;cursor:pointer}
+.dsh3ds-reset:hover{border-color:var(--dsw-alias-border-l2)}
+.dsh3ds-reset:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3ds-reset:disabled{opacity:.5;cursor:not-allowed}
 .dsh3ds-switch:disabled,.dsh3ds-select:disabled{opacity:.5;cursor:not-allowed}
 .dsh3ds-notice{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}
@@ -402,7 +407,17 @@ function SettingsForm({ pluginConfigForm, t }) {
             value: draft.shadowMapSize,
             'aria-describedby': 'dsh3ds-shadow-help',
             onChange: (event) => update({ shadowMapSize: Number(event.target.value) }),
-          }, options.shadow)))
+          }, options.shadow)),
+        h('div', { className: 'dsh3ds-reset-row' },
+          h('button', {
+            type: 'button',
+            className: 'dsh3ds-reset',
+            onClick: () => applyDraft({
+              ...draftRef.current,
+              msaaSamples: deviceProfile.samples,
+              shadowMapSize: deviceProfile.shadowMapSize,
+            }),
+          }, t('settingsRestoreDeviceDefaults'))))
         : null,
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
@@ -490,7 +505,17 @@ function SettingsForm({ pluginConfigForm, t }) {
           'textureWorkers',
           draft.textureWorkerCount,
           (event) => updateMemory({ textureWorkerCount: Number(event.target.value) }),
-        ))
+        ),
+        h('div', { className: 'dsh3ds-reset-row' },
+          h('button', {
+            type: 'button',
+            className: 'dsh3ds-reset',
+            onClick: () => applyDraft({
+              ...draftRef.current,
+              ...memoryPresetSettings('auto'),
+              memoryCustomTouched: false,
+            }),
+          }, t('settingsRestoreDeviceDefaults'))))
         : null,
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },

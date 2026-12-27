@@ -215,7 +215,8 @@ await dispatchChange(modelFile, 'auto');
 await dispatchChange(documentCache, 'auto');
 await dispatchChange(textureWorkers, '1');
 assert.equal(calls.length, 14, 'every memory edit must autosave');
-assert.deepEqual(normalizePluginSettings(snapshot.value), {
+const saved = normalizePluginSettings(snapshot.value);
+assert.deepEqual(saved, {
   renderQuality: 'high',
   appearanceTheme: 'dark',
   rememberAppearance: false,
@@ -230,6 +231,46 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   textureWorkerCount: 1,
   memoryCustomTouched: true,
 }, 'leaving custom mode must preserve the saved custom values');
+
+const memoryReset = container.querySelector('[data-dsh3d-memory-advanced] .dsh3ds-reset');
+assert.ok(memoryReset, 'advanced memory settings must expose a device-default reset');
+await act(async () => {
+  memoryReset.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(calls.length, 15);
+assert.deepEqual(normalizePluginSettings(snapshot.value), {
+  ...saved,
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 128,
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 2,
+  memoryCustomTouched: false,
+}, 'reset must restore the current device memory tier and clear the touched flag');
+
+await dispatchChange(container.querySelector('#dsh3ds-quality'), 'custom');
+const qualityReset = container.querySelector('[data-dsh3d-advanced] .dsh3ds-reset');
+assert.ok(qualityReset, 'advanced render quality must expose a device-default reset');
+await act(async () => {
+  qualityReset.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(calls.length, 17);
+assert.deepEqual(normalizePluginSettings(snapshot.value), {
+  ...saved,
+  renderQuality: 'custom',
+  msaaSamples: 4,
+  shadowMapSize: 1024,
+  textureMemoryBudget: 2048,
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 128,
+  modelFileLimit: 1024,
+  documentCacheBudget: 64,
+  textureWorkerCount: 2,
+  memoryCustomTouched: false,
+}, 'render quality reset must restore the device MSAA and shadow profile');
 
 await act(async () => {
   root.unmount();
