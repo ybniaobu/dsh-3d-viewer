@@ -13,6 +13,14 @@ import { loadViewerRuntime } from '../lazy.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
 import { normalizePluginSettings, resolveRenderEffects } from '../../plugin-settings.js';
 import { usePluginSettings, useViewerLocale } from '../hooks.js';
+import {
+  disposeRetainedModelView,
+  modelViewCacheKey,
+  peekRetainedModelView,
+  retainModelView,
+  resumeModelViewRetention,
+  takeRetainedModelView,
+} from './model-view-cache.js';
 
 const h = React.createElement;
 
@@ -109,6 +117,7 @@ function applyViewSettings(view, settings) {
  *   subscribePluginSettings?: (listener: () => void) => () => void,
  *   getLocale?: () => string | undefined,
  *   subscribeLocale?: (listener: () => void) => () => void,
+ *   useTabInfo?: () => { tab?: { id?: string, signal?: AbortSignal } } | null,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Model format, document content, workspace reader, and translator.
@@ -133,13 +142,40 @@ function ModelViewer(props) {
     && (content.kind === 'bytes' || content.kind === 'text')
     ? content.data
     : null;
+  const tabInfo = typeof props.useTabInfo === 'function' ? props.useTabInfo() : null;
+  const tab = tabInfo?.tab;
+  const tabId = typeof tab?.id === 'string' ? tab.id : undefined;
+  const tabSignal = tab?.signal;
+  const cacheKey = modelViewCacheKey({
+    tabId,
+    format,
+    address: typeof props.resourceAddress === 'string' ? props.resourceAddress : null,
+    revision: renderer?.revision ?? null,
+  });
+  const [initialCached] = React.useState(() => peekRetainedModelView(cacheKey, tabSignal));
+  const initialReady = initialCached !== null
+    && typeof initialCached.view?.attachHost === 'function'
+    ? initialCached
+    : null;
 
-  const [runtime, setRuntime] = React.useState(loadingState);
-  const [settings, setSettings] = React.useState(() => initialViewerSettings(livePluginSettings));
+  const [runtime, setRuntime] = React.useState(() => initialReady === null
+    ? loadingState()
+    : {
+      status: 'ready',
+      failure: null,
+      stats: initialReady.stats,
+      clips: initialReady.view.animations,
+      fileSize: initialReady.fileSize,
+    });
+  const [settings, setSettings] = React.useState(() => initialReady === null
+    ? initialViewerSettings(livePluginSettings)
+    : { ...initialReady.settings });
   const [attempt, setAttempt] = React.useState(0);
   const [environmentFailure, setEnvironmentFailure] = React.useState(null);
   const hostRef = React.useRef(null);
   const viewRef = React.useRef(null);
+  const activeCacheKeyRef = React.useRef(cacheKey);
+  const skipSettingsEffectRef = React.useRef(false);
   const contextLossRetriesRef = React.useRef(0);
   const tRef = React.useRef(t);
   const settingsRef = React.useRef(settings);
@@ -158,6 +194,7 @@ function ModelViewer(props) {
     : null;
   const rendererRef = React.useRef(renderer);
   rendererRef.current = renderer;
+  activeCacheKeyRef.current = cacheKey;
 
   React.useEffect(() => {
     contextLossRetriesRef.current = 0;
@@ -167,12 +204,77 @@ function ModelViewer(props) {
   React.useEffect(() => {
     const host = hostRef.current;
     if (host === null) return undefined;
+    resumeModelViewRetention();
+
+    const cached = cacheKey === null ? null : takeRetainedModelView(cacheKey, tabSignal);
+    if (cached !== null) {
+      if (cached.view.attachHost(host)) {
+        let retainable = true;
+        const lifecycle = cached.lifecycle ?? { current: null };
+        lifecycle.current = {
+          onEnvironmentApplied: (id) => {
+            if (settingsRef.current.environment === id) setEnvironmentFailure(null);
+          },
+          onEnvironmentError: (id) => {
+            if (settingsRef.current.environment === id) setEnvironmentFailure(id);
+          },
+          onContextLost: () => {
+            retainable = false;
+            if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
+              setRuntime(errorState(new ViewerError('context', tRef.current('webglContextLost'))));
+              return;
+            }
+            contextLossRetriesRef.current += 1;
+            setEnvironmentFailure(null);
+            setRuntime(loadingState());
+            setAttempt((value) => value + 1);
+          },
+        };
+        const cachedSettings = cached.settings ?? settingsRef.current;
+        settingsRef.current = cachedSettings;
+        skipSettingsEffectRef.current = true;
+        setSettings(cachedSettings);
+        applyViewSettings(cached.view, cachedSettings);
+        viewRef.current = cached.view;
+        setRuntime({
+          status: 'ready',
+          failure: null,
+          stats: cached.stats,
+          clips: cached.view.animations,
+          fileSize: cached.fileSize,
+        });
+        cached.view.paint();
+        return () => {
+          if (viewRef.current === cached.view) viewRef.current = null;
+          lifecycle.current = null;
+          cached.view.detachHost?.();
+          if (retainable && activeCacheKeyRef.current === cacheKey) {
+            retainModelView(cacheKey, {
+              view: cached.view,
+              assets: cached.assets,
+              settings: settingsRef.current,
+              stats: cached.stats,
+              fileSize: cached.fileSize,
+              signal: tabSignal,
+              lifecycle,
+            });
+          } else {
+            disposeRetainedModelView({ view: cached.view, assets: cached.assets });
+          }
+        };
+      }
+      disposeRetainedModelView(cached);
+    }
 
     let disposed = false;
     let model = null;
     let view = null;
     let assets = null;
     let runtime = null;
+    const viewLifecycle = { current: null };
+    let cacheable = false;
+    let loadedStats = null;
+    let loadedFileSize = null;
     let watchdog = 0;
     const startedAt = performance.now();
     const timeoutSeconds = Math.round(MODEL_LOAD_TIMEOUT_MS / 1000);
@@ -359,18 +461,7 @@ function ModelViewer(props) {
           textureDirty = true;
           view?.invalidate();
         });
-        view = runtime.createSceneView(host, model, nextStats, {
-          ariaLabel: tRef.current('canvasLabel'),
-          environment: current.environment,
-          renderQuality: pluginSettings.renderQuality,
-          msaaSamples: pluginSettings.msaaSamples,
-          shadowMapSize: pluginSettings.shadowMapSize,
-          toneMapping: renderEffects.toneMapping,
-          exposure: renderEffects.exposure,
-          ssao: renderEffects.ssao,
-          bloom: renderEffects.bloom,
-          textureMemoryBytes: memory.textureMemoryBytes,
-          textureMaxDimension: memory.textureMaxDimension,
+        viewLifecycle.current = {
           onEnvironmentApplied: (id) => {
             if (!disposed && settingsRef.current.environment === id) {
               setEnvironmentFailure(null);
@@ -383,6 +474,7 @@ function ModelViewer(props) {
           },
           onContextLost: () => {
             if (disposed) return;
+            cacheable = false;
             if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
               fail(new ViewerError('context', tRef.current('webglContextLost')));
               return;
@@ -398,6 +490,22 @@ function ModelViewer(props) {
             setRuntime(loadingState());
             setAttempt((value) => value + 1);
           },
+        };
+        view = runtime.createSceneView(host, model, nextStats, {
+          ariaLabel: tRef.current('canvasLabel'),
+          environment: current.environment,
+          renderQuality: pluginSettings.renderQuality,
+          msaaSamples: pluginSettings.msaaSamples,
+          shadowMapSize: pluginSettings.shadowMapSize,
+          toneMapping: renderEffects.toneMapping,
+          exposure: renderEffects.exposure,
+          ssao: renderEffects.ssao,
+          bloom: renderEffects.bloom,
+          textureMemoryBytes: memory.textureMemoryBytes,
+          textureMaxDimension: memory.textureMaxDimension,
+          onEnvironmentApplied: (id) => viewLifecycle.current?.onEnvironmentApplied?.(id),
+          onEnvironmentError: (id) => viewLifecycle.current?.onEnvironmentError?.(id),
+          onContextLost: () => viewLifecycle.current?.onContextLost?.(),
         });
         // The view owns the model from here on; disposing the view disposes it.
         model = null;
@@ -426,6 +534,9 @@ function ModelViewer(props) {
         if (!ensureActive()) return;
 
         viewRef.current = view;
+        loadedStats = nextStats;
+        loadedFileSize = bytesSize;
+        cacheable = true;
         stopWatchdog();
         setRuntime({
           status: 'ready',
@@ -454,13 +565,37 @@ function ModelViewer(props) {
       disposed = true;
       controller.abort();
       stopWatchdog();
+      if (view !== null
+        && cacheable
+        && cacheKey !== null
+        && activeCacheKeyRef.current === cacheKey) {
+        const retainedView = view;
+        const retainedAssets = assets;
+        viewLifecycle.current = null;
+        retainedView.detachHost?.();
+        view = null;
+        assets = null;
+        if (viewRef.current === retainedView) viewRef.current = null;
+        retainModelView(cacheKey, {
+          view: retainedView,
+          assets: retainedAssets,
+          settings: settingsRef.current,
+          stats: loadedStats,
+          fileSize: loadedFileSize,
+          signal: tabSignal,
+          lifecycle: viewLifecycle,
+        });
+        return;
+      }
+      viewLifecycle.current = null;
       release();
     };
-  }, [data, attempt, format, renderer?.revision]);
+  }, [data, attempt, format, renderer?.revision, cacheKey, tabSignal]);
 
   React.useEffect(() => {
     const view = viewRef.current;
-    if (view !== null) applyViewSettings(view, settings);
+    if (view !== null && !skipSettingsEffectRef.current) applyViewSettings(view, settings);
+    skipSettingsEffectRef.current = false;
   }, [settings]);
 
   const updateSettings = (patch) => {

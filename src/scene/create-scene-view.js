@@ -88,6 +88,8 @@ const CAMERA_VIEWS = Object.freeze({
  *   invalidate: () => void,
  *   paint: () => void,
  *   warmup: () => Promise<void>,
+ *   attachHost: (host: HTMLElement) => boolean,
+ *   detachHost: () => void,
  *   environmentReady: Promise<void>,
  *   dispose: () => void,
  * }} View controls.
@@ -101,6 +103,8 @@ export function createSceneView(host, object, stats, options = {}) {
       stats.size?.x, stats.size?.y, stats.size?.z].some((value) => !Number.isFinite(value))) {
     throw new ViewerError('scene', 'The model has no finite bounds.');
   }
+
+  let currentHost = host;
 
   const poolEntry = rendererPool.acquire();
   const renderer = poolEntry.renderer;
@@ -131,11 +135,11 @@ export function createSceneView(host, object, stats, options = {}) {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', options.ariaLabel ?? '3D model');
   canvas.style.touchAction = 'none';
-  host.appendChild(canvas);
+  currentHost.appendChild(canvas);
   cleanups.push(() => canvas.remove());
 
-  const initialWidth = Math.max(host.clientWidth, 1);
-  const initialHeight = Math.max(host.clientHeight, 1);
+  const initialWidth = Math.max(currentHost.clientWidth, 1);
+  const initialHeight = Math.max(currentHost.clientHeight, 1);
   const quality = resolveQualityProfile(options);
   const maxTextureSize = Number.isFinite(renderer.capabilities.maxTextureSize)
     ? renderer.capabilities.maxTextureSize
@@ -189,17 +193,18 @@ export function createSceneView(host, object, stats, options = {}) {
   });
   cleanups.push(() => ground.dispose());
   ground.setShadowVisible(shadowsEnabled);
-  const stopTheme = followViewportTone(
-    host.closest?.('.dsh3dv-root') ?? host,
-    host,
-    (tone) => {
-      const dark = tone === 'dark';
-      materials.setWireframeColor(dark ? 0xcfd3d6 : 0x4d5561);
-      ground.setFogColor(dark ? 0x000000 : 0xffffff);
-      loop?.invalidate();
-    },
+  const handleTone = (tone) => {
+    const dark = tone === 'dark';
+    materials.setWireframeColor(dark ? 0xcfd3d6 : 0x4d5561);
+    ground.setFogColor(dark ? 0x000000 : 0xffffff);
+    loop?.invalidate();
+  };
+  let stopTheme = followViewportTone(
+    currentHost.closest?.('.dsh3dv-root') ?? currentHost,
+    currentHost,
+    handleTone,
   );
-  cleanups.push(stopTheme);
+  cleanups.push(() => stopTheme());
 
   const animationListeners = new Set();
   const cameraListeners = new Set();
@@ -418,8 +423,8 @@ export function createSceneView(host, object, stats, options = {}) {
   function resize() {
     if (disposed) return;
 
-    const width = Math.max(host.clientWidth, 1);
-    const height = Math.max(host.clientHeight, 1);
+    const width = Math.max(currentHost.clientWidth, 1);
+    const height = Math.max(currentHost.clientHeight, 1);
     const pixelRatio = pixelRatioFor(
       quality,
       width,
@@ -586,6 +591,39 @@ export function createSceneView(host, object, stats, options = {}) {
     loop.invalidate();
   }
 
+  function attachHost(nextHost) {
+    if (disposed || nextHost === null || nextHost === undefined) return false;
+    stopTheme();
+    if (canvas.parentElement !== nextHost) {
+      canvas.remove();
+      nextHost.appendChild(canvas);
+    }
+    currentHost = nextHost;
+    stopTheme = followViewportTone(
+      currentHost.closest?.('.dsh3dv-root') ?? currentHost,
+      currentHost,
+      handleTone,
+    );
+    resizeObserver?.disconnect();
+    resizeObserver?.observe(currentHost);
+    intersectionObserver?.disconnect();
+    intersectionObserver?.observe(currentHost);
+    resize();
+    onScreen = true;
+    onVisibilityChange();
+    loop.invalidate();
+    return true;
+  }
+
+  function detachHost() {
+    if (disposed) return;
+    stopTheme();
+    resizeObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    onScreen = false;
+    loop.setActive(false);
+  }
+
   function paint() {
     if (disposed || contextLost) return;
     renderEnabled = true;
@@ -680,7 +718,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   if (typeof ResizeObserver === 'function') {
     resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(host);
+    resizeObserver.observe(currentHost);
   }
 
   if (typeof IntersectionObserver === 'function') {
@@ -690,7 +728,7 @@ export function createSceneView(host, object, stats, options = {}) {
       onScreen = entry.isIntersecting;
       onVisibilityChange();
     }, { threshold: 0.01 });
-    intersectionObserver.observe(host);
+    intersectionObserver.observe(currentHost);
   }
 
   frameModel(camera, controls, stats, maxDimension);
@@ -714,6 +752,8 @@ export function createSceneView(host, object, stats, options = {}) {
     setCameraView,
     reset,
     invalidate,
+    attachHost,
+    detachHost,
     paint,
     warmup,
     environmentReady,
