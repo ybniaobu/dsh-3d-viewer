@@ -30,3 +30,17 @@ export function normalizePluginSettings(value) {
       : DEFAULT_PLUGIN_SETTINGS.rememberAppearance,
   };
 }
+
+/**
+ * @param {ReturnType<typeof normalizePluginSettings>} left First settings.
+ * @param {ReturnType<typeof normalizePluginSettings>} right Second settings.
+ * @returns {boolean} Whether every normalized field matches.
+ */
+export function samePluginSettings(left, right) {
+  return left.renderQuality === right.renderQuality
+    && left.maxPixelRatio === right.maxPixelRatio
+    && left.msaaSamples === right.msaaSamples
+    && left.shadowMapSize === right.shadowMapSize
+    && left.appearanceTheme === right.appearanceTheme
+    && left.rememberAppearance === right.rememberAppearance;
+}

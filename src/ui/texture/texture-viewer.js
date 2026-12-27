@@ -30,6 +30,10 @@ const KEY_PAN_STEP = 40;
 // Capturing a WebGL preview reads the canvas back into a full CPU ImageData.
 // Keep that one-time cost and cached copy bounded for large TGA/EXR/HDR files.
 const MAX_GL_PREVIEW_CACHE_BYTES = 16 * 1024 * 1024;
+const CANVAS_STYLE = Object.freeze({
+  visible: Object.freeze({ visibility: 'visible' }),
+  hidden: Object.freeze({ visibility: 'hidden' }),
+});
 
 /**
  * Run work while the browser is idle, with a timer fallback.
@@ -171,7 +175,7 @@ function TextureViewer(props) {
     const run = async () => {
       const cacheToken = (cacheTokenRef.current += 1);
       flipYRef.current = false;
-      setState(loadingState());
+      setState((previous) => (previous.status === 'loading' ? previous : loadingState()));
       resetView();
       setFlipY(false);
       glPreviewRef.current?.dispose();
@@ -585,9 +589,7 @@ function TextureViewer(props) {
     className: 'dsh3dv-texture-image',
     role: 'img',
     'aria-label': t('textureCanvasLabel', { format: format.toUpperCase() }),
-    style: {
-      visibility: ready ? 'visible' : 'hidden',
-    },
+    style: ready ? CANVAS_STYLE.visible : CANVAS_STYLE.hidden,
   })),
   h('div', { className: 'dsh3dv-top' },
     h('span', { className: 'dsh3dv-badge' }, t(`${format}Badge`)),

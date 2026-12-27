@@ -82,6 +82,12 @@ void main() {
 }
 `;
 
+const warmupScene = new Scene();
+const warmupGeometry = new PlaneGeometry(2, 2);
+const warmupMesh = new Mesh(warmupGeometry, null);
+const warmupCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+warmupScene.add(warmupMesh);
+
 /**
  * Render the transparent scene into an MSAA target, then tone-map it and keep
  * the result transparent so the themed host background remains visible.
@@ -195,18 +201,8 @@ export function createPostProcessing({
    * @returns {void}
    */
   function warmup(renderer) {
-    const scene = new Scene();
-    const geometry = new PlaneGeometry(2, 2);
-    const mesh = new Mesh(geometry, outputPass.material);
-    scene.add(mesh);
-    const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
-    try {
-      renderer.compile(scene, camera);
-    } finally {
-      scene.remove(mesh);
-      geometry.dispose();
-    }
+    warmupMesh.material = outputPass.material;
+    renderer.compile(warmupScene, warmupCamera);
   }
 
   function dispose() {

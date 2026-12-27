@@ -79,7 +79,8 @@ for (const entry of Object.values(TEXTURE_FORMATS)) {
  */
 export function textureFormatFromPath(value) {
   if (typeof value !== 'string') return null;
-  const clean = value.split(/[?#]/u, 1)[0].toLowerCase();
+  const suffix = value.search(/[?#]/u);
+  const clean = (suffix === -1 ? value : value.slice(0, suffix)).toLowerCase();
   const extension = clean.slice(clean.lastIndexOf('.') + 1);
   return TEXTURE_FORMAT_BY_EXTENSION.get(extension) ?? null;
 }

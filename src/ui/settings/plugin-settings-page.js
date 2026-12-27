@@ -6,7 +6,11 @@ import {
   SHADOW_MAP_SIZES,
 } from '../../scene/quality.js';
 import { APPEARANCE_THEMES } from '../../../plugin-options.js';
-import { DEFAULT_PLUGIN_SETTINGS, normalizePluginSettings } from '../../plugin-settings.js';
+import {
+  DEFAULT_PLUGIN_SETTINGS,
+  normalizePluginSettings,
+  samePluginSettings,
+} from '../../plugin-settings.js';
 
 const h = React.createElement;
 
@@ -122,27 +126,42 @@ function SettingsForm({ pluginConfigForm, t }) {
       : UNAVAILABLE
   ), [pluginConfigForm]);
   const snapshot = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const accepted = normalizePluginSettings(snapshot.value);
-  const acceptedKey = JSON.stringify(accepted);
-  const acceptedKeyRef = React.useRef(acceptedKey);
+  const accepted = React.useMemo(
+    () => normalizePluginSettings(snapshot.value),
+    [snapshot.value],
+  );
+  const acceptedRef = React.useRef(accepted);
+  const options = React.useMemo(() => ({
+    quality: QUALITY_MODES.map((mode) => h('option', { key: mode, value: mode }, t(QUALITY_LABEL_KEYS[mode]))),
+    theme: APPEARANCE_THEMES.map((mode) => h('option', { key: mode, value: mode }, t(THEME_LABEL_KEYS[mode]))),
+    msaa: MSAA_OPTIONS.map((samples) => h('option', { key: samples, value: samples },
+      samples === 0 ? t('settingsOff') : `${samples}×`)),
+    shadow: SHADOW_MAP_SIZES.map((size) => h('option', { key: size, value: size },
+      size === 0 ? t('settingsOff') : `${size} × ${size}`)),
+  }), [t]);
   const [baseline, setBaseline] = React.useState(accepted);
   const [draft, setDraft] = React.useState(accepted);
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
 
   React.useEffect(() => {
-    if (acceptedKey === acceptedKeyRef.current) return;
-    acceptedKeyRef.current = acceptedKey;
+    if (samePluginSettings(acceptedRef.current, accepted)) return;
+    acceptedRef.current = accepted;
     setBaseline(accepted);
     setDraft(accepted);
-  }, [acceptedKey]);
+  }, [accepted]);
 
   if (snapshot.status === 'loading') return stateMessage(t, 'settingsLoading');
   if (snapshot.status === 'unavailable') return stateMessage(t, 'settingsUnavailable');
 
   const readOnly = snapshot.writable !== true;
-  const operations = buildSettingsOperations(baseline, draft);
-  const dirty = operations.length > 0;
+  let dirty = false;
+  for (const field of FIELDS) {
+    if (baseline[field] !== draft[field]) {
+      dirty = true;
+      break;
+    }
+  }
   const update = (patch) => {
     setDraft((previous) => ({ ...previous, ...patch }));
     setNotice(null);
@@ -153,6 +172,7 @@ function SettingsForm({ pluginConfigForm, t }) {
     setSaving(true);
     setNotice(null);
     try {
+      const operations = buildSettingsOperations(baseline, draft);
       const acceptedWrite = await pluginConfigForm.mutate(operations, snapshot.revision);
       if (acceptedWrite) {
         setBaseline(draft);
@@ -181,7 +201,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           onChange: (event) => {
             update(changeQualityMode(draft, event.target.value, baseline));
           },
-        }, QUALITY_MODES.map((mode) => h('option', { key: mode, value: mode }, t(QUALITY_LABEL_KEYS[mode]))))),
+        }, options.quality)),
       h('p', { id: 'dsh3ds-quality-help', className: 'dsh3ds-help' }, t('settingsQualityHelp')),
       draft.renderQuality === 'custom'
         ? h('fieldset', {
@@ -216,8 +236,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             value: draft.msaaSamples,
             'aria-describedby': 'dsh3ds-msaa-help',
             onChange: (event) => update({ msaaSamples: Number(event.target.value) }),
-          }, MSAA_OPTIONS.map((samples) => h('option', { key: samples, value: samples },
-            samples === 0 ? t('settingsOff') : `${samples}×`))),
+          }, options.msaa),
           h('p', { id: 'dsh3ds-msaa-help', className: 'dsh3ds-help' }, t('settingsMsaaHelp'))),
         h('div', { className: 'dsh3ds-field' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-shadow' }, t('settingsShadow')),
@@ -227,8 +246,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             value: draft.shadowMapSize,
             'aria-describedby': 'dsh3ds-shadow-help',
             onChange: (event) => update({ shadowMapSize: Number(event.target.value) }),
-          }, SHADOW_MAP_SIZES.map((size) => h('option', { key: size, value: size },
-            size === 0 ? t('settingsOff') : `${size} × ${size}`))),
+          }, options.shadow),
         h('p', { id: 'dsh3ds-shadow-help', className: 'dsh3ds-help' }, t('settingsShadowHelp'))))
         : null,
       h('div', { className: 'dsh3ds-field' },
@@ -240,7 +258,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           disabled: readOnly,
           'aria-describedby': 'dsh3ds-theme-help',
           onChange: (event) => update({ appearanceTheme: event.target.value }),
-        }, APPEARANCE_THEMES.map((mode) => h('option', { key: mode, value: mode }, t(THEME_LABEL_KEYS[mode])))),
+        }, options.theme),
         h('p', { id: 'dsh3ds-theme-help', className: 'dsh3ds-help' }, t('settingsAppearanceThemeHelp'))),
       h('div', { className: 'dsh3ds-switch-row' },
         h('div', null,

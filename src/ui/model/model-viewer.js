@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { toBytes } from '../../core/bytes.js';
 import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
 import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
@@ -54,16 +55,11 @@ function errorState(error) {
 }
 
 function byteLengthOf(data) {
-  if (typeof data === 'string') {
-    try {
-      return new TextEncoder().encode(data).byteLength;
-    } catch {
-      return data.length;
-    }
+  try {
+    return toBytes(data).byteLength;
+  } catch {
+    return typeof data === 'string' ? data.length : null;
   }
-  if (data instanceof ArrayBuffer) return data.byteLength;
-  if (ArrayBuffer.isView(data)) return data.byteLength;
-  return null;
 }
 
 /**
@@ -74,7 +70,8 @@ function hasFiniteBounds(stats) {
   if (stats === null || stats === undefined || stats.box?.isEmpty?.() === true) return false;
   const { center, size, maxDimension } = stats;
   if (!Number.isFinite(maxDimension)) return false;
-  return [center?.x, center?.y, center?.z, size?.x, size?.y, size?.z].every(Number.isFinite);
+  return Number.isFinite(center?.x) && Number.isFinite(center?.y) && Number.isFinite(center?.z)
+    && Number.isFinite(size?.x) && Number.isFinite(size?.y) && Number.isFinite(size?.z);
 }
 
 /**

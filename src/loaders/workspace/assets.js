@@ -72,7 +72,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
   async function settle() {
     if (limitError !== null) throw limitError;
     while (pending.size > 0 && signal?.aborted !== true) {
-      await raceAbort(Promise.allSettled([...pending]), signal);
+      await raceAbort(Promise.allSettled(pending), signal);
     }
 
     // WorkspaceTextureLoader waits for its own reads above. Other resource

@@ -377,7 +377,7 @@ export async function readDocumentBytes(ctx, address, signal, options = {}) {
     ? { path: parsed.path }
     : { path: parsed.path, hostId: parsed.hostId };
 
-  const key = JSON.stringify([parsed.sessionId, parsed.hostId ?? null, parsed.path]);
+  const key = `${parsed.sessionId}\u0000${parsed.hostId ?? ''}\u0000${parsed.path}`;
   if (options?.versionOnly === true) {
     if (typeof workspaceFiles.stat !== 'function') {
       return failure(new Error('The workspace version probe is unavailable.'));

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { normalizePluginSettings } from '../plugin-settings.js';
+import { normalizePluginSettings, samePluginSettings } from '../plugin-settings.js';
 import { setFormatLocale } from './primitives.js';
 
 const normalizeLocale = (value) => (
@@ -13,9 +13,10 @@ const normalizeLocale = (value) => (
  * @param {(() => unknown) | undefined} getter Current value getter.
  * @param {((listener: () => void) => () => void) | undefined} subscribe Update subscription.
  * @param {(value: unknown) => T} normalize Value normalizer.
+ * @param {(left: T, right: T) => boolean} [equal] Optional value equality check.
  * @returns {T} Current normalized value.
  */
-export function useSyncValue(getter, subscribe, normalize) {
+export function useSyncValue(getter, subscribe, normalize, equal) {
   const getterRef = React.useRef(null);
   const subscribeRef = React.useRef(null);
   getterRef.current = typeof getter === 'function' ? getter : null;
@@ -24,7 +25,11 @@ export function useSyncValue(getter, subscribe, normalize) {
   const [value, setValue] = React.useState(read);
 
   React.useEffect(() => {
-    const update = () => setValue(read());
+    const update = () => {
+      const next = read();
+      if (equal === undefined) setValue(next);
+      else setValue((previous) => (equal(previous, next) ? previous : next));
+    };
     update();
     const stop = subscribeRef.current;
     return typeof stop === 'function' ? stop(update) : undefined;
@@ -41,7 +46,12 @@ export function useSyncValue(getter, subscribe, normalize) {
  * @returns {ReturnType<typeof normalizePluginSettings>} Current normalized settings.
  */
 export function usePluginSettings(getPluginSettings, subscribePluginSettings) {
-  return useSyncValue(getPluginSettings, subscribePluginSettings, normalizePluginSettings);
+  return useSyncValue(
+    getPluginSettings,
+    subscribePluginSettings,
+    normalizePluginSettings,
+    samePluginSettings,
+  );
 }
 
 /**

@@ -27,6 +27,7 @@ const PICKER_SWATCH = Object.freeze({
   material: 'dsh3dv-ball',
   environment: 'dsh3dv-env',
 });
+const MENU_KEYS = Object.freeze(['ArrowDown', 'ArrowUp', 'Home', 'End']);
 
 export function Badge({ t, format, glb }) {
   return h('span', { className: 'dsh3dv-badge' },
@@ -123,7 +124,7 @@ function Picker({
       triggerRef.current?.focus?.();
       return;
     }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (!MENU_KEYS.includes(event.key)) return;
     const items = [...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') ?? [])];
     if (items.length === 0) return;
     event.preventDefault();
