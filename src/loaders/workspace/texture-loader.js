@@ -58,7 +58,7 @@ function prepareConcurrency(navigatorLike = globalThis.navigator) {
  * @param {Texture} source Decoded texture.
  * @returns {void}
  */
-function adoptTexture(target, source, disposeSource = true) {
+function adoptTexture(target, source) {
   const hdr = source.userData?.dsh3dHdr === true;
   const placeholderColorSpace = target.colorSpace;
   target.image = source.image;
@@ -79,7 +79,6 @@ function adoptTexture(target, source, disposeSource = true) {
   target.anisotropy = source.anisotropy;
   target.userData = { ...source.userData };
   target.needsUpdate = true;
-  if (disposeSource) source.dispose();
 }
 
 /**
@@ -355,7 +354,7 @@ export class WorkspaceTextureLoader extends Loader {
         if (this.signal?.aborted === true || this.disposed?.() === true) return;
 
         if (descriptor.kind === 'data') {
-          adoptTexture(texture, descriptor.texture, false);
+          adoptTexture(texture, descriptor.texture);
         } else if (descriptor.kind === 'bitmap') {
           let image = descriptor.image;
           if (texture.flipY === false) {

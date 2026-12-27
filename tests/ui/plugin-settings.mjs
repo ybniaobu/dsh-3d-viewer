@@ -202,11 +202,6 @@ assert.equal(container.querySelector('.dsh3ds-save'), null, 'the save button mus
 
 await choose(quality, 'custom');
 assert.ok(container.querySelector('[data-dsh3d-advanced]'), 'selecting Advanced must expose the custom fields');
-assert.equal(
-  container.querySelector('#dsh3ds-bloom'),
-  null,
-  'Bloom must be removed from the settings page',
-);
 for (const id of ['dsh3ds-tone-mapping', 'dsh3ds-exposure', 'dsh3ds-ssao']) {
   const control = container.querySelector(`#${id}`);
   assert.ok(control, `${id} must appear immediately inside custom rendering quality`);
@@ -303,7 +298,6 @@ assert.deepEqual(saved, {
   documentCacheBudget: 'auto',
   textureWorkerCount: 1,
   memoryCustomTouched: true,
-  postProcessingMode: 'default',
   toneMapping: 'aces',
   exposure: 1,
   ssao: 'medium',
@@ -388,7 +382,6 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   documentCacheBudget: 64,
   textureWorkerCount: 2,
   memoryCustomTouched: false,
-  postProcessingMode: 'default',
   toneMapping: 'agx',
   exposure: 1.25,
   ssao: 'high',

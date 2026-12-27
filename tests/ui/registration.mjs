@@ -55,8 +55,7 @@ const pluginConfigForm = {
   mutate: async () => true,
 };
 
-// Exercise the >32 MiB fallback end to end: the full read rejects, and the
-// body assembles the same bytes from 2 MiB windows.
+// Exercise the windowed-read fallback when a full read is rejected as too large.
 const largeFile = new Uint8Array(5 * 1024 * 1024);
 for (let index = 0; index < largeFile.length; index += 1) largeFile[index] = index % 251;
 

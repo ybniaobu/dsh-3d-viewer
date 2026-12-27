@@ -257,7 +257,6 @@ export function createGround({
     // model bounds so its shadow cannot slide out from under the model.
     grid.position.x = target.x;
     grid.position.z = target.z;
-    grid.updateMatrixWorld();
     gridUniforms.uCameraDistance.value = distance;
   }
 

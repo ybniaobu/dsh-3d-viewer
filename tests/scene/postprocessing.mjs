@@ -64,6 +64,11 @@ effects.setRenderEffects({
   exposure: 1.5,
   ssao: 'low',
 });
+assert.equal(
+  effects.setRenderEffects({ toneMapping: 'neutral', exposure: 1.5, ssao: 'low' }),
+  false,
+  'unchanged render effects must not invalidate the view',
+);
 effects.setRenderEffects({ ssao: 'off' });
 effects.setRenderEffects({ ssao: 'auto' });
 effects.dispose();

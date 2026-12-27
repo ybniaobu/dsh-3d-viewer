@@ -278,12 +278,6 @@ function fakeTarget() {
 
   env2.dispose();
   assert.equal(target.disposed, 0);
-
-  // The pool disposes the cache only when it drops the renderer.
-  cache.disposed = true;
-  for (const cached of cache.targets.values()) cached.dispose();
-  cache.targets.clear();
-  assert.equal(target.disposed, 1);
 }
 
 // 8. Prefetch is shared and can start before a renderer exists.

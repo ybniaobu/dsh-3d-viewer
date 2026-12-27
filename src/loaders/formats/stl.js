@@ -16,7 +16,7 @@ import { disposeObject } from '../../core/model.js';
  * @param {Uint8Array | ArrayBuffer | string} data Complete STL bytes or text.
  * @returns {import('three').Mesh} The parsed STL mesh.
  */
-export function parseStlBytes(data) {
+function parseStlBytes(data) {
   const geometry = new STLLoader().parse(toArrayBuffer(data));
   if (geometry.getAttribute('normal') === undefined) geometry.computeVertexNormals();
   const hasColors = geometry.hasColors === true;

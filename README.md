@@ -37,7 +37,7 @@ Plugins run inside the DSH process. Install only trusted sources.
 
 ### Requirements
 
-- DSH Desktop 0.3.0-rc.3 or any later 0.3.x release (for example 0.3.0 or 0.3.1).
+- DSH Desktop 0.4.0-rc.1 or any later 0.4.x release.
 - WebGL 2.
 - The model or texture must be in the session workspace.
 
@@ -95,7 +95,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
-- Preview images are cached by resource address, file version, and format. The cache keeps at most four entries. Its byte budget is 160 MiB (64 MiB on low-memory devices).
+- Preview images are cached by resource address, file version, and format. The cache keeps at most four entries. Its byte budget is configured under Memory budget; Auto uses 64 MiB on low-memory devices, 128 MiB on balanced devices, and 256 MiB on high-end devices.
 
 ## Development
 
@@ -104,9 +104,9 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 | Area | Main files |
 | --- | --- |
 | Host and package | `config/index.js`, `config/plugin-options.js`, `config/cordis.patch.yml`, `package.json` |
-| Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, workers |
+| Core | `src/core/`: byte helpers, formats, limits, texture headers, model statistics, cache cleanup, workers |
 | Client registration | `src/client.js`, `src/client/document-bytes.js`, `src/core/formats.js`, `src/core/texture-formats.js` |
-| Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/lazy.js`, `src/ui/hooks.js`, `src/core/chunk-require.js` |
+| Lazy runtime | `src/runtime.js`, `src/texture-runtime.js`, `src/ui/lazy.js`, `src/ui/lazy-viewer.js`, `src/ui/hooks.js`, `src/core/chunk-require.js` |
 | Lazy UI chunks | `client.ui.model.js`, `client.ui.styles.js`, `client.ui.texture.js`, `client.locales.*.js` |
 | UI | `src/ui/`: chrome, axis gizmo, controls, preferences, `ui/model/` and `ui/texture/` for the two viewers |
 | Scene | `src/scene/`: renderer, camera, materials, environment, grid, post-processing |
@@ -114,7 +114,7 @@ Open **Plugins** → **3D Viewer** → **Settings** to configure:
 | Vendored code | `src/vendor/`: modified FBX loader |
 | Build and tests | `scripts/build.mjs`, `tests/run.mjs`, `tests/**/*.mjs` |
 
-`src/client.js` is the lightweight entry that registers document previews and reads document bytes. The model viewer UI loads lazily from `client.ui.model.js`; `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, non-baseline locales, and the texture viewer are separate package-local lazy chunks. The entry keeps only the English and Chinese dictionaries as DSH fallbacks.
+`src/client.js` is the lightweight entry that registers document previews and reads document bytes. Model and texture slot bodies share the lazy wrapper in `src/ui/lazy-viewer.js`; the model viewer UI loads from `client.ui.model.js`, while `src/runtime.js` owns the full Three.js scene runtime, scene setup, and lazy dispatch of format loaders. `src/texture-runtime.js` is a smaller texture-only runtime with the decoders and WebGL preview pass, used by standalone TGA, EXR, and HDR previews so they do not download the 3D scene runtime. Format loaders, styles, non-baseline locales, and the texture viewer are separate package-local lazy chunks. The entry keeps only the English and Chinese dictionaries as DSH fallbacks.
 
 ### Test and build
 

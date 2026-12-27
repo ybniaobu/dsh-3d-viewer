@@ -5,6 +5,7 @@ import {
   RGBAFormat,
 } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { ENVIRONMENT_IDS, HDRI_ROUTE as HDRI_ROUTE_BASE } from '../../config/plugin-options.js';
 import { toArrayBuffer } from '../core/bytes.js';
 import { decodeTextureInWorker } from '../core/workers/texture-worker-client.js';
 
@@ -12,7 +13,7 @@ import { decodeTextureInWorker } from '../core/workers/texture-worker-client.js'
 export const DEFAULT_ENVIRONMENT = 'nature';
 
 /** Environment ids in rail order; the packaged files are named `<id>.hdr`. */
-export const ENVIRONMENT_IDS = Object.freeze(['nature', 'city', 'indoor', 'studio']);
+export { ENVIRONMENT_IDS };
 
 /** Per-environment IBL strength. */
 export const ENVIRONMENT_INTENSITIES = Object.freeze({
@@ -35,8 +36,7 @@ export const ENVIRONMENT_ROTATIONS = Object.freeze({
   studio: 0,
 });
 
-/** Host route that serves the packaged `.hdr` files. Mirrors the host entry. */
-const HDRI_ROUTE = '/dsh-3d-viewer/hdri/';
+const HDRI_URL_PREFIX = `${HDRI_ROUTE_BASE}/`;
 const HDRI_FETCH_TIMEOUT_MS = 30_000;
 
 /**
@@ -67,9 +67,9 @@ export function normalizeEnvironmentId(id) {
  * @param {string} id Environment id.
  * @returns {string} Absolute or same-origin URL.
  */
-export function hdriUrl(id) {
+function hdriUrl(id) {
   const origin = globalThis.location?.origin ?? 'http://localhost';
-  const url = new URL(`${HDRI_ROUTE}${id}.hdr`, origin);
+  const url = new URL(`${HDRI_URL_PREFIX}${id}.hdr`, origin);
   url.searchParams.set('v', VERSION);
   return url.href;
 }
@@ -180,7 +180,6 @@ async function decodeEnvironmentTexture(buffer) {
   const texture = await decodeTextureInWorker('hdr', buffer, (_format, data) => (
     createEquirectangularTexture(toArrayBuffer(data))
   ));
-  texture.mapping = EquirectangularReflectionMapping;
   return texture;
 }
 

@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { installDom } from '../helpers/dom.js';
 
-const window = installDom();
+installDom();
 
 const runtimeState = { fail: null, hold: false, signal: null };
 let createdView = 0;
 let disposedView = 0;
 let painted = 0;
-let deferredVertexCalls = 0;
 const workerLimits = [];
 const loadOptions = [];
 const viewOptions = [];
@@ -73,10 +72,6 @@ const fakeRuntime = {
     createdView += 1;
     return fakeView;
   },
-  collectModelVertices: () => {
-    deferredVertexCalls += 1;
-    return 3;
-  },
   disposeObject: () => {},
 };
 
@@ -132,7 +127,6 @@ await flush();
 
 assert.equal(createdView, 1, 'the effect should create exactly one scene view');
 assert.equal(painted, 1, 'the first frame should be painted once');
-assert.equal(deferredVertexCalls, 0, 'the HUD must not change vertices after the first frame');
 assert.equal(workerLimits[0], 1);
 assert.equal(loadOptions[0].textureMemoryBytes, 1024 * 1024 * 1024);
 assert.equal(loadOptions[0].textureMaxDimension, 2048);

@@ -15,7 +15,7 @@ npm run build                                     # rebuilds dist/client.js + ch
 npm test
 ```
 
-Use Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or newer, matching DSH 0.3's runtime requirement.
+Use Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or newer, matching DSH 0.4's runtime requirement.
 
 Commit `package.json`, `package-lock.json`, and the rebuilt `dist/client.js`,
 `dist/client.runtime.js`, `dist/client.texture-runtime.js`, plus all lazy chunks together.
@@ -49,7 +49,7 @@ npm publish
 ## 4. Verify
 
 - CI is green, including the `dist/client.js` and chunk drift checks.
-- The supported client is DSH Desktop 0.3.0-rc.3 or any later 0.3.x release. Verify the install
+- The supported client is DSH Desktop 0.4.0-rc.1 or any later 0.4.x release. Verify the install
   there.
 - `npm pack --dry-run --json` lists `dist/client.js`, `dist/client.*.js`,
   `config/index.js`, `config/cordis.patch.yml`, `locale/*.json`, the docs, `assets/icon.svg`, and

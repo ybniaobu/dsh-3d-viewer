@@ -11,7 +11,6 @@ const CHUNKS = Object.freeze({
   fbx: { file: './client.formats.fbx.js', loader: 'loadFbxModel' },
   obj: { file: './client.formats.obj.js', loader: 'loadObjModel' },
   gltf: { file: './client.formats.gltf.js', loader: 'loadGltfModel' },
-  glb: { file: './client.formats.gltf.js', loader: 'loadGltfModel' },
   stl: { file: './client.formats.stl.js', loader: 'loadStlModel' },
   dae: { file: './client.formats.dae.js', loader: 'loadDaeModel' },
 });
@@ -40,7 +39,7 @@ export function preloadModelFormat(format) {
  * Load one registered model format through its package-local chunk.
  *
  * @param {Uint8Array | ArrayBuffer | string} data Complete file bytes.
- * @param {'fbx' | 'gltf' | 'glb' | 'obj' | 'stl' | 'dae'} format Document format.
+ * @param {'fbx' | 'gltf' | 'obj' | 'stl' | 'dae'} format Document format.
  * @param {{
  *   readWorkspaceFile?: Function,
  *   resourceAddress?: string,

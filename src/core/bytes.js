@@ -21,9 +21,9 @@ export const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\/)/u;
  */
 export function isExternalAssetUrl(value) {
   if (typeof value !== 'string') return false;
+  if (isInlineAssetUrl(value)) return false;
   const normalized = value.trim().replaceAll('\\', '/');
   if (normalized === '') return false;
-  if (/^(?:data:|blob:)/iu.test(normalized)) return false;
   if (/^[A-Za-z]:\//u.test(normalized)) return false;
   return /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/u.test(normalized);
 }

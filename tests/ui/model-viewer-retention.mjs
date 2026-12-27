@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { installDom } from '../helpers/dom.js';
 
-const window = installDom();
+installDom();
 
 let createdView = 0;
 let disposedView = 0;
@@ -64,7 +64,6 @@ const fakeRuntime = {
     createdView += 1;
     return fakeView;
   },
-  collectModelVertices: () => 3,
   disposeObject: () => {},
 };
 

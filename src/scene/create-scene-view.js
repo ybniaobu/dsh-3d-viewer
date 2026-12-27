@@ -89,7 +89,7 @@ const CAMERA_VIEWS = Object.freeze({
  *   warmup: () => Promise<void>,
  *   attachHost: (host: HTMLElement) => boolean,
  *   detachHost: () => void,
- *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => void,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => boolean,
  *   environmentReady: Promise<void>,
  *   dispose: () => void,
  * }} View controls.
@@ -613,8 +613,9 @@ export function createSceneView(host, object, stats, options = {}) {
   }
 
   function setRenderEffects(effects) {
-    post.setRenderEffects(effects);
-    loop.invalidate();
+    const changed = post.setRenderEffects(effects);
+    if (changed) loop.invalidate();
+    return changed;
   }
 
   function attachHost(nextHost) {

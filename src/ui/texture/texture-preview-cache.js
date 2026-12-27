@@ -1,4 +1,5 @@
 import { autoPreviewCacheBytes } from '../../core/limits.js';
+import { registerCacheCleanup } from '../../core/cache-cleanup.js';
 
 const MAX_ENTRIES = 4;
 
@@ -48,6 +49,28 @@ function previewBytes(preview) {
   return Number.isFinite(size) ? size : 0;
 }
 
+function lookup(key, budget) {
+  const entry = entries.get(key);
+  if (entry === undefined) return null;
+  if (budget <= 0 || previewBytes(entry) > budget) return null;
+  entries.delete(key);
+  entries.set(key, entry);
+  return entry;
+}
+
+function evictEntry(key) {
+  const entry = entries.get(key);
+  if (entry === undefined) return;
+  entries.delete(key);
+  cachedBytes -= previewBytes(entry);
+  retained.delete(entry);
+  releaseIfUnused(entry);
+}
+
+function evictOldest() {
+  if (entries.size > 0) evictEntry(entries.keys().next().value);
+}
+
 /**
  * Read the most recently used cached preview.
  *
@@ -55,13 +78,7 @@ function previewBytes(preview) {
  * @returns {{ image: ImageData | ImageBitmap, width: number, height: number, bits: number, bytes?: number, dispose?: () => void } | null} Cached preview.
  */
 export function getCachedPreview(key, budget = previewCacheBudget()) {
-  const entry = entries.get(key);
-  if (entry === undefined) return null;
-  if (budget <= 0 || previewBytes(entry) > budget) return null;
-  // Refresh the LRU order.
-  entries.delete(key);
-  entries.set(key, entry);
-  return entry;
+  return lookup(key, budget);
 }
 
 /**
@@ -73,11 +90,8 @@ export function getCachedPreview(key, budget = previewCacheBudget()) {
  * @returns {object | null} Leased preview, or null when absent.
  */
 export function acquireCachedPreview(key, budget = previewCacheBudget()) {
-  const preview = entries.get(key);
-  if (preview === undefined) return null;
-  if (budget <= 0 || previewBytes(preview) > budget) return null;
-  entries.delete(key);
-  entries.set(key, preview);
+  const preview = lookup(key, budget);
+  if (preview === null) return null;
   leases.set(preview, (leases.get(preview) ?? 0) + 1);
   return preview;
 }
@@ -117,19 +131,11 @@ export function setCachedPreview(key, preview, budget = previewCacheBudget()) {
 
   const previous = entries.get(key);
   if (previous !== undefined) {
-    entries.delete(key);
-    cachedBytes -= previewBytes(previous);
-    retained.delete(previous);
-    releaseIfUnused(previous);
+    evictEntry(key);
   }
 
   while (entries.size > 0 && (entries.size >= MAX_ENTRIES || cachedBytes + size > budget)) {
-    const oldestKey = entries.keys().next().value;
-    const oldest = entries.get(oldestKey);
-    entries.delete(oldestKey);
-    cachedBytes -= previewBytes(oldest);
-    retained.delete(oldest);
-    releaseIfUnused(oldest);
+    evictOldest();
   }
 
   entries.set(key, preview);
@@ -150,12 +156,7 @@ export function trimTexturePreviewCache(budget = previewCacheBudget()) {
     return;
   }
   while (entries.size > 0 && (entries.size > MAX_ENTRIES || cachedBytes > budget)) {
-    const oldestKey = entries.keys().next().value;
-    const oldest = entries.get(oldestKey);
-    entries.delete(oldestKey);
-    cachedBytes -= previewBytes(oldest);
-    retained.delete(oldest);
-    releaseIfUnused(oldest);
+    evictOldest();
   }
 }
 
@@ -169,7 +170,4 @@ export function clearTexturePreviewCache() {
   cachedBytes = 0;
 }
 
-const CACHE_CLEANUP_KEY = '__DSH3D_VIEWER_CACHE_CLEANUPS__';
-const cacheCleanups = globalThis[CACHE_CLEANUP_KEY] ?? new Set();
-globalThis[CACHE_CLEANUP_KEY] = cacheCleanups;
-cacheCleanups.add(clearTexturePreviewCache);
+registerCacheCleanup(clearTexturePreviewCache);

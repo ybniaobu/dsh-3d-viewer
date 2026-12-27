@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { en } from './dictionaries/en.js';
 
 const h = React.createElement;
 
@@ -130,6 +131,19 @@ export function errorText(failure, t) {
   if (failure.code === 'texture') return t('textureFailed');
   if (failure.code === 'timeout') return t('loadTimeout', failure.params);
   return t('renderFailed');
+}
+
+/**
+ * Translate a key without an active locale subscription.
+ *
+ * @param {string} key Dictionary key.
+ * @param {Record<string, unknown>} [params] Placeholder values.
+ * @returns {string} English fallback text.
+ */
+export function fallbackTranslate(key, params) {
+  const template = en[key] ?? key;
+  if (params === undefined) return template;
+  return template.replace(/\{(\w+)\}/g, (_match, name) => String(params[name] ?? ''));
 }
 
 export function ToolButton({ label, active, onClick, children, ...rest }) {

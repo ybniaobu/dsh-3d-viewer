@@ -1,20 +1,20 @@
 import * as React from 'react';
 import {
-  CUSTOM_QUALITY_DEFAULTS,
-  MSAA_OPTIONS,
-  QUALITY_MODES,
-  SHADOW_MAP_SIZES,
   detectQualityProfile,
   resolveSsaoLevel,
 } from '../../scene/quality.js';
 import {
   APPEARANCE_THEMES,
+  CUSTOM_QUALITY_DEFAULTS,
   DOCUMENT_CACHE_BUDGETS,
   EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
+  MSAA_OPTIONS,
   PREVIEW_CACHE_BUDGETS,
+  QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
+  SHADOW_MAP_SIZES,
   SSAO_LEVELS,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
@@ -36,7 +36,6 @@ const FIELDS = Object.freeze([
   'rememberAppearance',
   'msaaSamples',
   'shadowMapSize',
-  'postProcessingMode',
   'memoryBudgetMode',
   'textureMemoryBudget',
   'textureResolutionLimit',
@@ -627,7 +626,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             options: options.msaa,
             describedBy: 'dsh3ds-msaa-help',
             disabled: readOnly,
-            onChange: (value) => update({ msaaSamples: value === 'auto' ? value : Number(value) }),
+            onChange: (value) => update({ msaaSamples: value }),
           })),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
@@ -639,7 +638,7 @@ function SettingsForm({ pluginConfigForm, t }) {
             options: options.shadow,
             describedBy: 'dsh3ds-shadow-help',
             disabled: readOnly,
-            onChange: (value) => update({ shadowMapSize: value === 'auto' ? value : Number(value) }),
+            onChange: (value) => update({ shadowMapSize: value }),
           })),
         h('h4', { className: 'dsh3ds-group-title' }, t('settingsPostProcessing')),
         h('div', { className: 'dsh3ds-row' },
@@ -726,9 +725,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsModelFileLimitHelp',
           'modelFile',
           draft.modelFileLimit,
-          (value) => {
-            updateMemory({ modelFileLimit: value === 'auto' ? value : Number(value) });
-          },
+          (value) => updateMemory({ modelFileLimit: value }),
         ),
         memoryRow(
           'document-cache',
@@ -736,9 +733,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsDocumentCacheBudgetHelp',
           'documentCache',
           draft.documentCacheBudget,
-          (value) => {
-            updateMemory({ documentCacheBudget: value === 'auto' ? value : Number(value) });
-          },
+          (value) => updateMemory({ documentCacheBudget: value }),
         ),
         h('h4', { className: 'dsh3ds-group-title' }, t('settingsTextureMemoryGroup')),
         memoryRow(
@@ -747,9 +742,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureMemoryBudgetHelp',
           'textureMemory',
           draft.textureMemoryBudget,
-          (value) => updateMemory({
-            textureMemoryBudget: value === 'auto' ? value : Number(value),
-          }),
+          (value) => updateMemory({ textureMemoryBudget: value }),
         ),
         memoryRow(
           'texture-resolution',
@@ -757,9 +750,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureResolutionLimitHelp',
           'textureResolution',
           draft.textureResolutionLimit,
-          (value) => {
-            updateMemory({ textureResolutionLimit: value === 'auto' ? value : Number(value) });
-          },
+          (value) => updateMemory({ textureResolutionLimit: value }),
         ),
         memoryRow(
           'preview-cache',
@@ -767,11 +758,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsPreviewCacheBudgetHelp',
           'previewCache',
           draft.previewCacheBudget,
-          (value) => {
-            updateMemory({
-              previewCacheBudget: value === 'auto' || value === 'off' ? value : Number(value),
-            });
-          },
+          (value) => updateMemory({ previewCacheBudget: value }),
         ),
         memoryRow(
           'texture-workers',
@@ -779,7 +766,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           'settingsTextureWorkersHelp',
           'textureWorkers',
           draft.textureWorkerCount,
-          (value) => updateMemory({ textureWorkerCount: Number(value) }),
+          (value) => updateMemory({ textureWorkerCount: value }),
         ),
         h('div', { className: 'dsh3ds-reset-row' },
           h('button', {
@@ -852,5 +839,3 @@ export function PluginSettingsPage(props) {
   if (props.view === 'summary') return t('settingsSummary');
   return h(SettingsForm, { pluginConfigForm: props.pluginConfigForm, t });
 }
-
-export { DEFAULT_PLUGIN_SETTINGS };

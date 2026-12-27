@@ -16,7 +16,7 @@ export const MATERIAL_PRESETS = Object.freeze({
 });
 
 /** Preset id that keeps the original converted FBX material. */
-export const DEFAULT_MATERIAL = 'original';
+const DEFAULT_MATERIAL = 'original';
 
 /** Texture slots carried over from the source material to the PBR replacement. */
 const TEXTURE_SLOTS = Object.freeze([
@@ -71,7 +71,7 @@ const COPIED_PROPERTIES = Object.freeze([
  * @param {import('three').Material} material Source FBX material.
  * @returns {number} GGX roughness in [0.2, 0.9].
  */
-export function pbrRoughness(material) {
+function pbrRoughness(material) {
   const shininess = typeof material.shininess === 'number' ? material.shininess : 0;
   if (shininess <= 0) return 0.62;
   return Math.min(0.9, Math.max(0.2, 1 - Math.log2(shininess + 1) / 10));
@@ -161,7 +161,7 @@ export function toPbrMaterial(source, cache) {
  * @param {unknown} id Requested preset.
  * @returns {string} A valid preset id.
  */
-export function normalizeMaterialPreset(id) {
+function normalizeMaterialPreset(id) {
   return id === DEFAULT_MATERIAL || (typeof id === 'string' && MATERIAL_PRESETS[id] !== undefined)
     ? id
     : DEFAULT_MATERIAL;

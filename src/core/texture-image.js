@@ -84,7 +84,7 @@ function copyNearest(buffer, data, width, height, targetWidth, targetHeight, byt
  * @param {unknown} image Browser image source or a DataTexture image object.
  * @returns {{ width: number, height: number }} Source dimensions.
  */
-export function textureImageSize(image) {
+function textureImageSize(image) {
   return {
     width: Number(image?.width ?? image?.naturalWidth ?? 0),
     height: Number(image?.height ?? image?.naturalHeight ?? 0),

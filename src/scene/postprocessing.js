@@ -23,7 +23,7 @@ const TONE_MAPPING_INDEX = Object.freeze({
 /** Blur radius in texels for each SSAO quality level. */
 export const SSAO_BLUR_RADII = Object.freeze({ low: 2, medium: 3, high: 4 });
 
-const SSAO_LEVELS = Object.freeze({
+const SSAO_PASS_SETTINGS = Object.freeze({
   low: Object.freeze({ kernelSize: 8, blurRadius: SSAO_BLUR_RADII.low }),
   medium: Object.freeze({ kernelSize: 16, blurRadius: SSAO_BLUR_RADII.medium }),
   high: Object.freeze({ kernelSize: 24, blurRadius: SSAO_BLUR_RADII.high }),
@@ -394,7 +394,7 @@ warmupScene.add(warmupMesh);
  * @returns {{
  *   render: (delta: number) => void,
  *   setSize: (width: number, height: number, pixelRatio: number) => boolean,
- *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => void,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => boolean,
  *   compileScene: () => Promise<void> | null,
  *   warmup: (renderer: import('three').WebGLRenderer) => void,
  *   dispose: () => void,
@@ -455,7 +455,7 @@ export function createPostProcessing({
   let ssaoPass = null;
   let activeSsaoLevel = 'off';
 
-  function effectSize() {
+  function ssaoSize() {
     return new Vector2(
       Math.max(1, Math.round(currentWidth * currentPixelRatio)),
       Math.max(1, Math.round(currentHeight * currentPixelRatio)),
@@ -472,33 +472,50 @@ export function createPostProcessing({
 
   function applySsaoLevel(value) {
     const level = resolveSsaoLevel(value);
-    if (level === activeSsaoLevel && (level === 'off' ? ssaoPass === null : ssaoPass !== null)) return;
+    if (level === activeSsaoLevel && (level === 'off' ? ssaoPass === null : ssaoPass !== null)) {
+      return false;
+    }
     removeSsao();
     activeSsaoLevel = level;
-    if (level === 'off') return;
-    const size = effectSize();
+    if (level === 'off') return true;
+    const size = ssaoSize();
     const pass = new SSAOPass(
       scene,
       camera,
       size.x,
       size.y,
-      SSAO_LEVELS[level].kernelSize,
+      SSAO_PASS_SETTINGS[level].kernelSize,
     );
-    configureSsaoBlur(pass, SSAO_LEVELS[level].blurRadius);
+    configureSsaoBlur(pass, SSAO_PASS_SETTINGS[level].blurRadius);
     shareBlueNoiseWithSsao(pass, blueNoise);
     ssaoPass = pass;
     composer.insertPass(pass, composer.passes.indexOf(outputPass));
+    return true;
   }
 
   function setRenderEffects(effects = {}) {
+    let changed = false;
     if (effects.toneMapping !== undefined) {
-      outputPass.material.uniforms.uToneMapping.value = TONE_MAPPING_INDEX[effects.toneMapping] ?? 0;
+      const uniform = outputPass.material.uniforms.uToneMapping;
+      const next = TONE_MAPPING_INDEX[effects.toneMapping] ?? 0;
+      if (uniform.value !== next) {
+        uniform.value = next;
+        changed = true;
+      }
     }
     if (Number.isFinite(effects.exposure)) {
-      outputPass.material.uniforms.uExposure.value = effects.exposure;
+      const uniform = outputPass.material.uniforms.uExposure;
+      if (uniform.value !== effects.exposure) {
+        uniform.value = effects.exposure;
+        changed = true;
+      }
     }
-    if (effects.ssao !== undefined) applySsaoLevel(effects.ssao);
-    updateSsaoScale();
+    if (effects.ssao !== undefined) {
+      const ssaoChanged = applySsaoLevel(effects.ssao);
+      changed = ssaoChanged || changed;
+      if (ssaoChanged) updateSsaoScale();
+    }
+    return changed;
   }
 
   composer.addPass(renderPass);
@@ -565,6 +582,7 @@ export function createPostProcessing({
 
   function dispose() {
     removeSsao();
+    if (warmupMesh.material === outputPass.material) warmupMesh.material = null;
     composer.dispose();
     outputPass.dispose();
     renderPass.dispose?.();

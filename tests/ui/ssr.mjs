@@ -6,7 +6,7 @@ import { AnimationBar, SPEEDS } from '../../src/ui/model/animation-bar.js';
 import { ViewerSurface } from '../../src/ui/model/viewer-surface.js';
 import { CSS } from '../../src/ui/styles.js';
 
-// 1. Bundle integration: the plugin registers seven bodies, and a newly opened
+// 1. Bundle integration: the plugin registers eleven bodies, and a newly opened
 //    document renders its loading state without touching WebGL.
 let entry;
 const window = {

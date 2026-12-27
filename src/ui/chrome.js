@@ -8,7 +8,7 @@ import {
   WireframeIcon,
 } from './icons.js';
 import { ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './viewer-preferences.js';
-import { openPopover, trackPopover, useIsomorphicLayoutEffect } from './popover.js';
+import { useAnchoredPopover } from './popover.js';
 import {
   LoadingPanel,
   StatRow,
@@ -17,8 +17,6 @@ import {
   formatBytes,
   formatCount,
 } from './primitives.js';
-
-export { AxisGizmo } from './chrome/axis-gizmo.js';
 
 const h = React.createElement;
 
@@ -137,48 +135,7 @@ function Picker({
     items[next].focus?.();
   };
 
-  // Render the menu in the browser's top layer (Popover API) so no ancestor
-  // stacking context or overflow can clip it, then pin it beside the trigger,
-  // flipping above it when the viewport bottom would cut the rail off.
-  useIsomorphicLayoutEffect(() => {
-    if (!open) return undefined;
-
-    const trigger = triggerRef.current;
-    const menu = menuRef.current;
-    if (trigger === null || menu === null) return undefined;
-
-    const place = () => {
-      const rect = trigger.getBoundingClientRect();
-      const width = menu.offsetWidth || 128;
-      const margin = 8;
-      const gap = 6;
-      const viewportHeight = window.innerHeight;
-
-      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-      // Nudge the rail 6px left of the trigger's left edge; clamping first keeps
-      // the nudge visible even when the trigger sits against the viewport edge.
-      const aligned = Math.min(Math.max(margin, rect.left), maxLeft);
-      const left = Math.max(margin, aligned - 6);
-
-      // Constrain first, then measure: a short rail has no internal scrollbar, so
-      // it must flip above the trigger instead of leaving options off-screen.
-      menu.style.maxHeight = `${Math.min(260, Math.max(0, viewportHeight - 2 * margin))}px`;
-      const height = menu.offsetHeight;
-      const below = rect.bottom + gap;
-      const above = rect.top - height - gap;
-      const preferredTop = below + height + margin <= viewportHeight ? below : above;
-      const maxTop = Math.max(margin, viewportHeight - height - margin);
-      const top = Math.min(Math.max(margin, preferredTop), maxTop);
-
-      menu.style.top = `${Math.round(top)}px`;
-      menu.style.left = `${Math.round(left)}px`;
-      menu.style.right = 'auto';
-      menu.style.bottom = 'auto';
-    };
-
-    openPopover(menu, false);
-    return trackPopover(menu, place);
-  }, [open]);
+  useAnchoredPopover(open, triggerRef, menuRef, { offset: -6, maxHeight: 260 });
 
   return h('div', { className: 'dsh3dv-picker' },
     h('button', {

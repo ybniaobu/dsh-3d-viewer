@@ -7,7 +7,7 @@ import {
   resolveMemoryBudgetProfile,
 } from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
-import { en } from '../dictionaries/en.js';
+import { fallbackTranslate } from '../primitives.js';
 import { ViewerSurface } from './viewer-surface.js';
 import { loadViewerRuntime } from '../lazy.js';
 import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
@@ -23,12 +23,6 @@ import {
 } from './model-view-cache.js';
 
 const h = React.createElement;
-
-function fallbackTranslate(key, params) {
-  const template = en[key] ?? key;
-  if (params === undefined) return template;
-  return template.replace(/\{(\w+)\}/g, (_match, name) => String(params[name] ?? ''));
-}
 
 function loadingState() {
   return { status: 'loading', failure: null, stats: null, clips: [] };
@@ -459,7 +453,7 @@ function ModelViewer(props) {
         const pluginSettings = normalizePluginSettings(pluginSettingsRef.current?.());
         const renderEffects = resolveRenderEffects(pluginSettings);
         let textureDirty = false;
-        assets?.onTextureLoad(() => {
+        assets?.onTextureLoad?.(() => {
           if (disposed) return;
           textureDirty = true;
           view?.invalidate();
@@ -653,16 +647,16 @@ function createViewer(format) {
 export const FbxViewer = createViewer('fbx');
 
 /** OBJ document body. */
-export const ObjViewer = createViewer('obj');
+const ObjViewer = createViewer('obj');
 
 /** glTF / GLB document body. */
-export const GltfViewer = createViewer('gltf');
+const GltfViewer = createViewer('gltf');
 
 /** STL document body. */
-export const StlViewer = createViewer('stl');
+const StlViewer = createViewer('stl');
 
 /** COLLADA document body. */
-export const DaeViewer = createViewer('dae');
+const DaeViewer = createViewer('dae');
 
 /** Slot bodies keyed by the format registry id. */
 export const VIEWER_COMPONENTS = Object.freeze({

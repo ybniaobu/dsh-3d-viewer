@@ -4,6 +4,7 @@ import {
   abortError,
   decodeLocalPath,
   decodeText,
+  isInlineAssetUrl,
   isLocalPath,
   mimeOf,
   toArrayBuffer,
@@ -109,6 +110,9 @@ function readJsonString(text, start) {
  * @returns {{ text: string | null, binary: boolean }} JSON text and container kind.
  */
 function gltfJsonSource(data) {
+  if (typeof data === 'string') {
+    return { text: data.replace(/^\uFEFF/u, ''), binary: false };
+  }
   const bytes = toBytes(data);
   if (bytes.byteLength >= 12
     && bytes[0] === 0x67
@@ -190,9 +194,6 @@ function createAssets(onDispose) {
     blobUrls.clear();
   }
   return {
-    onTextureLoad() {
-      return () => {};
-    },
     track(url) {
       if (disposed) {
         URL.revokeObjectURL(url);
@@ -417,6 +418,7 @@ export async function loadGltfModel(data, options = {}) {
 
     const manager = new LoadingManager();
     manager.setURLModifier((url) => {
+      if (isInlineAssetUrl(url)) return url;
       const key = typeof url === 'string' ? url.normalize('NFC') : url;
       const blob = blobs.get(key);
       if (blob !== undefined) return blob;

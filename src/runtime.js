@@ -1,5 +1,5 @@
 import * as THREE_BRIDGE from './loaders/three-bridge.js';
-import { collectModelStats, collectModelVertices, disposeObject } from './core/model.js';
+import { collectModelStats, disposeObject } from './core/model.js';
 import { configureTextureWorkerCount, decodeTextureInWorker } from './core/workers/texture-worker-client.js';
 import { decodeWorkspaceTexture } from './loaders/workspace/texture-decode.js';
 import { readWorkspaceFile } from './loaders/workspace/read.js';
@@ -14,7 +14,6 @@ globalThis.__DSH3DV_TEXTURE_WORKER__ = { decodeTextureInWorker };
 
 export {
   collectModelStats,
-  collectModelVertices,
   configureTextureWorkerCount,
   createSceneView,
   decodeWorkspaceTexture,

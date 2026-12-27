@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { disposeObject } from '../../src/core/model.js';
 import * as THREE_BRIDGE from '../../src/loaders/three-bridge.js';
 import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
-import { textureImageData } from '../../src/ui/texture/texture-viewer.js';
+import { textureImageData } from '../../src/ui/texture/texture-canvas.js';
 
 globalThis.__DSH3DV_THREE__ = { ...THREE_BRIDGE, __esModule: true };
 // ColladaLoader triangulates n-gons through this constructor; it must be in the
@@ -84,12 +84,18 @@ const textureRuntimeExports = await loadChunk('texture-runtime', 'decodeWorkspac
 assert.equal(typeof textureRuntimeExports.decodeWorkspaceTexture, 'function');
 assert.equal(typeof textureRuntimeExports.createWebGlPreview, 'function');
 
-const stlPath = fileURLToPath(new URL('../../samples/TestCube.stl', import.meta.url));
-if (existsSync(stlPath)) {
-  const stl = await loaded.stl.loadStlModel(await readFile(stlPath), {});
-  assert.equal(stl.object.isMesh, true);
-  disposeObject(stl.object);
-}
+const stl = await loaded.stl.loadStlModel(`solid test
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+endsolid test
+`, {});
+assert.equal(stl.object.isMesh, true);
+disposeObject(stl.object);
 
 const obj = await loaded.obj.loadObjModel('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n', {});
 assert.equal(obj.object.children.length, 1);

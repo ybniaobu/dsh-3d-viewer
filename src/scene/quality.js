@@ -12,14 +12,7 @@ import {
   SSAO_LEVELS,
   SHADOW_MAP_SIZES,
 } from '../../config/plugin-options.js';
-
-export {
-  CUSTOM_QUALITY_DEFAULTS,
-  MSAA_OPTIONS,
-  QUALITY_MODES,
-  SSAO_LEVELS,
-  SHADOW_MAP_SIZES,
-};
+import { memoryDeviceTier } from '../core/limits.js';
 
 /**
  * @typedef {{
@@ -91,20 +84,7 @@ export function normalizeQualitySettings(value, defaults = CUSTOM_QUALITY_DEFAUL
  * @returns {QualityProfile} Selected profile.
  */
 export function detectQualityProfile(navigatorLike = globalThis.navigator) {
-  const memory = Number(navigatorLike?.deviceMemory);
-  const cores = Number(navigatorLike?.hardwareConcurrency);
-  const knownMemory = Number.isFinite(memory) && memory > 0;
-  const knownCores = Number.isFinite(cores) && cores > 0;
-
-  if ((knownMemory && memory <= 4) || (knownCores && cores <= 2)) {
-    return QUALITY_PROFILES.low;
-  }
-
-  if (knownCores && cores >= 8 && (!knownMemory || memory >= 8)) {
-    return QUALITY_PROFILES.high;
-  }
-
-  return QUALITY_PROFILES.balanced;
+  return QUALITY_PROFILES[memoryDeviceTier(navigatorLike)];
 }
 
 /**
@@ -116,8 +96,6 @@ export function detectQualityProfile(navigatorLike = globalThis.navigator) {
  * @returns {'off' | 'low' | 'medium' | 'high'} Effective SSAO level.
  */
 export function resolveSsaoLevel(value, navigatorLike = globalThis.navigator) {
-  if (value === true) return 'medium';
-  if (value === false) return 'off';
   if (SSAO_LEVELS.includes(value) && value !== 'auto') return value;
   const profile = detectQualityProfile(navigatorLike);
   if (profile.name === 'high') return 'high';

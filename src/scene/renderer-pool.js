@@ -11,7 +11,7 @@ const MAX_IDLE_RENDERERS = 2;
 /**
  * @returns {WebGLRenderer} Configured but unsized renderer.
  */
-export function createViewerRenderer() {
+function createViewerRenderer() {
   try {
     return new WebGLRenderer({
       alpha: true,

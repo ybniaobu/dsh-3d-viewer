@@ -19,11 +19,12 @@ import {
   CUSTOM_QUALITY_DEFAULTS,
   CUSTOM_MEMORY_DEFAULTS,
   DOCUMENT_CACHE_BUDGETS,
+  ENVIRONMENT_IDS,
   EXPOSURE_RANGE,
+  HDRI_ROUTE,
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
   MSAA_OPTIONS,
-  POST_PROCESSING_MODES,
   PREVIEW_CACHE_BUDGETS,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
@@ -42,9 +43,6 @@ import {
 export const Config = Schema.object({
   renderQuality: Schema.union([...QUALITY_MODES]).default('auto')
     .description('Rendering quality used for model previews.')
-    .volatile(),
-  postProcessingMode: Schema.union([...POST_PROCESSING_MODES]).default('default')
-    .description('Legacy post-processing mode retained for configuration compatibility. Custom rendering quality now controls tone mapping, exposure, and SSAO.')
     .volatile(),
   appearanceTheme: Schema.union([...APPEARANCE_THEMES]).default('follow')
     .description('Light or dark appearance of model and texture previews. Follow uses the DSH theme.')
@@ -92,8 +90,8 @@ export const Config = Schema.object({
     .default(RENDER_EFFECT_DEFAULTS.exposure)
     .description('Exposure multiplier for the final rendered image.')
     .volatile(),
-  ssao: Schema.union([...SSAO_LEVELS, true, false]).default(RENDER_EFFECT_DEFAULTS.ssao)
-    .description('Screen-space ambient occlusion quality: auto, off, low, medium, or high. Auto follows the device profile. Legacy booleans map to off or medium.')
+  ssao: Schema.union([...SSAO_LEVELS]).default(RENDER_EFFECT_DEFAULTS.ssao)
+    .description('Screen-space ambient occlusion quality: auto, off, low, medium, or high. Auto follows the device profile.')
     .volatile(),
 });
 
@@ -104,13 +102,13 @@ export const Config = Schema.object({
  * pathname equals it or starts with `${prefix}/`. A registered `/hdri/` would
  * therefore never match `/hdri/nature.hdr`.
  */
-export const HDRI_ROUTE = '/dsh-3d-viewer/hdri';
+export { HDRI_ROUTE };
 
 /** Request prefix, with the slash the route matcher expects after the prefix. */
 const HDRI_PREFIX = `${HDRI_ROUTE}/`;
 
-/** Packaged environment files. Mirrors `ENVIRONMENT_IDS` client-side. */
-const HDRI_FILES = new Set(['nature.hdr', 'city.hdr', 'indoor.hdr', 'studio.hdr']);
+/** Packaged environment files derived from the shared environment ids. */
+const HDRI_FILES = new Set(ENVIRONMENT_IDS.map((id) => `${id}.hdr`));
 
 const HDRI_TYPE = 'image/vnd.radiance';
 // The client appends `?v=<package version>`, so a long immutable lifetime is

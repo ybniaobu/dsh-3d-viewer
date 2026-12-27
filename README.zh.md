@@ -37,7 +37,7 @@
 
 ### 运行要求
 
-- DSH Desktop 0.3.0-rc.3 或后续任意 0.3.x 版本（例如 0.3.0、0.3.1）。
+- DSH Desktop 0.4.0-rc.1 或后续任意 0.4.x 版本。
 - 支持 WebGL 2。
 - 模型或纹理位于会话工作区。
 
@@ -95,7 +95,7 @@
 
 - EXR、HDR 使用曝光 1 和 Reinhard 色调映射后输出 sRGB。
 - EXR 和 HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
-- 预览图像按资源地址、文件版本和格式缓存。缓存最多保留 4 项，容量上限为 160 MiB（低内存设备为 64 MiB）。
+- 预览图像按资源地址、文件版本和格式缓存。缓存最多保留 4 项，容量上限由内存预算控制；自动模式下低内存设备为 64 MiB、均衡设备为 128 MiB、高性能设备为 256 MiB。
 
 ## 开发
 
@@ -104,9 +104,9 @@
 | 区域 | 主要文件 |
 | --- | --- |
 | 宿主与打包 | `config/index.js`、`config/plugin-options.js`、`config/cordis.patch.yml`、`package.json` |
-| 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、Worker |
+| 核心 | `src/core/`：字节工具、格式注册、资源限制、纹理头部、模型统计、缓存清理、Worker |
 | 客户端注册 | `src/client.js`、`src/client/document-bytes.js`、`src/core/formats.js`、`src/core/texture-formats.js` |
-| 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/lazy.js`、`src/ui/hooks.js`、`src/core/chunk-require.js` |
+| 懒加载运行时 | `src/runtime.js`、`src/texture-runtime.js`、`src/ui/lazy.js`、`src/ui/lazy-viewer.js`、`src/ui/hooks.js`、`src/core/chunk-require.js` |
 | 懒加载 UI chunk | `client.ui.model.js`、`client.ui.styles.js`、`client.ui.texture.js`、`client.locales.*.js` |
 | UI | `src/ui/`：框架、坐标轴、控件、偏好，`ui/model/` 与 `ui/texture/` 分别为两个查看器 |
 | 场景 | `src/scene/`：渲染器、相机、材质、环境、网格、后处理 |
@@ -114,7 +114,7 @@
 | 第三方代码 | `src/vendor/`：修改过的 FBX Loader |
 | 构建与测试 | `scripts/build.mjs`、`tests/run.mjs`、`tests/**/*.mjs` |
 
-`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型查看器 UI 从 `client.ui.model.js` 按需加载；`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表、非中英文语言字典和纹理查看器都拆成独立的包内懒加载 chunk。入口只保留中英文字典，作为 DSH 的回退语言。
+`src/client.js` 是轻量入口，只注册文档预览并读取文档字节。模型和纹理槽位共用 `src/ui/lazy-viewer.js` 的懒加载外壳；模型查看器 UI 从 `client.ui.model.js` 加载，`src/runtime.js` 负责完整 Three.js 场景运行时、场景初始化和格式加载器的懒加载分派。`src/texture-runtime.js` 是更小的纯纹理运行时，包含解码器和 WebGL 预览流程，供独立 TGA、EXR、HDR 纹理预览使用，因此这些预览不会下载 3D 场景运行时。格式加载器、样式表、非中英文语言字典和纹理查看器都拆成独立的包内懒加载 chunk。入口只保留中英文字典，作为 DSH 的回退语言。
 
 ### 测试与构建
 

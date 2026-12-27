@@ -30,6 +30,25 @@ async function buildBundle({ entry, outfile, format = 'cjs', external, define, p
   })).metafile;
 }
 
+function wrapModuleLoader({ comment, chunk, factoryBody }) {
+  const chunkField = chunk === undefined ? '' : `  chunk: ${JSON.stringify(chunk)},\n`;
+  return `/*! ${comment} */
+window.__ModuleLoader__.load({
+  id: ${JSON.stringify(pkg.name)},
+${chunkField}  factory(require) {
+${factoryBody}
+  },
+});
+`;
+}
+
+function standardFactory(code, prelude = '') {
+  return `${prelude}    var module = { exports: {} };
+    var exports = module.exports;
+${code}
+    return module.exports;`;
+}
+
 await mkdir(dirname(bundlePath), { recursive: true });
 await rm(distDir, { recursive: true, force: true });
 await mkdir(distDir, { recursive: true });
@@ -47,18 +66,10 @@ metafiles.entry = await buildBundle({
 });
 
 const code = (await readFile(bundlePath, 'utf8')).trimEnd();
-const wrapped = `/*! dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in config/index.js. See THIRD_PARTY_NOTICES.md for third-party licenses. */
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  factory(require) {
-    globalThis.__DSH3DV_REQUIRE__ = require;
-    var module = { exports: {} };
-    var exports = module.exports;
-${code}
-    return module.exports;
-  },
+const wrapped = wrapModuleLoader({
+  comment: 'dsh-3d-viewer | UI entry bundle. The Three.js/scene/texture runtime and format loaders are package-local lazy chunks. HDRIs ship as files and are served by the host route in config/index.js. See THIRD_PARTY_NOTICES.md for third-party licenses.',
+  factoryBody: standardFactory(code, '    globalThis.__DSH3DV_REQUIRE__ = require;\n'),
 });
-`;
 
 await writeFile(resolve(distDir, 'client.js'), wrapped);
 console.log(`Built dist/client.js (${Buffer.byteLength(wrapped)} bytes) for ${pkg.name}.`);
@@ -73,18 +84,11 @@ metafiles.runtime = await buildBundle({
 });
 const runtimeCode = (await readFile(runtimeBundle, 'utf8')).trimEnd();
 const runtimeName = 'client.runtime.js';
-const runtimeWrapped = `/*! dsh-3d-viewer runtime chunk | bundles Three.js, scene, and texture preview support (MIT). See THIRD_PARTY_NOTICES.md. */
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  chunk: ${JSON.stringify(runtimeName)},
-  factory(require) {
-    var module = { exports: {} };
-    var exports = module.exports;
-${runtimeCode}
-    return module.exports;
-  },
+const runtimeWrapped = wrapModuleLoader({
+  comment: 'dsh-3d-viewer runtime chunk | bundles Three.js, scene, and texture preview support (MIT). See THIRD_PARTY_NOTICES.md.',
+  chunk: runtimeName,
+  factoryBody: standardFactory(runtimeCode),
 });
-`;
 await writeFile(resolve(distDir, runtimeName), runtimeWrapped);
 console.log(`Built dist/${runtimeName} (${Buffer.byteLength(runtimeWrapped)} bytes) for ${pkg.name}.`);
 
@@ -98,18 +102,11 @@ metafiles.textureRuntime = await buildBundle({
 });
 const textureRuntimeCode = (await readFile(textureRuntimeBundle, 'utf8')).trimEnd();
 const textureRuntimeName = 'client.texture-runtime.js';
-const textureRuntimeWrapped = `/*! dsh-3d-viewer texture runtime chunk | bundles texture decoders and the WebGL preview pass. See THIRD_PARTY_NOTICES.md. */
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  chunk: ${JSON.stringify(textureRuntimeName)},
-  factory(require) {
-    var module = { exports: {} };
-    var exports = module.exports;
-${textureRuntimeCode}
-    return module.exports;
-  },
+const textureRuntimeWrapped = wrapModuleLoader({
+  comment: 'dsh-3d-viewer texture runtime chunk | bundles texture decoders and the WebGL preview pass. See THIRD_PARTY_NOTICES.md.',
+  chunk: textureRuntimeName,
+  factoryBody: standardFactory(textureRuntimeCode),
 });
-`;
 await writeFile(resolve(distDir, textureRuntimeName), textureRuntimeWrapped);
 console.log(`Built dist/${textureRuntimeName} (${Buffer.byteLength(textureRuntimeWrapped)} bytes) for ${pkg.name}.`);
 
@@ -133,21 +130,17 @@ async function buildModuleChunk({
 
   const chunkCode = (await readFile(chunkBundle, 'utf8')).trimEnd();
   const chunkName = `client.${name}.js`;
-  const chunkWrapped = `/*! ${comment} */
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  chunk: ${JSON.stringify(chunkName)},
-  factory(require) {
-    var localRequire = (id) => id === 'three' ? globalThis.__DSH3DV_THREE__ : require(id);
+  const chunkWrapped = wrapModuleLoader({
+    comment,
+    chunk: chunkName,
+    factoryBody: `    var localRequire = (id) => id === 'three' ? globalThis.__DSH3DV_THREE__ : require(id);
     var module = { exports: {} };
     var exports = module.exports;
     (function (require, module, exports) {
 ${chunkCode}
     })(localRequire, module, module.exports);
-    return module.exports;
-  },
-});
-`;
+    return module.exports;`,
+  });
   await writeFile(resolve(distDir, chunkName), chunkWrapped);
   console.log(`Built dist/${chunkName} (${Buffer.byteLength(chunkWrapped)} bytes) for ${pkg.name}.`);
   return chunkMetafile;
@@ -227,18 +220,11 @@ metafiles.worker = await buildBundle({
 });
 const workerCode = (await readFile(workerBundle, 'utf8')).trimEnd();
 const workerName = 'client.textures.worker.js';
-const workerWrapped = `/*! dsh-3d-viewer EXR/HDR/TGA worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md. */
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  chunk: ${JSON.stringify(workerName)},
-  factory(require) {
-    var module = { exports: {} };
-    var exports = module.exports;
-    exports.workerSource = ${JSON.stringify(workerCode)};
-    return module.exports;
-  },
+const workerWrapped = wrapModuleLoader({
+  comment: 'dsh-3d-viewer EXR/HDR/TGA worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md.',
+  chunk: workerName,
+  factoryBody: standardFactory(`    exports.workerSource = ${JSON.stringify(workerCode)};`),
 });
-`;
 await writeFile(resolve(distDir, workerName), workerWrapped);
 console.log(`Built dist/${workerName} (${Buffer.byteLength(workerWrapped)} bytes) for ${pkg.name}.`);
 await writeFile(resolve(root, '.build/metafile.json'), JSON.stringify(metafiles));

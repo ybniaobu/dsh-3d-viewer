@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { AnimationBar } from './animation-bar.js';
+import { AxisGizmo } from '../chrome/axis-gizmo.js';
 import {
-  AxisGizmo,
   Badge,
   Hint,
   StatsPanel,

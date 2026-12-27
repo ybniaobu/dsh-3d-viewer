@@ -1,6 +1,7 @@
 import * as React from 'react';
+import { TEXTURE_FORMATS } from '../../core/texture-formats.js';
 import { StatusOverlay } from '../chrome.js';
-import { en } from '../dictionaries/en.js';
+import { fallbackTranslate } from '../primitives.js';
 import { resolveMemoryBudgetProfile } from '../../core/limits.js';
 import { resizeTextureImage } from '../../core/texture-image.js';
 import {
@@ -23,8 +24,6 @@ import {
   readTextureVersion,
 } from './texture-preview-loader.js';
 import { usePluginSettings, useViewerLocale } from '../hooks.js';
-export { textureImageData } from './texture-canvas.js';
-
 const h = React.createElement;
 const MAX_TEXTURE_ZOOM = 16;
 const KEY_ZOOM_FACTOR = 1.25;
@@ -49,12 +48,6 @@ function scheduleIdle(callback) {
   } else {
     setTimeout(callback, 0);
   }
-}
-
-function fallbackTranslate(key, params) {
-  const template = en[key] ?? key;
-  if (params === undefined) return template;
-  return template.replace(/\{(\w+)\}/g, (_match, name) => String(params[name] ?? ''));
 }
 
 function loadingState() {
@@ -614,7 +607,7 @@ function TextureViewer(props) {
     style: ready ? CANVAS_STYLE.visible : CANVAS_STYLE.hidden,
   })),
   h('div', { className: 'dsh3dv-top' },
-    h('span', { className: 'dsh3dv-badge' }, t(`${format}Badge`)),
+    h('span', { className: 'dsh3dv-badge' }, t(TEXTURE_FORMATS[format].badgeKey)),
     h('div', { className: 'dsh3dv-texture-actions' },
       ready
         ? h('div', { className: 'dsh3dv-texture-controls' },
@@ -667,19 +660,19 @@ function createTextureViewer(format) {
 }
 
 /** TGA document body. */
-export const TgaViewer = createTextureViewer('tga');
+const TgaViewer = createTextureViewer('tga');
 
 /** EXR document body. */
-export const ExrViewer = createTextureViewer('exr');
+const ExrViewer = createTextureViewer('exr');
 
 /** HDR document body. */
-export const HdrViewer = createTextureViewer('hdr');
+const HdrViewer = createTextureViewer('hdr');
 
 /** PNG document body. */
-export const PngViewer = createTextureViewer('png');
+const PngViewer = createTextureViewer('png');
 
 /** JPEG document body. */
-export const JpegViewer = createTextureViewer('jpeg');
+const JpegViewer = createTextureViewer('jpeg');
 
 /** Texture slot bodies keyed by the texture format registry id. */
 export const TEXTURE_VIEWER_COMPONENTS = Object.freeze({

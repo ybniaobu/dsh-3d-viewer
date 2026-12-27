@@ -1,13 +1,12 @@
 import {
   APPEARANCE_THEMES,
   EXPOSURE_RANGE,
-  POST_PROCESSING_MODES,
   RENDER_EFFECT_DEFAULTS,
   SSAO_LEVELS,
   TONE_MAPPING_MODES,
 } from '../config/plugin-options.js';
 import { normalizeQualitySettings } from './scene/quality.js';
-import { MEMORY_BUDGET_FIELDS, normalizeMemoryBudgetSettings } from './core/limits.js';
+import { normalizeMemoryBudgetSettings } from './core/limits.js';
 
 /** DSH patch row id and configuration namespace owned by this bundle. */
 export const SETTINGS_ENTRY_ID = 'dsh-3d-viewer';
@@ -18,26 +17,11 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
   ...normalizeMemoryBudgetSettings({}),
   appearanceTheme: 'follow',
   rememberAppearance: true,
-  postProcessingMode: 'default',
   toneMapping: RENDER_EFFECT_DEFAULTS.toneMapping,
   exposure: RENDER_EFFECT_DEFAULTS.exposure,
   ssao: RENDER_EFFECT_DEFAULTS.ssao,
 });
-
-/**
- * Normalize an effect quality level, including legacy on/off booleans.
- *
- * @param {unknown} value Requested level.
- * @param {'off' | 'low' | 'medium' | 'high'} fallback Default when invalid.
- * @param {readonly string[]} [levels] Accepted levels.
- * @returns {'auto' | 'off' | 'low' | 'medium' | 'high'} Normalized level.
- */
-function normalizeEffectLevel(value, fallback, levels) {
-  if (levels.includes(value)) return value;
-  if (value === true) return 'medium';
-  if (value === false) return 'off';
-  return fallback;
-}
+const SETTINGS_FIELDS = Object.freeze(Object.keys(DEFAULT_PLUGIN_SETTINGS));
 
 /**
  * Normalize the plugin configuration used by both the settings page and the
@@ -66,14 +50,13 @@ export function normalizePluginSettings(value) {
     rememberAppearance: typeof source.rememberAppearance === 'boolean'
       ? source.rememberAppearance
       : DEFAULT_PLUGIN_SETTINGS.rememberAppearance,
-    postProcessingMode: POST_PROCESSING_MODES.includes(source.postProcessingMode)
-      ? source.postProcessingMode
-      : DEFAULT_PLUGIN_SETTINGS.postProcessingMode,
     toneMapping: TONE_MAPPING_MODES.includes(source.toneMapping)
       ? source.toneMapping
       : RENDER_EFFECT_DEFAULTS.toneMapping,
     exposure,
-    ssao: normalizeEffectLevel(source.ssao, RENDER_EFFECT_DEFAULTS.ssao, SSAO_LEVELS),
+    ssao: SSAO_LEVELS.includes(source.ssao)
+      ? source.ssao
+      : RENDER_EFFECT_DEFAULTS.ssao,
   };
 }
 
@@ -82,9 +65,6 @@ export function normalizePluginSettings(value) {
  *
  * Custom rendering quality applies the configured tone mapping, exposure,
  * and SSAO. Other render-quality modes use the built-in look.
- * The legacy postProcessingMode field is retained for configuration
- * compatibility but no longer selects effects on its own.
- *
  * @param {unknown} value Plugin configuration.
  * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'auto' | 'off' | 'low' | 'medium' | 'high' }} Active image effects.
  */
@@ -104,16 +84,5 @@ export function resolveRenderEffects(value) {
  * @returns {boolean} Whether every normalized field matches.
  */
 export function samePluginSettings(left, right) {
-  return left.renderQuality === right.renderQuality
-    && left.msaaSamples === right.msaaSamples
-    && left.shadowMapSize === right.shadowMapSize
-    && MEMORY_BUDGET_FIELDS.every((field) => left[field] === right[field])
-    && left.memoryBudgetMode === right.memoryBudgetMode
-    && left.memoryCustomTouched === right.memoryCustomTouched
-    && left.appearanceTheme === right.appearanceTheme
-    && left.rememberAppearance === right.rememberAppearance
-    && left.postProcessingMode === right.postProcessingMode
-    && left.toneMapping === right.toneMapping
-    && left.exposure === right.exposure
-    && left.ssao === right.ssao;
+  return SETTINGS_FIELDS.every((field) => left[field] === right[field]);
 }

@@ -13,7 +13,6 @@ import {
   EXPOSURE_RANGE,
   MEMORY_BUDGET_MODES,
   MSAA_OPTIONS,
-  POST_PROCESSING_MODES,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
   SSAO_LEVELS,
@@ -31,12 +30,10 @@ assert.deepEqual(SHADOW_MAP_SIZES, ['auto', 0, 512, 1024, 2048, 4096]);
 assert.deepEqual(TEXTURE_MEMORY_BUDGETS, ['auto', 512, 1024, 2048, 4096]);
 assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
-assert.deepEqual(POST_PROCESSING_MODES, ['default', 'advanced']);
 assert.deepEqual(SSAO_LEVELS, ['auto', 'off', 'low', 'medium', 'high']);
 
 const defaults = Config({});
 assert.equal(defaults.renderQuality.get(), 'auto');
-assert.equal(defaults.postProcessingMode.get(), 'default');
 assert.equal(defaults.appearanceTheme.get(), 'follow');
 assert.equal(defaults.rememberAppearance.get(), true);
 assert.equal(defaults.maxPixelRatio, undefined, 'maximum pixel ratio must not be user-configurable');
@@ -53,11 +50,9 @@ assert.equal(defaults.memoryCustomTouched.get(), false);
 assert.equal(defaults.toneMapping.get(), RENDER_EFFECT_DEFAULTS.toneMapping);
 assert.equal(defaults.exposure.get(), RENDER_EFFECT_DEFAULTS.exposure);
 assert.equal(defaults.ssao.get(), 'auto');
-assert.equal(defaults.bloom, undefined, 'Bloom is no longer a configurable setting');
 
 const configured = Config({
   renderQuality: 'custom',
-  postProcessingMode: 'advanced',
   appearanceTheme: 'dark',
   rememberAppearance: false,
   msaaSamples: 8,
@@ -75,7 +70,6 @@ const configured = Config({
   ssao: 'high',
 });
 assert.equal(configured.renderQuality.get(), 'custom');
-assert.equal(configured.postProcessingMode.get(), 'advanced');
 assert.equal(configured.appearanceTheme.get(), 'dark');
 assert.equal(configured.rememberAppearance.get(), false);
 assert.equal(configured.msaaSamples.get(), 8);
@@ -94,13 +88,12 @@ assert.equal(configured.ssao.get(), 'high');
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
-  17,
+  Object.keys(Config({})).length,
   'every configurable field must be volatile so the DSH Settings form exposes it',
 );
 
 for (const value of [
   { renderQuality: 'ultra' },
-  { postProcessingMode: 'custom' },
   { appearanceTheme: 'midnight' },
   { rememberAppearance: 'yes' },
   { msaaSamples: 3 },
@@ -115,6 +108,7 @@ for (const value of [
   { toneMapping: 'linear' },
   { exposure: 0.4 },
   { ssao: 'yes' },
+  { ssao: true },
 ]) {
   assert.throws(() => Config(value), undefined, `invalid config must be rejected: ${JSON.stringify(value)}`);
 }
@@ -124,7 +118,6 @@ assert.deepEqual(normalizePluginSettings(null), {
 });
 assert.deepEqual(normalizePluginSettings({
   renderQuality: 'custom',
-  postProcessingMode: 'advanced',
   appearanceTheme: 'light',
   rememberAppearance: false,
   maxPixelRatio: 3,
@@ -143,7 +136,6 @@ assert.deepEqual(normalizePluginSettings({
   ssao: 'high',
 }), {
   renderQuality: 'custom',
-  postProcessingMode: 'advanced',
   appearanceTheme: 'light',
   rememberAppearance: false,
   msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
@@ -174,11 +166,10 @@ assert.deepEqual(
 assert.deepEqual(
   resolveRenderEffects({
     renderQuality: 'high',
-    postProcessingMode: 'advanced',
     ...advancedEffects,
   }),
   RENDER_EFFECT_DEFAULTS,
-  'the legacy post-processing mode must not select effects outside custom rendering quality',
+  'non-custom rendering quality must ignore configured image effects',
 );
 assert.deepEqual(
   resolveRenderEffects({ renderQuality: 'custom', ...advancedEffects }),

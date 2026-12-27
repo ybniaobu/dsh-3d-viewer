@@ -75,9 +75,6 @@ function combineAssetControllers(libraries) {
         for (const dispose of disposers) dispose();
       };
     },
-    notifyTextureLoad() {
-      for (const asset of assets) asset.notifyTextureLoad?.();
-    },
   };
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { installDom } from '../helpers/dom.js';
 
-const window = installDom();
+installDom();
 
 const views = [];
 const fakeRuntime = {

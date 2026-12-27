@@ -59,12 +59,11 @@ function getSharedState() {
 const state = getSharedState();
 
 /**
- * Keep one worker on low-memory or low-core devices; two workers otherwise.
- * deviceMemory is only available in some Chromium browsers, so hardware
- * concurrency is the fallback signal.
+ * Follow the same device tiers as automatic memory settings: 1 worker on
+ * low-tier devices, 2 on balanced devices, and 4 on high-tier devices.
  *
  * @param {{ hardwareConcurrency?: number, deviceMemory?: number }} [navigatorLike] Navigator-like capability source.
- * @returns {1 | 2} Worker count.
+ * @returns {1 | 2 | 4} Worker count.
  */
 export function textureWorkerCount(navigatorLike = globalThis.navigator) {
   return autoTextureWorkerCount(navigatorLike);
@@ -269,11 +268,9 @@ function createWorker(source) {
 }
 
 /**
- * Load the worker-source chunk once and start a small pair of workers. Two
- * copies keep independent EXR/HDR sidecars parallel without retaining a large
- * pool for the common single-texture case.
+ * Resolve the effective worker count from the user limit or device tier.
  *
- * @returns {Promise<Array<{ worker: Worker, url: string, pending: Set<number> }>>} Worker pool.
+ * @returns {number} Requested worker count.
  */
 function desiredWorkerCount() {
   return state.workerLimit > 0 ? state.workerLimit : textureWorkerCount();
@@ -296,15 +293,20 @@ async function createWorkers(workerSource, count) {
   }
 }
 
+async function loadWorkerSource() {
+  if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
+  const module = await asyncChunk(WORKER_CHUNK);
+  if (typeof module.workerSource !== 'string') {
+    throw new Error('The texture worker chunk is unavailable.');
+  }
+  return module.workerSource;
+}
+
 async function growWorkerPool(desired) {
   if (state.growPromise !== null && state.growPromise !== undefined) return state.growPromise;
   state.growPromise = (async () => {
-    if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
-    const module = await asyncChunk(WORKER_CHUNK);
-    if (typeof module.workerSource !== 'string') {
-      throw new Error('The texture worker chunk is unavailable.');
-    }
-    const extra = await createWorkers(module.workerSource, Math.max(0, desired - state.workerPool.length));
+    const source = await loadWorkerSource();
+    const extra = await createWorkers(source, Math.max(0, desired - state.workerPool.length));
     state.workerPool.push(...extra);
     state.workerIndex = 0;
     return state.workerPool;
@@ -319,12 +321,7 @@ async function growWorkerPool(desired) {
 function ensureWorkerPool() {
   if (state.workerPoolPromise === null) {
     state.workerPoolPromise = (async () => {
-      if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
-      const module = await asyncChunk(WORKER_CHUNK);
-      if (typeof module.workerSource !== 'string') {
-        throw new Error('The texture worker chunk is unavailable.');
-      }
-      const created = await createWorkers(module.workerSource, desiredWorkerCount());
+      const created = await createWorkers(await loadWorkerSource(), desiredWorkerCount());
       state.workerPool = created;
       state.workerIndex = 0;
       return state.workerPool;

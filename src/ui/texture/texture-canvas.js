@@ -83,23 +83,25 @@ function imageDataFor(texture) {
     const srgbLut = HALF_SRGB_LUT ??= buildHalfLut(true);
     const linearLut = channels === 4 ? (HALF_LINEAR_LUT ??= buildHalfLut(false)) : null;
     const out = new Uint8ClampedArray(pixels * 4);
-    for (let pixel = 0; pixel < pixels; pixel += 1) {
-      const source = pixel * channels;
-      const sourceRow = Math.floor(pixel / width);
+    for (let sourceRow = 0; sourceRow < height; sourceRow += 1) {
       const targetRow = sourceBottomUp ? height - 1 - sourceRow : sourceRow;
-      const target = (targetRow * width + (pixel % width)) * 4;
-      const red = srgbLut[data[source]];
-      if (channels === 1) {
-        out[target] = red;
-        out[target + 1] = red;
-        out[target + 2] = red;
-        out[target + 3] = 255;
-      } else {
-        const green = srgbLut[data[source + 1]];
-        out[target] = red;
-        out[target + 1] = green;
-        out[target + 2] = channels >= 3 ? srgbLut[data[source + 2]] : green;
-        out[target + 3] = channels === 4 ? linearLut[data[source + 3]] : 255;
+      let source = sourceRow * width * channels;
+      const sourceEnd = source + width * channels;
+      let target = targetRow * width * 4;
+      for (; source < sourceEnd; source += channels, target += 4) {
+        const red = srgbLut[data[source]];
+        if (channels === 1) {
+          out[target] = red;
+          out[target + 1] = red;
+          out[target + 2] = red;
+          out[target + 3] = 255;
+        } else {
+          const green = srgbLut[data[source + 1]];
+          out[target] = red;
+          out[target + 1] = green;
+          out[target + 2] = channels >= 3 ? srgbLut[data[source + 2]] : green;
+          out[target + 3] = channels === 4 ? linearLut[data[source + 3]] : 255;
+        }
       }
     }
     return new ImageData(out, width, height);
@@ -112,37 +114,39 @@ function imageDataFor(texture) {
       ? (index) => halfToFloat(data[index])
       : (index) => Number(data[index]);
 
-  for (let pixel = 0; pixel < pixels; pixel += 1) {
-    const source = pixel * channels;
-    const sourceRow = Math.floor(pixel / width);
+  for (let sourceRow = 0; sourceRow < height; sourceRow += 1) {
     const targetRow = sourceBottomUp ? height - 1 - sourceRow : sourceRow;
-    const target = (targetRow * width + (pixel % width)) * 4;
-    let red;
-    let green;
-    let blue;
-    let alpha = 1;
+    let source = sourceRow * width * channels;
+    const sourceEnd = source + width * channels;
+    let target = targetRow * width * 4;
+    for (; source < sourceEnd; source += channels, target += 4) {
+      let red;
+      let green;
+      let blue;
+      let alpha = 1;
 
-    if (channels === 1) {
-      red = read(source);
-      green = red;
-      blue = red;
-    } else {
-      red = read(source);
-      green = read(source + 1);
-      blue = channels >= 3 ? read(source + 2) : green;
-      if (channels === 4) alpha = read(source + 3);
+      if (channels === 1) {
+        red = read(source);
+        green = red;
+        blue = red;
+      } else {
+        red = read(source);
+        green = read(source + 1);
+        blue = channels >= 3 ? read(source + 2) : green;
+        if (channels === 4) alpha = read(source + 3);
+      }
+
+      if (hdr) {
+        red = toneMap(red);
+        green = toneMap(green);
+        blue = toneMap(blue);
+      }
+
+      out[target] = clamp01(red) * 255;
+      out[target + 1] = clamp01(green) * 255;
+      out[target + 2] = clamp01(blue) * 255;
+      out[target + 3] = clamp01(alpha) * 255;
     }
-
-    if (hdr) {
-      red = toneMap(red);
-      green = toneMap(green);
-      blue = toneMap(blue);
-    }
-
-    out[target] = clamp01(red) * 255;
-    out[target + 1] = clamp01(green) * 255;
-    out[target + 2] = clamp01(blue) * 255;
-    out[target + 3] = clamp01(alpha) * 255;
   }
 
   return new ImageData(out, width, height);
@@ -214,6 +218,25 @@ export function contextFor(canvas) {
   return context;
 }
 
+function prepareCanvas(canvas, width, height) {
+  if (canvas === null) throw new Error('The texture preview canvas is unavailable.');
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = contextFor(canvas);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  return context;
+}
+
+function drawFlipped(context, source, height) {
+  context.save();
+  context.translate(0, height);
+  context.scale(1, -1);
+  context.drawImage(source, 0, 0);
+  context.restore();
+}
+
 /**
  * Prepare an off-screen canvas with the raw image so vertical flipping can use
  * a canvas transform instead of copying the whole RGBA buffer.
@@ -251,13 +274,7 @@ function ensureSourceCanvas(image, sourceCanvasRef, sourceImageRef) {
  * @returns {void}
  */
 function drawImageData(canvas, image, flipY = false, sourceCanvasRef, sourceImageRef) {
-  if (canvas === null) throw new Error('The texture preview canvas is unavailable.');
-  if (canvas.width !== image.width || canvas.height !== image.height) {
-    canvas.width = image.width;
-    canvas.height = image.height;
-  }
-  const context = contextFor(canvas);
-  context.setTransform(1, 0, 0, 1, 0, 0);
+  const context = prepareCanvas(canvas, image.width, image.height);
 
   if (!flipY) {
     context.putImageData(image, 0, 0);
@@ -269,11 +286,7 @@ function drawImageData(canvas, image, flipY = false, sourceCanvasRef, sourceImag
 
   const source = ensureSourceCanvas(image, sourceCanvasRef, sourceImageRef);
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.save();
-  context.translate(0, image.height);
-  context.scale(1, -1);
-  context.drawImage(source, 0, 0);
-  context.restore();
+  drawFlipped(context, source, image.height);
 }
 
 /**
@@ -291,23 +304,13 @@ export function drawPreviewImage(canvas, image, flipY = false, sourceCanvasRef, 
     drawImageData(canvas, image, flipY, sourceCanvasRef, sourceImageRef);
     return;
   }
-  if (canvas === null) throw new Error('The texture preview canvas is unavailable.');
-  if (canvas.width !== image.width || canvas.height !== image.height) {
-    canvas.width = image.width;
-    canvas.height = image.height;
-  }
-  const context = contextFor(canvas);
-  context.setTransform(1, 0, 0, 1, 0, 0);
+  const context = prepareCanvas(canvas, image.width, image.height);
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (!flipY) {
     context.drawImage(image, 0, 0);
     return;
   }
-  context.save();
-  context.translate(0, image.height);
-  context.scale(1, -1);
-  context.drawImage(image, 0, 0);
-  context.restore();
+  drawFlipped(context, image, image.height);
 }
 
 /**

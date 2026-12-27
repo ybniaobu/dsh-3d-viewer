@@ -16,7 +16,7 @@ const normalizeLocale = (value) => (
  * @param {(left: T, right: T) => boolean} [equal] Optional value equality check.
  * @returns {T} Current normalized value.
  */
-export function useSyncValue(getter, subscribe, normalize, equal) {
+function useSyncValue(getter, subscribe, normalize, equal) {
   const getterRef = React.useRef(null);
   const subscribeRef = React.useRef(null);
   getterRef.current = typeof getter === 'function' ? getter : null;

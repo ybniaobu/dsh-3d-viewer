@@ -67,12 +67,6 @@ assert.equal(HDRI_ROUTE, '/dsh-3d-viewer/hdri');
 // so a registered trailing slash would never match a file under it.
 assert.equal(HDRI_ROUTE.endsWith('/'), false, 'prefix routes must not end with a slash');
 
-// Mirrors @deepseek-ai/dsh-host-webserver `match()`: a prefix route owns
-// `pathname === prefix` and everything below `${prefix}/`, nothing else.
-const prefixMatches = (prefix, pathname) => pathname === prefix || pathname.startsWith(`${prefix}/`);
-assert.equal(prefixMatches(HDRI_ROUTE, `${HDRI_ROUTE}/nature.hdr`), true);
-assert.equal(prefixMatches(`${HDRI_ROUTE}/`, `${HDRI_ROUTE}/nature.hdr`), false);
-
 const server = createServer((request, response) => {
   void route.handler(request, response);
 });

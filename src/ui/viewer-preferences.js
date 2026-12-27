@@ -16,7 +16,7 @@ export const ENVIRONMENT_OPTIONS = Object.freeze([
   { id: 'studio', labelKey: 'envStudio', className: 'dsh3dv-env--studio' },
 ]);
 
-export const DEFAULT_SETTINGS = Object.freeze({
+const DEFAULT_SETTINGS = Object.freeze({
   grid: true,
   autoRotate: false,
   wireframe: false,

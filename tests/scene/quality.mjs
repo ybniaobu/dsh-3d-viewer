@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
+import { CUSTOM_QUALITY_DEFAULTS } from '../../config/plugin-options.js';
 import {
-  CUSTOM_QUALITY_DEFAULTS,
   QUALITY_PROFILES,
   detectQualityProfile,
   normalizeQualitySettings,
@@ -39,6 +39,11 @@ assert.equal(resolveSsaoLevel('auto', {}), 'medium');
 assert.equal(resolveSsaoLevel('auto', { deviceMemory: 4, hardwareConcurrency: 8 }), 'low');
 assert.equal(resolveSsaoLevel('high', { deviceMemory: 4, hardwareConcurrency: 8 }), 'high');
 assert.equal(resolveSsaoLevel('off', { deviceMemory: 16, hardwareConcurrency: 12 }), 'off');
+assert.equal(
+  resolveSsaoLevel(true, { deviceMemory: 4, hardwareConcurrency: 8 }),
+  'low',
+  'removed boolean compatibility values must fall back to the device profile',
+);
 
 assert.equal(pixelRatioFor(QUALITY_PROFILES.high, 800, 600, 2), 2);
 assert.equal(

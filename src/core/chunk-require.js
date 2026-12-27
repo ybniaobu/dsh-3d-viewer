@@ -1,4 +1,13 @@
 /**
+/**
+ * @returns {boolean} Whether DSH's lazy chunk loader is available.
+ */
+export function hasAsyncLoader() {
+  const loader = globalThis.__DSH3DV_REQUIRE__;
+  return loader !== undefined && typeof loader.async === 'function';
+}
+
+/**
  * Fetch one package-local loader chunk through DSH's module system.
  *
  * The entry wrapper installs the factory's `require` on `globalThis` so this
@@ -10,11 +19,10 @@
  * @returns {Promise<Record<string, unknown>>} Chunk exports.
  */
 export function asyncChunk(spec) {
-  const loader = globalThis.__DSH3DV_REQUIRE__;
-  if (loader === undefined || typeof loader.async !== 'function') {
+  if (!hasAsyncLoader()) {
     return Promise.reject(new Error('The DSH module loader is unavailable for lazy chunks.'));
   }
-  return loader.async(spec);
+  return globalThis.__DSH3DV_REQUIRE__.async(spec);
 }
 
 /**

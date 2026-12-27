@@ -7,6 +7,10 @@
 /** Supported rendering-quality selections, in settings order. */
 export const QUALITY_MODES = Object.freeze(['auto', 'high', 'balanced', 'low', 'custom']);
 
+/** Packaged HDRI environment ids and their host route. */
+export const ENVIRONMENT_IDS = Object.freeze(['nature', 'city', 'indoor', 'studio']);
+export const HDRI_ROUTE = '/dsh-3d-viewer/hdri';
+
 /** Preview appearance themes. `follow` inherits DSH's active light/dark theme. */
 export const APPEARANCE_THEMES = Object.freeze(['follow', 'light', 'dark']);
 
@@ -53,14 +57,32 @@ export const CUSTOM_MEMORY_DEFAULTS = Object.freeze({
   textureWorkerCount: 2,
 });
 
+/** Device-tier presets used by automatic memory and texture defaults. */
+export const MEMORY_BUDGET_PRESETS = Object.freeze({
+  low: Object.freeze({
+    textureMemoryBudget: 1024,
+    textureResolutionLimit: 2048,
+    previewCacheBudget: 64,
+    modelFileLimit: 512,
+    documentCacheBudget: 32,
+    textureWorkerCount: 1,
+  }),
+  balanced: CUSTOM_MEMORY_DEFAULTS,
+  high: Object.freeze({
+    textureMemoryBudget: 4096,
+    textureResolutionLimit: 0,
+    previewCacheBudget: 256,
+    modelFileLimit: 2048,
+    documentCacheBudget: 128,
+    textureWorkerCount: 4,
+  }),
+});
+
 /** Tone-mapping operators available to the post-processing output pass. */
 export const TONE_MAPPING_MODES = Object.freeze(['aces', 'neutral', 'agx', 'reinhard']);
 
 /** Bounds for the final image exposure multiplier. */
 export const EXPOSURE_RANGE = Object.freeze({ min: 0.5, max: 2, step: 0.05 });
-
-/** Legacy post-processing modes retained for configuration compatibility. */
-export const POST_PROCESSING_MODES = Object.freeze(['default', 'advanced']);
 
 /** SSAO levels. Auto follows the detected device profile. */
 export const SSAO_LEVELS = Object.freeze(['auto', 'off', 'low', 'medium', 'high']);

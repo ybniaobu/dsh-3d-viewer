@@ -123,4 +123,29 @@ assert.deepEqual(absoluteReference.reads, [
 assert.deepEqual(absoluteReference.warnings, []);
 release(absoluteReference);
 
+const duplicateText = `<COLLADA><library_images>
+  <image id="a"><init_from>./textures/a.png</init_from></image>
+  <image id="b"><init_from>textures/a.png</init_from></image>
+</library_images></COLLADA>`;
+const duplicateReads = [];
+const duplicateBlobs = [];
+const duplicateUrls = await collectDaeImageUrls(duplicateText, {
+  trackBlobUrl(url) {
+    duplicateBlobs.push(url);
+  },
+}, {
+  resourceAddress: windowsAddress,
+  readWorkspaceFile: async (_address, path, options) => {
+    duplicateReads.push({ path, baseFile: options.baseFile });
+    return { ok: true, value: { data: png } };
+  },
+}, () => {
+  assert.fail('duplicate image paths must not warn');
+});
+assert.equal(duplicateReads.length, 1, 'equivalent image paths must be read once');
+assert.equal(duplicateBlobs.length, 1, 'equivalent image paths must share one blob URL');
+assert.equal(duplicateUrls.get('./textures/a.png'), duplicateBlobs[0]);
+assert.equal(duplicateUrls.get('textures/a.png'), duplicateBlobs[0]);
+for (const blob of duplicateBlobs) URL.revokeObjectURL(blob);
+
 console.log('COLLADA relative texture resolution verified.');

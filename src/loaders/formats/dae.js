@@ -4,9 +4,9 @@ import {
   abortError,
   decodeLocalPath,
   decodeText,
+  isInlineAssetUrl,
   isLocalPath,
   mimeOf,
-  raceAbort,
   warn,
 } from '../../core/bytes.js';
 import { disposeObject } from '../../core/model.js';
@@ -23,9 +23,9 @@ import { createWorkspaceAssetLoader } from '../workspace/assets.js';
 import {
   WHITE_PIXEL,
   inlineAssetOrPlaceholder,
+  parseFileAddress,
   readWithBasenameFallback,
 } from '../workspace/read.js';
-import { parseFileAddress } from '../workspace/read.js';
 
 /**
  * Normalize one COLLADA image reference before lookup or workspace reading.
@@ -39,6 +39,7 @@ import { parseFileAddress } from '../workspace/read.js';
  * @returns {string} Trimmed NFC reference.
  */
 function normalizeDaeImageReference(value) {
+  if (isInlineAssetUrl(value)) return String(value);
   return String(value).trim().normalize('NFC');
 }
 
@@ -203,12 +204,19 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
     const documentPath = parsed.path.replaceAll('\\', '/');
     documentDirectory = documentPath.slice(0, documentPath.lastIndexOf('/') + 1);
   }
-  const local = [];
+  const local = new Map();
   for (const reference of references) {
     if (!isLocalPath(reference)) continue;
     const path = resolveDaeImagePath(reference, documentDirectory);
-    if (path !== null) local.push({ reference, path });
+    if (path === null) continue;
+    let samePath = local.get(path);
+    if (samePath === undefined) {
+      samePath = [];
+      local.set(path, samePath);
+    }
+    samePath.push(reference);
   }
+  const localEntries = [...local.entries()];
   let totalExternalBytes = 0;
   let next = 0;
   let stopError = null;
@@ -225,9 +233,10 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
       if (stopError !== null) return;
       const index = next;
       next += 1;
-      if (index >= local.length) return;
+      if (index >= localEntries.length) return;
 
-      const { reference, path } = local[index];
+      const [path, pathReferences] = localEntries[index];
+      const reference = pathReferences[0];
       try {
         if (controller.signal.aborted) throw abortError();
         const result = await readWithBasenameFallback(
@@ -266,7 +275,7 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
         if (controller.signal.aborted) throw abortError();
         const url = URL.createObjectURL(new Blob([result.value.data], { type: mimeOf(path) }));
         assets.trackBlobUrl(url);
-        urls.set(reference, url);
+        for (const item of pathReferences) urls.set(item, url);
       } catch (error) {
         if (error?.code === 'resource-limit') {
           stop(error);
@@ -275,13 +284,13 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
         if (stopError !== null) return;
         if (controller.signal.aborted) throw abortError();
         onWarn(`[dsh-3d-viewer] Could not load DAE texture "${reference}": ${String(error)}`);
-        urls.set(reference, WHITE_PIXEL);
+        for (const item of pathReferences) urls.set(item, WHITE_PIXEL);
       }
     }
   };
   try {
     const settled = await Promise.allSettled(
-      Array.from({ length: Math.min(4, local.length) }, worker),
+      Array.from({ length: Math.min(4, localEntries.length) }, worker),
     );
     if (stopError !== null) throw stopError;
     const rejected = settled.find((result) => result.status === 'rejected');
@@ -290,67 +299,6 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
     options.signal?.removeEventListener('abort', onAbort);
   }
   return urls;
-}
-
-/**
- * Wait for ColladaLoader's own ImageLoader/TextureLoader items.
- *
- * The loader starts these outside the workspace asset loader, so its
- * LoadingManager is the only signal that every referenced visual resource is
- * ready. The wait has no artificial timeout: the first frame must not appear
- * with missing textures. Disposal aborts the wait.
- *
- * @param {{ manager: import('three').LoadingManager, notifyTextureLoad: () => void }} assets Workspace assets.
- * @returns {{ wait: (signal?: AbortSignal) => Promise<void> }} Start-gated waiter.
- */
-function trackColladaTextures(assets) {
-  const manager = assets.manager;
-  const previousOnStart = manager.onStart;
-  const previousOnLoad = manager.onLoad;
-  let started = false;
-  let resolveLoad;
-  const loaded = new Promise((resolve) => {
-    resolveLoad = resolve;
-  });
-
-  manager.onStart = (...args) => {
-    started = true;
-    previousOnStart?.(...args);
-  };
-  manager.onLoad = (...args) => {
-    try {
-      previousOnLoad?.(...args);
-    } finally {
-      assets.notifyTextureLoad();
-      resolveLoad();
-    }
-  };
-
-  return {
-    async wait(signal) {
-      if (!started || signal?.aborted === true) return;
-      await raceAbort(loaded, signal);
-    },
-  };
-}
-
-/**
- * Parse one complete COLLADA document.
- *
- * @param {Uint8Array | ArrayBuffer | string} data Complete file bytes or text.
- * @returns {import('three').Object3D} The parsed COLLADA scene graph.
- */
-export function parseDaeBytes(data) {
-  const loader = new ColladaLoader(new LoadingManager());
-  loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
-  loader.manager.onError = (url) => {
-    warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
-  };
-  const result = loader.parse(decodeText(data), '');
-  if (result === null || result.scene === undefined) {
-    throw new Error('The COLLADA document contains no scene.');
-  }
-  return result.scene;
 }
 
 /**
@@ -389,8 +337,6 @@ export async function loadDaeModel(data, options = {}) {
   loader.manager.onError = (url) => {
     onWarn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
   };
-  const textureTracker = assets === null ? null : trackColladaTextures(assets);
-
   try {
     const text = decodeText(data);
     if (assets !== null) {
@@ -401,6 +347,7 @@ export async function loadDaeModel(data, options = {}) {
       }, onWarn);
       if (options.signal?.aborted === true) throw abortError();
       assets.manager.setURLModifier((url) => {
+        if (isInlineAssetUrl(url)) return url;
         const key = typeof url === 'string'
           ? normalizeDaeImageReference(url)
           : url;
@@ -415,10 +362,8 @@ export async function loadDaeModel(data, options = {}) {
     // The first frame must include every referenced texture. ColladaLoader
     // starts those loads asynchronously; wait for its manager to finish before
     // handing the scene to the viewer.
-    await Promise.all([
-      assets?.settle(),
-      textureTracker === null ? Promise.resolve() : textureTracker.wait(options.signal),
-    ]);
+    await assets?.settle();
+    assets?.notifyTextureLoad();
     if (options.signal?.aborted === true) {
       assets?.dispose();
       disposeObject(result.scene);

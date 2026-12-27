@@ -6,7 +6,6 @@
  * and preserves camera, animation, and material state until the tab closes.
  */
 
-const CACHE_CLEANUP_KEY = '__DSH3D_VIEWER_CACHE_CLEANUPS__';
 const MAX_RETAINED_VIEWS = 2;
 const retained = new Map();
 let suspended = false;
@@ -145,12 +144,11 @@ export function disposeRetainedModelView(entry) {
 }
 
 /** Release every retained view, for example when the plugin deactivates. */
-export function clearRetainedModelViews() {
+function clearRetainedModelViews() {
   suspended = true;
   for (const entry of retained.values()) disposeEntry(entry);
   retained.clear();
 }
 
-const cacheCleanups = globalThis[CACHE_CLEANUP_KEY] ?? new Set();
-globalThis[CACHE_CLEANUP_KEY] = cacheCleanups;
-cacheCleanups.add(clearRetainedModelViews);
+registerCacheCleanup(clearRetainedModelViews);
+import { registerCacheCleanup } from '../../core/cache-cleanup.js';

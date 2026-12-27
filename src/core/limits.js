@@ -9,6 +9,7 @@ import {
   CUSTOM_MEMORY_DEFAULTS,
   DOCUMENT_CACHE_BUDGETS,
   MEMORY_BUDGET_MODES,
+  MEMORY_BUDGET_PRESETS,
   MODEL_FILE_LIMITS,
   PREVIEW_CACHE_BUDGETS,
   TEXTURE_MEMORY_BUDGETS,
@@ -22,7 +23,7 @@ const MEBIBYTE = 1024 * 1024;
 export const MAX_MODEL_BYTES = 1 * 1024 * 1024 * 1024;
 
 /** Hard ceiling when the configurable model-file budget is raised to its high preset. */
-export const MAX_MODEL_FILE_BYTES = 2 * 1024 * 1024 * 1024;
+export const MAX_MODEL_FILE_BYTES = MEMORY_BUDGET_PRESETS.high.modelFileLimit * MEBIBYTE;
 
 /** Largest texture edge. */
 export const MAX_TEXTURE_DIMENSION = 16384;
@@ -34,10 +35,7 @@ export const MAX_TEXTURE_PIXELS = MAX_TEXTURE_DIMENSION * MAX_TEXTURE_DIMENSION;
 export const MAX_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
 
 /** Hard ceiling for the aggregate decoded texture budget. 4 GiB. */
-export const MAX_TOTAL_TEXTURE_BYTES = 4 * 1024 * 1024 * 1024;
-
-const BALANCED_TOTAL_TEXTURE_BYTES = 2 * 1024 * 1024 * 1024;
-const LOW_TOTAL_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
+export const MAX_TOTAL_TEXTURE_BYTES = MEMORY_BUDGET_PRESETS.high.textureMemoryBudget * MEBIBYTE;
 
 /**
  * Select the device tier used by automatic memory and texture defaults.
@@ -66,9 +64,7 @@ export function memoryDeviceTier(navigatorLike = globalThis.navigator) {
  */
 export function totalTextureBudget(navigatorLike = globalThis.navigator) {
   const tier = memoryDeviceTier(navigatorLike);
-  if (tier === 'low') return LOW_TOTAL_TEXTURE_BYTES;
-  if (tier === 'high') return MAX_TOTAL_TEXTURE_BYTES;
-  return BALANCED_TOTAL_TEXTURE_BYTES;
+  return MEMORY_BUDGET_PRESETS[tier].textureMemoryBudget * MEBIBYTE;
 }
 
 /**
@@ -79,21 +75,18 @@ export function totalTextureBudget(navigatorLike = globalThis.navigator) {
  */
 export function autoPreviewCacheBytes(navigatorLike = globalThis.navigator) {
   const tier = memoryDeviceTier(navigatorLike);
-  if (tier === 'low') return 64 * MEBIBYTE;
-  if (tier === 'high') return 256 * MEBIBYTE;
-  return 128 * MEBIBYTE;
+  return MEMORY_BUDGET_PRESETS[tier].previewCacheBudget * MEBIBYTE;
 }
 
 /**
  * Pick the automatic texture decode worker count.
  *
  * @param {{ hardwareConcurrency?: number, deviceMemory?: number }} [navigatorLike] Navigator-like capability source.
- * @returns {1 | 2} Worker count.
+ * @returns {1 | 2 | 4} Worker count.
  */
 export function autoTextureWorkerCount(navigatorLike = globalThis.navigator) {
   const tier = memoryDeviceTier(navigatorLike);
-  if (tier === 'low') return 1;
-  return tier === 'high' ? 4 : 2;
+  return MEMORY_BUDGET_PRESETS[tier].textureWorkerCount;
 }
 
 /**
@@ -143,9 +136,10 @@ export function memoryPresetSettings(mode = 'auto', navigatorLike = globalThis.n
  */
 export function resolveMemoryBudgetProfile(value, navigatorLike = globalThis.navigator) {
   const normalized = normalizeMemoryBudgetSettings(value);
-  const autoSettings = memoryPresetSettings('auto', navigatorLike);
-  const settings = normalized.memoryBudgetMode === 'custom'
-    ? {
+  let settings;
+  if (normalized.memoryBudgetMode === 'custom') {
+    const autoSettings = memoryPresetSettings('auto', navigatorLike);
+    settings = {
       ...normalized,
       textureMemoryBudget: normalized.textureMemoryBudget === 'auto'
         ? autoSettings.textureMemoryBudget
@@ -159,8 +153,10 @@ export function resolveMemoryBudgetProfile(value, navigatorLike = globalThis.nav
       documentCacheBudget: normalized.documentCacheBudget === 'auto'
         ? autoSettings.documentCacheBudget
         : normalized.documentCacheBudget,
-    }
-    : memoryPresetSettings(normalized.memoryBudgetMode, navigatorLike);
+    };
+  } else {
+    settings = memoryPresetSettings(normalized.memoryBudgetMode, navigatorLike);
+  }
   const previewCacheBudget = settings.previewCacheBudget;
   return {
     mode: normalized.memoryBudgetMode,
@@ -188,36 +184,6 @@ export const MAX_DAE_IMAGE_REFS = 4096;
 
 /** Largest number of external URI references discovered in one glTF file. */
 export const MAX_GLTF_URI_REFS = 4096;
-
-/** Individual memory-budget fields exposed in the custom memory mode. */
-export const MEMORY_BUDGET_FIELDS = Object.freeze([
-  'textureMemoryBudget',
-  'textureResolutionLimit',
-  'previewCacheBudget',
-  'modelFileLimit',
-  'documentCacheBudget',
-  'textureWorkerCount',
-]);
-
-const MEMORY_BUDGET_PRESETS = Object.freeze({
-  low: Object.freeze({
-    textureMemoryBudget: 1024,
-    textureResolutionLimit: 2048,
-    previewCacheBudget: 64,
-    modelFileLimit: 512,
-    documentCacheBudget: 32,
-    textureWorkerCount: 1,
-  }),
-  balanced: CUSTOM_MEMORY_DEFAULTS,
-  high: Object.freeze({
-    textureMemoryBudget: 4096,
-    textureResolutionLimit: 0,
-    previewCacheBudget: 256,
-    modelFileLimit: 2048,
-    documentCacheBudget: 128,
-    textureWorkerCount: 4,
-  }),
-});
 
 /** Overall model/preview loading budget: 15 minutes. */
 export const MODEL_LOAD_TIMEOUT_MS = 15 * 60 * 1000;
