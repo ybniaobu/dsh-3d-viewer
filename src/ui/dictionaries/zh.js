@@ -130,4 +130,6 @@ export const zh = {
   settingsDocumentCacheBudgetHelp: '缓存已读取的模型文件字节。',
   settingsTextureWorkers: '纹理解码并发',
   settingsTextureWorkersHelp: '同时解码纹理的 Worker 数量。',
+  settingsModelMemoryGroup: '模型设置',
+  settingsTextureMemoryGroup: '纹理设置',
 };

@@ -130,4 +130,6 @@ export const fr = {
   settingsDocumentCacheBudgetHelp: 'Met en cache en mémoire les fichiers de modèle lus.',
   settingsTextureWorkers: 'Décodage parallèle des textures',
   settingsTextureWorkersHelp: 'Nombre de workers décodant les textures simultanément.',
+  settingsModelMemoryGroup: 'Paramètres du modèle',
+  settingsTextureMemoryGroup: 'Paramètres de texture',
 };

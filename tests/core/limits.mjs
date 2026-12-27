@@ -66,13 +66,29 @@ assert.deepEqual(resolveMemoryBudgetProfile({ memoryBudgetMode: 'low' }, {}), {
   documentCacheBytes: 32 * 1024 * 1024,
   textureWorkers: 1,
 });
+assert.deepEqual(
+  resolveMemoryBudgetProfile(
+    { memoryBudgetMode: 'auto' },
+    { deviceMemory: 4, hardwareConcurrency: 8 },
+  ),
+  {
+    mode: 'auto',
+    textureMemoryBytes: 1024 * 1024 * 1024,
+    textureMaxDimension: 2048,
+    previewCacheBytes: 64 * 1024 * 1024,
+    modelFileBytes: 512 * 1024 * 1024,
+    documentCacheBytes: 32 * 1024 * 1024,
+    textureWorkers: 1,
+  },
+  'automatic memory mode must use the low device tier on constrained devices',
+);
 assert.equal(
   resolveMemoryBudgetProfile({
     memoryBudgetMode: 'custom',
     previewCacheBudget: 'auto',
     textureWorkerCount: 0,
   }, { deviceMemory: 8, hardwareConcurrency: 8 }).previewCacheBytes,
-  160 * 1024 * 1024,
+  256 * 1024 * 1024,
 );
 assert.equal(
   resolveMemoryBudgetProfile({ memoryBudgetMode: 'custom', previewCacheBudget: 'off' }, {})

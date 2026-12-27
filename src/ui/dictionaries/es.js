@@ -130,4 +130,6 @@ export const es = {
   settingsDocumentCacheBudgetHelp: 'Guarda en memoria los archivos de modelo leídos.',
   settingsTextureWorkers: 'Concurrencia de decodificación de texturas',
   settingsTextureWorkersHelp: 'Número de workers que decodifican texturas a la vez.',
+  settingsModelMemoryGroup: 'Ajustes del modelo',
+  settingsTextureMemoryGroup: 'Ajustes de textura',
 };

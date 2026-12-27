@@ -41,14 +41,14 @@ export const MODEL_FILE_LIMITS = Object.freeze([512, 1024, 2048]);
 export const DOCUMENT_CACHE_BUDGETS = Object.freeze([0, 32, 64, 128]);
 
 /** Parallel texture decode workers. Zero follows device capability. */
-export const TEXTURE_WORKER_COUNTS = Object.freeze([0, 1, 2]);
+export const TEXTURE_WORKER_COUNTS = Object.freeze([0, 1, 2, 3, 4]);
 
 /** Fallback values for the memory-budget controls in custom mode. */
 export const CUSTOM_MEMORY_DEFAULTS = Object.freeze({
   textureMemoryBudget: 2048,
-  textureResolutionLimit: 0,
-  previewCacheBudget: 'auto',
+  textureResolutionLimit: 4096,
+  previewCacheBudget: 128,
   modelFileLimit: 1024,
   documentCacheBudget: 64,
-  textureWorkerCount: 0,
+  textureWorkerCount: 2,
 });

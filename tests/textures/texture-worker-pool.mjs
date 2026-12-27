@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { decodeTextureInWorker, textureWorkerCount } from '../../src/core/workers/texture-worker-client.js';
+import {
+  configureTextureWorkerCount,
+  decodeTextureInWorker,
+  textureWorkerCount,
+} from '../../src/core/workers/texture-worker-client.js';
 
 assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 8 }), 2);
 assert.equal(textureWorkerCount({ hardwareConcurrency: 8, deviceMemory: 4 }), 1);
-assert.equal(textureWorkerCount({ hardwareConcurrency: 4 }), 1);
+assert.equal(textureWorkerCount({ hardwareConcurrency: 4 }), 2);
 assert.equal(textureWorkerCount({}), 2);
 
 const originalWorker = globalThis.Worker;
@@ -95,6 +99,11 @@ assert.equal(workers[0].posted + workers[1].posted, 4, 'TGA must also be dispatc
 assert.equal(tga.image.width, 1);
 assert.equal(tga.flipY, true);
 tga.dispose();
+
+configureTextureWorkerCount(4);
+const fourWorkers = await decodeTextureInWorker('tga', new Uint8Array(18), fallback);
+assert.equal(workers.length, 4, 'explicit concurrency can grow the pool to four workers');
+fourWorkers.dispose();
 
 globalThis.Worker = originalWorker;
 URL.createObjectURL = originalCreateObjectURL;

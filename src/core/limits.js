@@ -40,6 +40,23 @@ const BALANCED_TOTAL_TEXTURE_BYTES = 2 * 1024 * 1024 * 1024;
 const LOW_TOTAL_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
 
 /**
+ * Select the device tier used by automatic memory and texture defaults.
+ *
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Device capability source.
+ * @returns {'low' | 'balanced' | 'high'} Device tier.
+ */
+export function memoryDeviceTier(navigatorLike = globalThis.navigator) {
+  const memory = Number(navigatorLike?.deviceMemory);
+  const cores = Number(navigatorLike?.hardwareConcurrency);
+  const knownMemory = Number.isFinite(memory) && memory > 0;
+  const knownCores = Number.isFinite(cores) && cores > 0;
+
+  if ((knownMemory && memory <= 4) || (knownCores && cores <= 2)) return 'low';
+  if (knownCores && cores >= 8 && (!knownMemory || memory >= 8)) return 'high';
+  return 'balanced';
+}
+
+/**
  * Pick a per-model aggregate decoded texture budget from the same device
  * hints used by the renderer quality profile. Unknown devices get the
  * balanced budget instead of the high ceiling.
@@ -48,17 +65,9 @@ const LOW_TOTAL_TEXTURE_BYTES = 1 * 1024 * 1024 * 1024;
  * @returns {number} Aggregate decoded texture budget in bytes.
  */
 export function totalTextureBudget(navigatorLike = globalThis.navigator) {
-  const memory = Number(navigatorLike?.deviceMemory);
-  const cores = Number(navigatorLike?.hardwareConcurrency);
-  const knownMemory = Number.isFinite(memory) && memory > 0;
-  const knownCores = Number.isFinite(cores) && cores > 0;
-
-  if ((knownMemory && memory <= 4) || (knownCores && cores <= 2)) {
-    return LOW_TOTAL_TEXTURE_BYTES;
-  }
-  if (knownCores && cores >= 8 && (!knownMemory || memory >= 8)) {
-    return MAX_TOTAL_TEXTURE_BYTES;
-  }
+  const tier = memoryDeviceTier(navigatorLike);
+  if (tier === 'low') return LOW_TOTAL_TEXTURE_BYTES;
+  if (tier === 'high') return MAX_TOTAL_TEXTURE_BYTES;
   return BALANCED_TOTAL_TEXTURE_BYTES;
 }
 
@@ -69,10 +78,10 @@ export function totalTextureBudget(navigatorLike = globalThis.navigator) {
  * @returns {number} Byte budget.
  */
 export function autoPreviewCacheBytes(navigatorLike = globalThis.navigator) {
-  const memory = Number(navigatorLike?.deviceMemory);
-  return Number.isFinite(memory) && memory > 0 && memory <= 4
-    ? 64 * MEBIBYTE
-    : 160 * MEBIBYTE;
+  const tier = memoryDeviceTier(navigatorLike);
+  if (tier === 'low') return 64 * MEBIBYTE;
+  if (tier === 'high') return 256 * MEBIBYTE;
+  return 128 * MEBIBYTE;
 }
 
 /**
@@ -82,11 +91,7 @@ export function autoPreviewCacheBytes(navigatorLike = globalThis.navigator) {
  * @returns {1 | 2} Worker count.
  */
 export function autoTextureWorkerCount(navigatorLike = globalThis.navigator) {
-  const cores = Number(navigatorLike?.hardwareConcurrency);
-  const memory = Number(navigatorLike?.deviceMemory);
-  if (Number.isFinite(memory) && memory > 0 && memory <= 4) return 1;
-  if (Number.isFinite(cores) && cores > 0 && cores <= 4) return 1;
-  return 2;
+  return memoryDeviceTier(navigatorLike) === 'low' ? 1 : 2;
 }
 
 /**
@@ -121,16 +126,9 @@ export function normalizeMemoryBudgetSettings(value) {
  * @returns {{ textureMemoryBudget: number, textureResolutionLimit: number, previewCacheBudget: 'auto' | 'off' | number, modelFileLimit: number, documentCacheBudget: number, textureWorkerCount: number }} Values shown after switching to custom.
  */
 export function memoryPresetSettings(mode = 'auto', navigatorLike = globalThis.navigator) {
-  const preset = MEMORY_BUDGET_PRESETS[mode];
-  if (preset !== undefined) return { ...preset };
-  return {
-    textureMemoryBudget: Math.round(totalTextureBudget(navigatorLike) / MEBIBYTE),
-    textureResolutionLimit: 0,
-    previewCacheBudget: 'auto',
-    modelFileLimit: 1024,
-    documentCacheBudget: 64,
-    textureWorkerCount: 0,
-  };
+  const resolvedMode = mode === 'auto' ? memoryDeviceTier(navigatorLike) : mode;
+  const preset = MEMORY_BUDGET_PRESETS[resolvedMode];
+  return preset !== undefined ? { ...preset } : { ...CUSTOM_MEMORY_DEFAULTS };
 }
 
 /**
@@ -192,14 +190,7 @@ const MEMORY_BUDGET_PRESETS = Object.freeze({
     documentCacheBudget: 32,
     textureWorkerCount: 1,
   }),
-  balanced: Object.freeze({
-    textureMemoryBudget: 2048,
-    textureResolutionLimit: 4096,
-    previewCacheBudget: 128,
-    modelFileLimit: 1024,
-    documentCacheBudget: 64,
-    textureWorkerCount: 2,
-  }),
+  balanced: CUSTOM_MEMORY_DEFAULTS,
   high: Object.freeze({
     textureMemoryBudget: 4096,
     textureResolutionLimit: 0,

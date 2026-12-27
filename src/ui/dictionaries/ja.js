@@ -130,4 +130,6 @@ export const ja = {
   settingsDocumentCacheBudgetHelp: '読み込んだモデルファイルをメモリにキャッシュします。',
   settingsTextureWorkers: 'テクスチャデコード並列数',
   settingsTextureWorkersHelp: '同時にテクスチャをデコードする Worker の数。',
+  settingsModelMemoryGroup: 'モデル設定',
+  settingsTextureMemoryGroup: 'テクスチャ設定',
 };

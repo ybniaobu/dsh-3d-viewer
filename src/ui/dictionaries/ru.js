@@ -130,4 +130,6 @@ export const ru = {
   settingsDocumentCacheBudgetHelp: 'Хранит прочитанные файлы моделей в памяти.',
   settingsTextureWorkers: 'Параллельное декодирование текстур',
   settingsTextureWorkersHelp: 'Число воркеров, одновременно декодирующих текстуры.',
+  settingsModelMemoryGroup: 'Настройки модели',
+  settingsTextureMemoryGroup: 'Настройки текстур',
 };

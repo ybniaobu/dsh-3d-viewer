@@ -19,7 +19,7 @@ import { assertTextureHeaderDimensions } from '../texture-header.js';
 import { asyncChunk } from '../chunk-require.js';
 
 const WORKER_CHUNK = './client.textures.worker.js';
-const MAX_WORKER_COUNT = 2;
+const MAX_WORKER_COUNT = 4;
 const SHARED_STATE_KEY = Symbol.for('dsh3d.texture-worker-pool.v1');
 const TEXTURE_CHANNELS = new Map([
   [RGBAFormat, 4],

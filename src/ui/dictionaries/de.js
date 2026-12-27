@@ -130,4 +130,6 @@ export const de = {
   settingsDocumentCacheBudgetHelp: 'Speichert gelesene Modelldateien im Arbeitsspeicher.',
   settingsTextureWorkers: 'Parallele Texturdekodierung',
   settingsTextureWorkersHelp: 'Anzahl der Worker, die Texturen gleichzeitig dekodieren.',
+  settingsModelMemoryGroup: 'Modelleinstellungen',
+  settingsTextureMemoryGroup: 'Textureinstellungen',
 };

@@ -82,7 +82,7 @@ for (const value of [
   { previewCacheBudget: 160 },
   { modelFileLimit: 900 },
   { documentCacheBudget: 16 },
-  { textureWorkerCount: 3 },
+  { textureWorkerCount: 5 },
 ]) {
   assert.throws(() => Config(value), undefined, `invalid config must be rejected: ${JSON.stringify(value)}`);
 }
@@ -103,7 +103,7 @@ assert.deepEqual(normalizePluginSettings({
   previewCacheBudget: 160,
   modelFileLimit: 900,
   documentCacheBudget: 16,
-  textureWorkerCount: 3,
+  textureWorkerCount: 5,
 }), {
   renderQuality: 'custom',
   appearanceTheme: 'light',
