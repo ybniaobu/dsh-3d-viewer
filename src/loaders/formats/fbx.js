@@ -71,6 +71,7 @@ export async function loadFbxModel(data, options = {}) {
       object = null;
       throw abortError();
     }
+    assets.releaseBlobUrls();
     return { object, assets };
   } catch (error) {
     if (object !== null) disposeObject(object);

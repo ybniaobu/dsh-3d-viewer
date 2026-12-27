@@ -5,6 +5,26 @@ import { usePluginSettings } from '../plugin-settings-hook.js';
 const h = React.createElement;
 let componentsPromise = null;
 
+function TexturePlaceholder({ props, format, failure }) {
+  const pluginSettings = usePluginSettings(
+    props.getPluginSettings,
+    props.subscribePluginSettings,
+  );
+  const t = props.t ?? props.fallbackT;
+  return h('div', {
+    className: 'dsh3dv-root',
+    'data-dsh3d-texture': '',
+    'data-dsh3d-format': format,
+    'data-dsh3d-appearance': pluginSettings.appearanceTheme,
+    'data-dsh3d-status': failure ? 'error' : 'loading',
+    role: 'region',
+    tabIndex: 0,
+    'aria-label': t?.('textureKeyboardHelp') ?? 'Texture preview',
+  }, failure
+    ? h('div', { className: 'dsh3dv-overlay' }, t?.('textureErrorTitle') ?? 'Could not display this texture')
+    : null);
+}
+
 /**
  * Load the texture viewer chunk once. The chunk owns the texture decoder UI,
  * keeping it out of the always-loaded document-preview entry.
@@ -32,10 +52,6 @@ export function createLazyTextureViewer(format) {
     const [Component, setComponent] = React.useState(null);
     const [failure, setFailure] = React.useState(false);
     const revision = props.content?.revision;
-    const pluginSettings = usePluginSettings(
-      props.getPluginSettings,
-      props.subscribePluginSettings,
-    );
 
     React.useEffect(() => {
       let active = true;
@@ -62,18 +78,6 @@ export function createLazyTextureViewer(format) {
       return h(Component, { ...props, format });
     }
 
-    const t = props.t ?? props.fallbackT;
-    return h('div', {
-      className: 'dsh3dv-root',
-      'data-dsh3d-texture': '',
-      'data-dsh3d-format': format,
-      'data-dsh3d-appearance': pluginSettings.appearanceTheme,
-      'data-dsh3d-status': failure ? 'error' : 'loading',
-      role: 'region',
-      tabIndex: 0,
-      'aria-label': t?.('textureKeyboardHelp') ?? 'Texture preview',
-    }, failure
-      ? h('div', { className: 'dsh3dv-overlay' }, t?.('textureErrorTitle') ?? 'Could not display this texture')
-      : null);
+    return h(TexturePlaceholder, { props, format, failure });
   };
 }

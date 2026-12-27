@@ -5,6 +5,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { ViewerError } from './viewer-error.js';
+import { createPostProcessingCache, disposePostProcessingCache } from './postprocessing.js';
 
 const MAX_IDLE_RENDERERS = 2;
 
@@ -15,7 +16,10 @@ export function createViewerRenderer() {
   try {
     return new WebGLRenderer({
       alpha: true,
-      antialias: true,
+      // Scene geometry renders into EffectComposer's multisampled target.
+      // The default framebuffer only receives a full-screen triangle, so its
+      // own MSAA storage would add memory and resolve work without quality.
+      antialias: false,
       powerPreference: 'high-performance',
       reversedDepthBuffer: true,
     });
@@ -79,8 +83,8 @@ function invalidateEnvironment(environment) {
  * Reuse WebGL contexts across document views.
  *
  * A document view borrows an entry for its lifetime. Sequential views reuse the
- * most recently released renderer, keeping its compiled programs and PMREM
- * targets warm; a second concurrent view gets another entry. Idle entries are
+ * most recently released renderer, keeping its reusable post-processing
+ * program and PMREM targets warm; a second concurrent view gets another entry. Idle entries are
  * capped so closing many tabs does not accumulate contexts.
  */
 export class RendererPool {
@@ -102,6 +106,7 @@ export class RendererPool {
    *   renderer: import('three').WebGLRenderer,
    *   canvas: HTMLCanvasElement,
    *   environment: ReturnType<typeof createEnvironmentCache>,
+   *   postprocessing: ReturnType<typeof createPostProcessingCache>,
    *   inUse: boolean,
    * }} Pool entry.
    */
@@ -127,6 +132,7 @@ export class RendererPool {
       renderer,
       canvas: renderer.domElement,
       environment: createEnvironmentCache(),
+      postprocessing: createPostProcessingCache(),
       inUse: true,
       contextLost: false,
     };
@@ -183,6 +189,7 @@ export class RendererPool {
     entry.canvas.removeEventListener?.('webglcontextlost', entry.onContextLost);
     entry.canvas.removeEventListener?.('webglcontextrestored', entry.onContextRestored);
     invalidateEnvironment(entry.environment);
+    disposePostProcessingCache(entry.postprocessing);
     entry.canvas.remove();
     entry.renderer.dispose();
     entry.renderer.forceContextLoss();

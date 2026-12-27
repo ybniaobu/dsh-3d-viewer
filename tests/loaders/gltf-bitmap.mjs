@@ -14,6 +14,19 @@ if (typeof globalThis.ProgressEvent === 'undefined') {
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const originalFetch = globalThis.fetch;
+const originalCreateObjectURL = URL.createObjectURL;
+const originalRevokeObjectURL = URL.revokeObjectURL;
+const createdUrls = new Set();
+const revokedUrls = new Set();
+URL.createObjectURL = (blob) => {
+  const url = originalCreateObjectURL.call(URL, blob);
+  createdUrls.add(url);
+  return url;
+};
+URL.revokeObjectURL = (url) => {
+  revokedUrls.add(url);
+  originalRevokeObjectURL.call(URL, url);
+};
 const calls = [];
 let fetches = 0;
 globalThis.createImageBitmap = async (blob, options) => {
@@ -71,12 +84,20 @@ try {
     if (node.material !== undefined) materials.push(node.material);
   });
   assert.equal(materials[0].map.image.width, 2);
+  assert.equal(
+    createdUrls.size >= 2
+      && [...createdUrls].every((url) => revokedUrls.has(url)),
+    true,
+    'glTF buffer and image blob URLs must be revoked as soon as parsing finishes',
+  );
   loaded.assets.dispose();
 } finally {
   if (originalCreateImageBitmap === undefined) delete globalThis.createImageBitmap;
   else globalThis.createImageBitmap = originalCreateImageBitmap;
   if (originalFetch === undefined) delete globalThis.fetch;
   else globalThis.fetch = originalFetch;
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
 }
 
 console.log('glTF ImageBitmap texture path verified.');

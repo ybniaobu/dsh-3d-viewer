@@ -225,6 +225,7 @@ export function createSceneView(host, object, stats, options = {}) {
     height: initialHeight,
     pixelRatio: initialPixelRatio,
     samples: quality.samples,
+    cache: poolEntry.postprocessing ?? null,
   });
   cleanups.push(() => post.dispose());
 
@@ -505,8 +506,12 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setMaterialPreset(id) {
     if (!materials.setPreset(id)) return false;
-    renderer.shadowMap.needsUpdate = true;
-    loop.invalidate();
+    // While wireframed, presets are deferred until setWireframe(false) applies
+    // them; that call already invalidates shadows and the visible frame.
+    if (!materials.wireframe) {
+      renderer.shadowMap.needsUpdate = true;
+      loop.invalidate();
+    }
     return true;
   }
 
@@ -594,11 +599,10 @@ export function createSceneView(host, object, stats, options = {}) {
     // Compile the scene materials and the post-processing pass before the
     // first visible frame. compileAsync keeps the loading surface responsive
     // while the driver links programs; the post pass is one small program.
-    if (typeof renderer.compileAsync === 'function') {
-      await renderer.compileAsync(scene, camera);
+    const pending = post.compileScene(renderer, scene, camera);
+    if (pending !== null) {
+      await pending;
       if (disposed || contextLost) return;
-    } else {
-      renderer.compile(scene, camera);
     }
     post.warmup(renderer);
   }

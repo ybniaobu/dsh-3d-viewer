@@ -1,4 +1,5 @@
 import {
+  Cache,
   DataTexture,
   ImageLoader,
   Loader,
@@ -275,7 +276,7 @@ export class WorkspaceTextureLoader extends Loader {
           return { kind: 'data', texture: decoded };
         }
 
-        const rasterFormat = textureFormatFromPath(localPath);
+        const rasterFormat = headerFormat;
         if ((rasterFormat === 'png' || rasterFormat === 'jpeg')
           && typeof createImageBitmap === 'function') {
           const preview = await decodeRasterPreview(rasterFormat, result.value.data, {
@@ -308,9 +309,15 @@ export class WorkspaceTextureLoader extends Loader {
         throw abortError('Texture loading was cancelled.');
       }
       validateDecodedTexture({ image });
+      if (blobUrl !== null) {
+        Cache.remove(`image:${blobUrl}`);
+        URL.revokeObjectURL(blobUrl);
+        this.blobUrls.delete(blobUrl);
+      }
       return { kind: 'image', image };
     } catch (error) {
       if (blobUrl !== null && this.blobUrls.has(blobUrl)) {
+        Cache.remove(`image:${blobUrl}`);
         URL.revokeObjectURL(blobUrl);
         this.blobUrls.delete(blobUrl);
       }

@@ -46,8 +46,18 @@ function buildHalfLut(toneMapped) {
   return lut;
 }
 
-const HALF_SRGB_LUT = buildHalfLut(true);
-const HALF_LINEAR_LUT = buildHalfLut(false);
+let halfSrgbLut = null;
+let halfLinearLut = null;
+
+function getHalfSrgbLut() {
+  halfSrgbLut ??= buildHalfLut(true);
+  return halfSrgbLut;
+}
+
+function getHalfLinearLut() {
+  halfLinearLut ??= buildHalfLut(false);
+  return halfLinearLut;
+}
 
 /**
  * Turn a decoded texture into canvas-ready RGBA pixels.
@@ -80,24 +90,34 @@ function imageDataFor(texture) {
   }
 
   if (hdr && data instanceof Uint16Array) {
+    const srgbLut = getHalfSrgbLut();
+    const linearLut = channels === 4 ? getHalfLinearLut() : null;
     const out = new Uint8ClampedArray(pixels * 4);
-    for (let pixel = 0; pixel < pixels; pixel += 1) {
-      const source = pixel * channels;
-      const sourceRow = Math.floor(pixel / width);
-      const targetRow = sourceBottomUp ? height - 1 - sourceRow : sourceRow;
-      const target = (targetRow * width + (pixel % width)) * 4;
-      const red = HALF_SRGB_LUT[data[source]];
+    const sourceRowLength = width * channels;
+    const targetRowLength = width * 4;
+    for (let row = 0; row < height; row += 1) {
+      const rowStart = row * sourceRowLength;
+      const rowEnd = rowStart + sourceRowLength;
+      let target = (sourceBottomUp ? height - 1 - row : row) * targetRowLength;
       if (channels === 1) {
-        out[target] = red;
-        out[target + 1] = red;
-        out[target + 2] = red;
-        out[target + 3] = 255;
+        for (let source = rowStart; source < rowEnd; source += 1) {
+          const red = srgbLut[data[source]];
+          out[target] = red;
+          out[target + 1] = red;
+          out[target + 2] = red;
+          out[target + 3] = 255;
+          target += 4;
+        }
       } else {
-        const green = HALF_SRGB_LUT[data[source + 1]];
-        out[target] = red;
-        out[target + 1] = green;
-        out[target + 2] = channels >= 3 ? HALF_SRGB_LUT[data[source + 2]] : green;
-        out[target + 3] = channels === 4 ? HALF_LINEAR_LUT[data[source + 3]] : 255;
+        for (let source = rowStart; source < rowEnd; source += channels) {
+          const red = srgbLut[data[source]];
+          const green = srgbLut[data[source + 1]];
+          out[target] = red;
+          out[target + 1] = green;
+          out[target + 2] = channels >= 3 ? srgbLut[data[source + 2]] : green;
+          out[target + 3] = linearLut === null ? 255 : linearLut[data[source + 3]];
+          target += 4;
+        }
       }
     }
     return new ImageData(out, width, height);

@@ -53,6 +53,7 @@ const MIME_TYPES = new Map([
 ]);
 
 const UTF8 = new TextDecoder('utf-8');
+const UTF8_ENCODER = new TextEncoder();
 
 /**
  * Return the bytes as an ArrayBuffer without copying when the view already
@@ -71,7 +72,7 @@ export function toArrayBuffer(data) {
     }
     return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
   }
-  if (typeof data === 'string') return new TextEncoder().encode(data).buffer;
+  if (typeof data === 'string') return UTF8_ENCODER.encode(data).buffer;
   throw new TypeError('The 3D preview was not given binary data');
 }
 
@@ -86,7 +87,7 @@ export function toBytes(data) {
   if (ArrayBuffer.isView(data)) {
     return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   }
-  if (typeof data === 'string') return new TextEncoder().encode(data);
+  if (typeof data === 'string') return UTF8_ENCODER.encode(data);
   throw new TypeError('The 3D preview was not given model data');
 }
 

@@ -38,7 +38,9 @@ const formatState = getFormatState();
  * @returns {void}
  */
 export function setFormatLocale(locale) {
-  formatState.locale = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  const next = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  if (formatState.locale === next) return;
+  formatState.locale = next;
   formatState.countFormatter = createCountFormatter(formatState.locale);
   formatState.decimalFormatters.clear();
 }

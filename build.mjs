@@ -8,6 +8,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const bundlePath = resolve(root, '.build/client.bundle.cjs');
 const distDir = resolve(root, 'dist');
+const TARGETS = ['chrome120', 'edge120'];
 
 await mkdir(dirname(bundlePath), { recursive: true });
 await rm(distDir, { recursive: true, force: true });
@@ -23,7 +24,7 @@ metafiles.entry = (await esbuild.build({
   bundle: true,
   format: 'cjs',
   platform: 'browser',
-  target: ['chrome120', 'edge120'],
+  target: TARGETS,
   external: ['react'],
   minify: true,
   legalComments: 'none',
@@ -62,7 +63,7 @@ metafiles.runtime = (await esbuild.build({
   bundle: true,
   format: 'cjs',
   platform: 'browser',
-  target: ['chrome120', 'edge120'],
+  target: TARGETS,
   minify: true,
   legalComments: 'none',
   logLevel: 'warning',
@@ -99,7 +100,7 @@ metafiles.textureRuntime = (await esbuild.build({
   bundle: true,
   format: 'cjs',
   platform: 'browser',
-  target: ['chrome120', 'edge120'],
+  target: TARGETS,
   minify: true,
   legalComments: 'none',
   logLevel: 'warning',
@@ -126,17 +127,13 @@ console.log(`Built dist/${textureRuntimeName} (${Buffer.byteLength(textureRuntim
 // Format loaders are package-local chunks. They are self-contained CJS and
 // receive the entry bundle's Three instance through a tiny require shim, so a
 // format is only downloaded when it is first opened.
-const CHUNK_ENTRIES = Object.freeze({
-  'formats.fbx': 'src/loaders/formats/fbx.js',
-  'formats.obj': 'src/loaders/formats/obj.js',
-  'formats.gltf': 'src/loaders/formats/gltf.js',
-  'formats.stl': 'src/loaders/formats/stl.js',
-  'formats.dae': 'src/loaders/formats/dae.js',
-  'textures.tga': 'src/loaders/chunks/tex-tga.js',
-  'textures.exr': 'src/loaders/chunks/tex-exr.js',
-  'textures.hdr': 'src/loaders/chunks/tex-hdr.js',
-});
-for (const [name, entry] of Object.entries(CHUNK_ENTRIES)) {
+async function buildModuleChunk({
+  name,
+  entry,
+  external,
+  plugins,
+  comment,
+}) {
   const chunkBundle = resolve(root, `.build/chunk-${name}.cjs`);
   const chunkResult = await esbuild.build({
     absWorkingDir: root,
@@ -144,27 +141,19 @@ for (const [name, entry] of Object.entries(CHUNK_ENTRIES)) {
     bundle: true,
     format: 'cjs',
     platform: 'browser',
-    target: ['chrome120', 'edge120'],
-    // Externalise only the bare package. esbuild's string `external` also
-    // matches subpaths, which would leave `three/addons/*` as a require that a
-    // chunk cannot resolve.
-    plugins: [{
-      name: 'three-exact',
-      setup(build) {
-        build.onResolve({ filter: /^three$/ }, () => ({ path: 'three', external: true }));
-      },
-    }],
+    target: TARGETS,
+    external,
+    plugins,
     minify: true,
     legalComments: 'none',
     logLevel: 'warning',
     metafile: true,
     outfile: chunkBundle,
   });
-  metafiles[`format:${name}`] = chunkResult.metafile;
 
   const chunkCode = (await readFile(chunkBundle, 'utf8')).trimEnd();
   const chunkName = `client.${name}.js`;
-  const chunkWrapped = `/*! dsh-3d-viewer ${name} loader chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md. */
+  const chunkWrapped = `/*! ${comment} */
 window.__ModuleLoader__.load({
   id: ${JSON.stringify(pkg.name)},
   chunk: ${JSON.stringify(chunkName)},
@@ -181,6 +170,35 @@ ${chunkCode}
 `;
   await writeFile(resolve(distDir, chunkName), chunkWrapped);
   console.log(`Built dist/${chunkName} (${Buffer.byteLength(chunkWrapped)} bytes) for ${pkg.name}.`);
+  return chunkResult.metafile;
+}
+
+const CHUNK_ENTRIES = Object.freeze({
+  'formats.fbx': 'src/loaders/formats/fbx.js',
+  'formats.obj': 'src/loaders/formats/obj.js',
+  'formats.gltf': 'src/loaders/formats/gltf.js',
+  'formats.stl': 'src/loaders/formats/stl.js',
+  'formats.dae': 'src/loaders/formats/dae.js',
+  'textures.tga': 'src/loaders/chunks/tex-tga.js',
+  'textures.exr': 'src/loaders/chunks/tex-exr.js',
+  'textures.hdr': 'src/loaders/chunks/tex-hdr.js',
+});
+const THREE_ADDON_PLUGIN = [{
+  name: 'three-exact',
+  setup(build) {
+    // Externalise only the bare package. esbuild's string `external` also
+    // matches subpaths, which would leave `three/addons/*` as a require that a
+    // chunk cannot resolve.
+    build.onResolve({ filter: /^three$/ }, () => ({ path: 'three', external: true }));
+  },
+}];
+for (const [name, entry] of Object.entries(CHUNK_ENTRIES)) {
+  metafiles[`format:${name}`] = await buildModuleChunk({
+    name,
+    entry,
+    plugins: THREE_ADDON_PLUGIN,
+    comment: `dsh-3d-viewer ${name} loader chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md.`,
+  });
 }
 
 // Styles, non-baseline locales, and the texture viewer are UI chunks. They are
@@ -199,42 +217,12 @@ const AUX_CHUNK_ENTRIES = Object.freeze({
   'locales.ru': { entry: 'src/ui/dictionaries/ru.js' },
 });
 for (const [name, definition] of Object.entries(AUX_CHUNK_ENTRIES)) {
-  const chunkBundle = resolve(root, `.build/chunk-${name}.cjs`);
-  const chunkResult = await esbuild.build({
-    absWorkingDir: root,
-    entryPoints: [resolve(root, definition.entry)],
-    bundle: true,
-    format: 'cjs',
-    platform: 'browser',
-    target: ['chrome120', 'edge120'],
+  metafiles[`aux:${name}`] = await buildModuleChunk({
+    name,
+    entry: definition.entry,
     external: definition.external,
-    minify: true,
-    legalComments: 'none',
-    logLevel: 'warning',
-    metafile: true,
-    outfile: chunkBundle,
+    comment: `dsh-3d-viewer ${name} UI chunk | ${definition.entry}. See THIRD_PARTY_NOTICES.md.`,
   });
-  metafiles[`aux:${name}`] = chunkResult.metafile;
-
-  const chunkCode = (await readFile(chunkBundle, 'utf8')).trimEnd();
-  const chunkName = `client.${name}.js`;
-  const chunkWrapped = `/*! dsh-3d-viewer ${name} UI chunk | ${definition.entry}. See THIRD_PARTY_NOTICES.md. */
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  chunk: ${JSON.stringify(chunkName)},
-  factory(require) {
-    var localRequire = (id) => id === 'three' ? globalThis.__DSH3DV_THREE__ : require(id);
-    var module = { exports: {} };
-    var exports = module.exports;
-    (function (require, module, exports) {
-${chunkCode}
-    })(localRequire, module, module.exports);
-    return module.exports;
-  },
-});
-`;
-  await writeFile(resolve(distDir, chunkName), chunkWrapped);
-  console.log(`Built dist/${chunkName} (${Buffer.byteLength(chunkWrapped)} bytes) for ${pkg.name}.`);
 }
 
 // EXR/HDR/TGA parsing is CPU-heavy for large images. This lazy chunk carries a
@@ -247,7 +235,7 @@ metafiles.worker = (await esbuild.build({
   bundle: true,
   format: 'iife',
   platform: 'browser',
-  target: ['chrome120', 'edge120'],
+  target: TARGETS,
   minify: true,
   legalComments: 'none',
   logLevel: 'warning',

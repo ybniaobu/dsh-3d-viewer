@@ -6,7 +6,11 @@ import {
   SHADOW_MAP_SIZES,
 } from '../../scene/quality.js';
 import { APPEARANCE_THEMES } from '../../../plugin-options.js';
-import { DEFAULT_PLUGIN_SETTINGS, normalizePluginSettings } from '../../plugin-settings.js';
+import {
+  DEFAULT_PLUGIN_SETTINGS,
+  normalizePluginSettings,
+  samePluginSettings,
+} from '../../plugin-settings.js';
 
 const h = React.createElement;
 
@@ -122,20 +126,22 @@ function SettingsForm({ pluginConfigForm, t }) {
       : UNAVAILABLE
   ), [pluginConfigForm]);
   const snapshot = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const accepted = normalizePluginSettings(snapshot.value);
-  const acceptedKey = JSON.stringify(accepted);
-  const acceptedKeyRef = React.useRef(acceptedKey);
+  const accepted = React.useMemo(
+    () => normalizePluginSettings(snapshot.value),
+    [snapshot.value],
+  );
+  const acceptedRef = React.useRef(accepted);
   const [baseline, setBaseline] = React.useState(accepted);
   const [draft, setDraft] = React.useState(accepted);
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
 
   React.useEffect(() => {
-    if (acceptedKey === acceptedKeyRef.current) return;
-    acceptedKeyRef.current = acceptedKey;
+    if (samePluginSettings(acceptedRef.current, accepted)) return;
+    acceptedRef.current = accepted;
     setBaseline(accepted);
     setDraft(accepted);
-  }, [acceptedKey]);
+  }, [accepted]);
 
   if (snapshot.status === 'loading') return stateMessage(t, 'settingsLoading');
   if (snapshot.status === 'unavailable') return stateMessage(t, 'settingsUnavailable');

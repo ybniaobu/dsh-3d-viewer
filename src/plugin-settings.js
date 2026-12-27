@@ -30,3 +30,19 @@ export function normalizePluginSettings(value) {
       : DEFAULT_PLUGIN_SETTINGS.rememberAppearance,
   };
 }
+
+/**
+ * Compare normalized plugin settings without allocating a serialized key.
+ *
+ * @param {ReturnType<typeof normalizePluginSettings>} left First settings object.
+ * @param {ReturnType<typeof normalizePluginSettings>} right Second settings object.
+ * @returns {boolean} Whether every normalized field is equal.
+ */
+export function samePluginSettings(left, right) {
+  return left.renderQuality === right.renderQuality
+    && left.maxPixelRatio === right.maxPixelRatio
+    && left.msaaSamples === right.msaaSamples
+    && left.shadowMapSize === right.shadowMapSize
+    && left.appearanceTheme === right.appearanceTheme
+    && left.rememberAppearance === right.rememberAppearance;
+}

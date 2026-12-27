@@ -170,7 +170,11 @@ function TextureViewer(props) {
     const run = async () => {
       const cacheToken = (cacheTokenRef.current += 1);
       flipYRef.current = false;
-      setState({ status: 'loading', failure: null, width: 0, height: 0, bits: 0 });
+      setState((previous) => (
+        previous.status === 'loading'
+          ? previous
+          : { status: 'loading', failure: null, width: 0, height: 0, bits: 0 }
+      ));
       resetView();
       setFlipY(false);
       glPreviewRef.current?.dispose();

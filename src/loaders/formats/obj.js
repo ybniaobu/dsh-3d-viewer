@@ -62,6 +62,9 @@ function combineAssetControllers(libraries) {
     async settle() {
       await Promise.all(assets.map((asset) => asset.settle()));
     },
+    releaseBlobUrls() {
+      for (const asset of assets) asset.releaseBlobUrls();
+    },
     dispose() {
       for (const asset of assets) asset.dispose();
     },
@@ -232,6 +235,7 @@ export async function loadObjModel(data, options = {}) {
       disposeObject(object);
       throw abortError();
     }
+    assets?.releaseBlobUrls();
     return { object, assets };
   } catch (error) {
     assets?.dispose();

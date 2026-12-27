@@ -67,21 +67,16 @@ function splitWorkspacePathRoot(path) {
  * Normalize a COLLADA image reference and resolve it against the document path.
  *
  * @param {string} reference Raw image reference.
- * @param {string | undefined} resourceAddress Document resource address.
+ * @param {string | null} documentDirectory Normalized directory of the document.
  * @returns {string | null} Workspace path, or null for non-workspace URLs.
  */
-function resolveDaeImagePath(reference, resourceAddress) {
-  const value = normalizeDaeImageReference(reference);
-  if (value === '' || isLocalPath(value) === false || value.startsWith('#')) return null;
+function resolveDaeImagePath(reference, documentDirectory) {
+  if (reference === '' || reference.startsWith('#')) return null;
 
-  const normalized = decodeLocalPath(value);
+  const normalized = decodeLocalPath(reference);
   if (/^(?:[A-Za-z]:\/|\/)/u.test(normalized)) return normalized;
-
-  const parsed = parseFileAddress(resourceAddress);
-  if (parsed === undefined) return normalized;
-  const documentPath = parsed.path.replaceAll('\\', '/');
-  const directory = documentPath.slice(0, documentPath.lastIndexOf('/') + 1);
-  const { root, rest } = splitWorkspacePathRoot(`${directory}${normalized}`);
+  if (documentDirectory === null) return normalized;
+  const { root, rest } = splitWorkspacePathRoot(`${documentDirectory}${normalized}`);
   const parts = [];
   for (const part of rest.split('/')) {
     if (part === '' || part === '.') continue;
@@ -201,7 +196,18 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
   }
 
   const urls = new Map();
-  const local = [...references].filter((reference) => isLocalPath(reference));
+  let documentDirectory = null;
+  const parsed = parseFileAddress(options.resourceAddress);
+  if (parsed !== undefined) {
+    const documentPath = parsed.path.replaceAll('\\', '/');
+    documentDirectory = documentPath.slice(0, documentPath.lastIndexOf('/') + 1);
+  }
+  const local = [];
+  for (const reference of references) {
+    if (!isLocalPath(reference)) continue;
+    const path = resolveDaeImagePath(reference, documentDirectory);
+    if (path !== null) local.push({ reference, path });
+  }
   let totalExternalBytes = 0;
   let next = 0;
   let stopError = null;
@@ -220,9 +226,7 @@ export async function collectDaeImageUrls(text, assets, options, onWarn) {
       next += 1;
       if (index >= local.length) return;
 
-      const reference = local[index];
-      const path = resolveDaeImagePath(reference, options.resourceAddress);
-      if (path === null) continue;
+      const { reference, path } = local[index];
       try {
         if (controller.signal.aborted) throw abortError();
         const result = await readWithBasenameFallback(
@@ -340,25 +344,6 @@ function trackColladaTextures(assets) {
 }
 
 /**
- * Parse one complete COLLADA document.
- *
- * @param {Uint8Array | ArrayBuffer | string} data Complete file bytes or text.
- * @returns {import('three').Object3D} The parsed COLLADA scene graph.
- */
-export function parseDaeBytes(data) {
-  const loader = new ColladaLoader(new LoadingManager());
-  loader.manager.setURLModifier((url) => inlineAssetOrPlaceholder(url));
-  loader.manager.onError = (url) => {
-    warn(`[dsh-3d-viewer] Could not load a referenced DAE resource: ${url}`);
-  };
-  const result = loader.parse(decodeText(data), '');
-  if (result === null || result.scene === undefined) {
-    throw new Error('The COLLADA document contains no scene.');
-  }
-  return result.scene;
-}
-
-/**
  * Load a COLLADA scene, resolving external images through the workspace.
  *
  * @param {Uint8Array | ArrayBuffer | string} data COLLADA bytes or text.
@@ -425,6 +410,7 @@ export async function loadDaeModel(data, options = {}) {
       disposeObject(result.scene);
       throw abortError();
     }
+    assets?.releaseBlobUrls();
     return { object: result.scene, assets };
   } catch (error) {
     assets?.dispose();

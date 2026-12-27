@@ -70,6 +70,17 @@ const cachedTarget = {
   },
 };
 first.environment.targets.set('nature', cachedTarget);
+let retainedDisposed = 0;
+first.postprocessing.material = {
+  dispose() {
+    retainedDisposed += 1;
+  },
+};
+first.postprocessing.blueNoise = {
+  dispose() {
+    retainedDisposed += 1;
+  },
+};
 
 pool.release(first);
 assert.equal(first.inUse, false);
@@ -85,6 +96,7 @@ pool.release(second);
 assert.equal(reused.renderer.calls.disposed, 1, 'the oldest idle renderer is trimmed');
 assert.equal(reused.renderer.calls.lost, 1);
 assert.equal(cachedTarget.disposed, 1, 'its PMREM cache is disposed with it');
+assert.equal(retainedDisposed, 2, 'its retained output material and blue noise are disposed with it');
 assert.equal(reused.environment.disposed, true);
 assert.equal(second.renderer.calls.disposed, 0, 'the remaining idle renderer stays warm');
 

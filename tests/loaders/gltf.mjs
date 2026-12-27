@@ -122,6 +122,40 @@ assert.equal(collectModelStats(gltfEscapedKey.object).triangles, 1);
 gltfEscapedKey.assets.dispose();
 disposeObject(gltfEscapedKey.object);
 
+const tricky = JSON.parse(JSON.stringify(external));
+tricky.extras = {
+  note: 'a "uri": "fake.bin" inside a string, followed by an escaped backslash \\\\"',
+};
+const trickyReads = [];
+const gltfTricky = await loadGltfModel(JSON.stringify(tricky), {
+  resourceAddress: 'dsh-resource://file/session/test/C:/workspace/samples/AnimatedTriangle.gltf',
+  readWorkspaceFile: async (_address, path) => {
+    trickyReads.push(path);
+    return { ok: true, value: { data: new Uint8Array(bin) } };
+  },
+});
+assert.deepEqual(
+  trickyReads,
+  ['triangle.bin'],
+  'escaped quotes and backslashes in string values must not create fake uri matches',
+);
+assert.equal(collectModelStats(gltfTricky.object).triangles, 1);
+gltfTricky.assets.dispose();
+disposeObject(gltfTricky.object);
+
+let bomReads = 0;
+const gltfBom = await loadGltfModel(`\uFEFF${JSON.stringify(external)}`, {
+  resourceAddress: 'dsh-resource://file/session/test/C:/workspace/samples/AnimatedTriangle.gltf',
+  readWorkspaceFile: async () => {
+    bomReads += 1;
+    return { ok: true, value: { data: new Uint8Array(bin) } };
+  },
+});
+assert.equal(bomReads, 1, 'a UTF-8 BOM text document must still be prefetched');
+assert.equal(collectModelStats(gltfBom.object).triangles, 1);
+gltfBom.assets.dispose();
+disposeObject(gltfBom.object);
+
 const decomposed = JSON.parse(JSON.stringify(external));
 decomposed.buffers[0].uri = 'tri\u0301angle.bin';
 let decomposedReads = 0;

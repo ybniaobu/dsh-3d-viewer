@@ -10,6 +10,34 @@ import {
 } from 'three';
 import { BLUE_NOISE_SIZE, createBlueNoiseTexture } from './blue-noise.js';
 
+/**
+ * Create the renderer-owned cache for the final output pass.
+ *
+ * The scene materials belong to a document and are released with it. The
+ * output material and blue-noise texture only depend on the renderer, so a
+ * pooled renderer keeps them compiled and uploaded between views.
+ *
+ * @returns {{ material: ShaderMaterial | null, blueNoise: import('three').DataTexture | null, compiled: boolean }} Cache.
+ */
+export function createPostProcessingCache() {
+  return { material: null, blueNoise: null, compiled: false };
+}
+
+/**
+ * Release the resources retained by a post-processing cache.
+ *
+ * @param {ReturnType<typeof createPostProcessingCache> | null | undefined} cache Cache to dispose.
+ * @returns {void}
+ */
+export function disposePostProcessingCache(cache) {
+  if (cache === null || cache === undefined) return;
+  cache.material?.dispose();
+  cache.blueNoise?.dispose();
+  cache.material = null;
+  cache.blueNoise = null;
+  cache.compiled = false;
+}
+
 const POST_VERTEX_SHADER = `
 varying vec2 vUv;
 
@@ -94,10 +122,12 @@ void main() {
  *   height: number,
  *   pixelRatio: number,
  *   samples?: number,
+ *   cache?: ReturnType<typeof createPostProcessingCache> | null,
  * }} options Renderer, scene, camera, initial surface size, and MSAA samples.
  * @returns {{
  *   render: (delta: number) => void,
  *   setSize: (width: number, height: number, pixelRatio: number) => boolean,
+ *   compileScene: (renderer: import('three').WebGLRenderer, scene: Scene, camera: import('three').Camera) => Promise<void> | null,
  *   warmup: (renderer: import('three').WebGLRenderer) => void,
  *   dispose: () => void,
  * }} Post-processing controls.
@@ -110,6 +140,7 @@ export function createPostProcessing({
   height,
   pixelRatio,
   samples = 4,
+  cache = null,
 }) {
   const composer = new EffectComposer(renderer);
   const maxSamples = renderer.capabilities.maxSamples || 0;
@@ -122,20 +153,28 @@ export function createPostProcessing({
   composer.setSize(width, height);
 
   const renderPass = new RenderPass(scene, camera);
-  const blueNoise = createBlueNoiseTexture();
+  const blueNoise = cache?.blueNoise ?? createBlueNoiseTexture();
+  if (cache !== null) cache.blueNoise = blueNoise;
   // ShaderPass clones plain shader uniforms (including Textures). Passing a
-  // ShaderMaterial keeps ownership of blueNoise with this composer so dispose
-  // can release the exact GPU texture that was rendered.
-  const outputPass = new ShaderPass(new ShaderMaterial({
-    uniforms: {
-      tDiffuse: { value: null },
-      uBlueNoise: { value: blueNoise },
-      uExposure: { value: renderer.toneMappingExposure },
-      uBlueNoiseScale: { value: 1 / BLUE_NOISE_SIZE },
-    },
-    vertexShader: POST_VERTEX_SHADER,
-    fragmentShader: POST_FRAGMENT_SHADER,
-  }));
+  // ShaderMaterial keeps the exact blue-noise texture and program in the
+  // renderer cache, so a pooled renderer can reuse them for the next view.
+  let outputMaterial = cache?.material ?? null;
+  if (outputMaterial === null) {
+    outputMaterial = new ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        uBlueNoise: { value: blueNoise },
+        uExposure: { value: renderer.toneMappingExposure },
+        uBlueNoiseScale: { value: 1 / BLUE_NOISE_SIZE },
+      },
+      vertexShader: POST_VERTEX_SHADER,
+      fragmentShader: POST_FRAGMENT_SHADER,
+    });
+    if (cache !== null) cache.material = outputMaterial;
+  } else {
+    outputMaterial.uniforms.uExposure.value = renderer.toneMappingExposure;
+  }
+  const outputPass = new ShaderPass(outputMaterial);
   outputPass.material.toneMapped = false;
   outputPass.renderToScreen = true;
 
@@ -165,6 +204,35 @@ export function createPostProcessing({
   }
 
   /**
+   * Compile the scene for the target the RenderPass actually writes to.
+   *
+   * The default framebuffer uses the renderer's display color space and tone
+   * mapping, while the composer target uses working linear color. Compiling
+   * without binding the target would cache a program variant the first real
+   * frame never uses.
+   *
+   * @param {import('three').WebGLRenderer} renderer Active renderer.
+   * @param {Scene} scene Scene to compile.
+   * @param {import('three').Camera} camera Scene camera.
+   * @returns {Promise<void> | null} Pending parallel compile, or null when compiled synchronously.
+   */
+  function compileScene(renderer, scene, camera) {
+    const previousTarget = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.readBuffer);
+    let pending = null;
+    try {
+      if (typeof renderer.compileAsync === 'function') {
+        pending = renderer.compileAsync(scene, camera);
+      } else {
+        renderer.compile(scene, camera);
+      }
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
+    return pending;
+  }
+
+  /**
    * Compile the tone-mapping pass before the first visible frame.
    *
    * The pass has its own ShaderMaterial, which the scene compile cannot reach.
@@ -175,6 +243,7 @@ export function createPostProcessing({
    * @returns {void}
    */
   function warmup(renderer) {
+    if (cache?.compiled === true) return;
     const scene = new Scene();
     const geometry = new PlaneGeometry(2, 2);
     const mesh = new Mesh(geometry, outputPass.material);
@@ -183,6 +252,7 @@ export function createPostProcessing({
 
     try {
       renderer.compile(scene, camera);
+      if (cache !== null) cache.compiled = true;
     } finally {
       scene.remove(mesh);
       geometry.dispose();
@@ -191,10 +261,12 @@ export function createPostProcessing({
 
   function dispose() {
     composer.dispose();
-    outputPass.dispose();
-    blueNoise.dispose();
+    if (cache === null) {
+      outputPass.dispose();
+      blueNoise.dispose();
+    }
     renderPass.dispose?.();
   }
 
-  return { render, setSize, warmup, dispose };
+  return { render, setSize, compileScene, warmup, dispose };
 }

@@ -22,6 +22,7 @@ const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
  *   onTextureLoad: (listener: (texture?: import('three').Texture) => void) => () => void,
  *   notifyTextureLoad: () => void,
  *   trackBlobUrl: (url: string) => void,
+ *   releaseBlobUrls: () => void,
  *   dispose: () => void,
  * }} Asset loader controls.
  */
@@ -122,15 +123,19 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     }
   }
 
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    textureLoader.disposeCache();
+  function releaseBlobUrls() {
     for (const url of blobUrls) {
       Cache.remove(`image:${url}`);
       URL.revokeObjectURL(url);
     }
     blobUrls.clear();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    textureLoader.disposeCache();
+    releaseBlobUrls();
     listeners.clear();
   }
 
@@ -139,6 +144,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     settle,
     onTextureLoad,
     notifyTextureLoad,
+    releaseBlobUrls,
     trackBlobUrl(url) {
       if (disposed) {
         URL.revokeObjectURL(url);

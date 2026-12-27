@@ -56,15 +56,10 @@ export function Toolbar({ view, settings, onChange, t }) {
 }
 
 /**
- * Projected, clickable world-axis gizmo.
+ * HUD statistics for the loaded model.
  *
- * The camera quaternion is read synchronously from the scene view and the SVG
- * attributes are updated directly; no React render is needed while orbiting.
- *
- * @param {{
- *   view: object | null,
- *   t: (key: string) => string,
- * }} props Live view and translator.
+ * @param {{ stats: object, fileSize?: number, t: (key: string) => string }} props Model counts and translator.
+ * @returns {unknown} Stats panel content.
  */
 export function StatsPanel({ stats, fileSize, t }) {
   return h('div', {

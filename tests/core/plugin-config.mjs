@@ -4,6 +4,7 @@ import {
   DEFAULT_PLUGIN_SETTINGS,
   SETTINGS_ENTRY_ID,
   normalizePluginSettings,
+  samePluginSettings,
 } from '../../src/plugin-settings.js';
 import {
   APPEARANCE_THEMES,
@@ -79,6 +80,14 @@ assert.deepEqual(normalizePluginSettings({
   msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
   shadowMapSize: CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
 });
+assert.equal(samePluginSettings(
+  normalizePluginSettings(null),
+  normalizePluginSettings({}),
+), true);
+assert.equal(samePluginSettings(
+  normalizePluginSettings(null),
+  normalizePluginSettings({ appearanceTheme: 'dark' }),
+), false);
 
 console.log('DSH plugin configuration schema verified:', {
   defaults: normalizePluginSettings(null),

@@ -46,7 +46,14 @@ function jsonChunkOfGlb(bytes) {
 }
 
 const IMAGE_URI = /\.(?:avif|bmp|dds|exr|gif|hdr|jpe?g|ktx2|png|tga|webp)(?:[?#]|$)/iu;
-const WHITESPACE = /\s/u;
+
+/**
+ * @param {number} code UTF-16 code unit.
+ * @returns {boolean} Whether it is JSON whitespace.
+ */
+function isJsonWhitespace(code) {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
 
 /**
  * Find the end of a JSON string without decoding it.
@@ -56,28 +63,25 @@ const WHITESPACE = /\s/u;
  * @returns {{ start: number, end: number, next: number, raw: string } | null} Span and raw contents.
  */
 function scanJsonString(text, start) {
-  if (text[start] !== '"') return null;
-  let escaped = false;
-  for (let index = start + 1; index < text.length; index += 1) {
-    const character = text[index];
-    if (escaped) {
-      escaped = false;
-      continue;
+  if (text.charCodeAt(start) !== 0x22) return null;
+  let cursor = start + 1;
+  for (;;) {
+    const quote = text.indexOf('"', cursor);
+    if (quote === -1) return null;
+    let backslashes = 0;
+    for (let index = quote - 1; index > start && text.charCodeAt(index) === 0x5c; index -= 1) {
+      backslashes += 1;
     }
-    if (character === '\\') {
-      escaped = true;
-      continue;
-    }
-    if (character === '"') {
+    if ((backslashes & 1) === 0) {
       return {
         start,
-        end: index,
-        next: index + 1,
-        raw: text.slice(start + 1, index),
+        end: quote,
+        next: quote + 1,
+        raw: text.slice(start + 1, quote),
       };
     }
+    cursor = quote + 1;
   }
-  return null;
 }
 
 /**
@@ -102,18 +106,18 @@ function readJsonString(text, start) {
  * parsing it. GLTFLoader remains the single JSON parser.
  *
  * @param {Uint8Array | ArrayBuffer | string} data Complete glTF/GLB bytes.
- * @returns {string | null} JSON text, or null when a GLB has no JSON chunk.
+ * @returns {{ text: string | null, binary: boolean }} JSON text and container kind.
  */
-function gltfJsonText(data) {
+function gltfJsonSource(data) {
   const bytes = toBytes(data);
   if (bytes.byteLength >= 12
     && bytes[0] === 0x67
     && bytes[1] === 0x6c
     && bytes[2] === 0x54
     && bytes[3] === 0x46) {
-    return jsonChunkOfGlb(bytes);
+    return { text: jsonChunkOfGlb(bytes), binary: true };
   }
-  return decodeText(bytes).replace(/^\uFEFF/u, '');
+  return { text: decodeText(bytes).replace(/^\uFEFF/u, ''), binary: false };
 }
 
 /**
@@ -122,21 +126,21 @@ function gltfJsonText(data) {
  * prefetch and are deduplicated by decoded path.
  *
  * @param {string | null} jsonText glTF JSON text.
+ * @param {number} maxEntries Maximum accepted unique local URIs.
  * @returns {Array<{ uri: string, kind: 'buffer' | 'image', aliases: Set<string> }>} Local URIs.
  */
-function collectGltfUris(jsonText) {
+function collectGltfUris(jsonText, maxEntries = MAX_GLTF_URI_REFS) {
   if (typeof jsonText !== 'string') return [];
   const entries = new Map();
 
-  for (let index = 0; index < jsonText.length; index += 1) {
-    if (jsonText[index] !== '"') continue;
+  for (let index = jsonText.indexOf('"'); index !== -1; index = jsonText.indexOf('"', index)) {
     const keyScan = scanJsonString(jsonText, index);
     if (keyScan === null) break;
-    index = keyScan.end;
+    index = keyScan.next;
 
-    let cursor = keyScan.next;
-    while (WHITESPACE.test(jsonText[cursor] ?? '')) cursor += 1;
-    if (jsonText[cursor] !== ':') continue;
+    let cursor = index;
+    while (isJsonWhitespace(jsonText.charCodeAt(cursor))) cursor += 1;
+    if (jsonText.charCodeAt(cursor) !== 0x3a) continue;
 
     let key = keyScan.raw;
     if (key.includes('\\')) {
@@ -147,10 +151,10 @@ function collectGltfUris(jsonText) {
     if (key !== 'uri') continue;
 
     cursor += 1;
-    while (WHITESPACE.test(jsonText[cursor] ?? '')) cursor += 1;
+    while (isJsonWhitespace(jsonText.charCodeAt(cursor))) cursor += 1;
     const value = readJsonString(jsonText, cursor);
     if (value === null) continue;
-    index = value.end - 1;
+    index = value.end;
 
     const uri = value.value;
     if (!isLocalPath(uri)) continue;
@@ -160,6 +164,9 @@ function collectGltfUris(jsonText) {
     const kind = IMAGE_URI.test(path) ? 'image' : 'buffer';
     const current = entries.get(path);
     if (current === undefined) {
+      if (entries.size >= maxEntries) {
+        throw new Error(`The glTF document has more than ${MAX_GLTF_URI_REFS} external resource references.`);
+      }
       entries.set(path, { uri, path, kind, aliases: new Set([uri, normalizedUri, path]) });
     } else {
       if (current.kind === 'buffer' && kind === 'image') current.kind = 'image';
@@ -174,6 +181,14 @@ function collectGltfUris(jsonText) {
 function createAssets(onDispose) {
   const blobUrls = new Set();
   let disposed = false;
+  function releaseBlobUrls() {
+    for (const url of blobUrls) {
+      Cache.remove(`image:${url}`);
+      Cache.remove(`image-bitmap:${url}`);
+      URL.revokeObjectURL(url);
+    }
+    blobUrls.clear();
+  }
   return {
     onTextureLoad() {
       return () => {};
@@ -185,14 +200,11 @@ function createAssets(onDispose) {
       }
       blobUrls.add(url);
     },
+    releaseBlobUrls,
     dispose() {
+      if (disposed) return;
       disposed = true;
-      for (const url of blobUrls) {
-        Cache.remove(`image:${url}`);
-        Cache.remove(`image-bitmap:${url}`);
-        URL.revokeObjectURL(url);
-      }
-      blobUrls.clear();
+      releaseBlobUrls();
       onDispose?.();
     },
   };
@@ -247,11 +259,11 @@ function isBakedShadowPlaneCandidate(child) {
  * @returns {number} Number of hidden meshes.
  */
 export function hideBakedShadowPlanes(object) {
-  let hasCandidate = false;
+  const candidates = [];
   object.traverse((child) => {
-    if (!hasCandidate && isBakedShadowPlaneCandidate(child)) hasCandidate = true;
+    if (isBakedShadowPlaneCandidate(child)) candidates.push(child);
   });
-  if (!hasCandidate) return 0;
+  if (candidates.length === 0) return 0;
 
   object.updateMatrixWorld(true);
   const modelBox = new Box3().setFromObject(object);
@@ -263,23 +275,21 @@ export function hideBakedShadowPlanes(object) {
   const childSize = new Vector3();
 
   let hidden = 0;
-  object.traverse((child) => {
-    if (!isBakedShadowPlaneCandidate(child)) return;
-
+  for (const child of candidates) {
     childBox.setFromObject(child);
     childBox.getSize(childSize);
     const thickness = Math.min(childSize.x, childSize.y, childSize.z);
     const horizontalArea = childSize.x * childSize.z;
 
-    if (thickness > maxDimension * 0.001) return;
-    if (childBox.min.y - modelBox.min.y > maxDimension * 0.005) return;
-    if (horizontalArea < modelArea * 0.25) return;
+    if (thickness > maxDimension * 0.001) continue;
+    if (childBox.min.y - modelBox.min.y > maxDimension * 0.005) continue;
+    if (horizontalArea < modelArea * 0.25) continue;
 
     child.visible = false;
     child.castShadow = false;
     child.receiveShadow = false;
     hidden += 1;
-  });
+  }
 
   return hidden;
 }
@@ -305,10 +315,13 @@ export async function loadGltfModel(data, options = {}) {
 
   try {
     let jsonText = null;
+    let jsonSource = null;
     if (typeof options.readWorkspaceFile === 'function'
       && typeof options.resourceAddress === 'string') {
       try {
-        jsonText = gltfJsonText(data);
+        const source = gltfJsonSource(data);
+        jsonText = source.text;
+        if (!source.binary) jsonSource = source.text;
       } catch {
         // GLTFLoader reports malformed files; do not duplicate that error here.
       }
@@ -317,10 +330,7 @@ export async function loadGltfModel(data, options = {}) {
     if (jsonText !== null) {
       // A document may reference the same buffer or image from several
       // primitives; each unique URI is read exactly once.
-      const entries = collectGltfUris(jsonText);
-      if (entries.length > MAX_GLTF_URI_REFS) {
-        throw new Error(`The glTF document has more than ${MAX_GLTF_URI_REFS} external resource references.`);
-      }
+      const entries = collectGltfUris(jsonText, MAX_GLTF_URI_REFS);
       let totalExternalBytes = 0;
       let next = 0;
       let stopError = null;
@@ -454,7 +464,7 @@ export async function loadGltfModel(data, options = {}) {
       };
 
       try {
-        loader.parse(toArrayBuffer(data), '', (result) => {
+        loader.parse(jsonSource ?? toArrayBuffer(data), '', (result) => {
           if (settled) return;
           settled = true;
           if (options.signal?.aborted === true) {
@@ -470,6 +480,7 @@ export async function loadGltfModel(data, options = {}) {
     });
 
     imageBlobs.clear();
+    assets.releaseBlobUrls();
     const object = gltf.scene;
     object.animations = Array.isArray(gltf.animations) ? gltf.animations : [];
     hideBakedShadowPlanes(object);

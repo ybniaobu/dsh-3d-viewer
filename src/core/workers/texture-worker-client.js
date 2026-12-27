@@ -385,8 +385,7 @@ export async function decodeTextureInWorker(format, data, fallback, options = {}
       }
       try {
         entry.worker.postMessage({ id, format, bytes: buffer }, [buffer]);
-        transferred = transfer
-          && (data instanceof ArrayBuffer ? data.byteLength === 0 : data.byteLength === 0);
+        transferred = transfer && data.byteLength === 0;
       } catch (error) {
         state.pendingRequests.delete(id);
         entry.pending.delete(id);

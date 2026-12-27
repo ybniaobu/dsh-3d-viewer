@@ -203,6 +203,72 @@ assert.equal(hdrPreview.height, hdrHeight);
 assert.equal(hdrPreview.data.length, hdrWidth * hdrHeight * 4);
 hdrTexture.dispose();
 
+// Half-float HDR pixels: 0, 0.5, 1, and 2 in IEEE-754 binary16.
+const halfBits = [0x0000, 0x3800, 0x3c00, 0x4000];
+const halfSrgbBytes = [0, 156, 188, 213];
+const halfLinearBytes = [0, 128, 255, 255];
+function halfHdrTexture(data, width, height, bottomUp) {
+  return {
+    image: { width, height, data: new Uint16Array(data) },
+    userData: { dsh3dHdr: true, dsh3dSourceBottomUp: bottomUp },
+  };
+}
+const oneChannelTopDown = textureImageData(halfHdrTexture(
+  [halfBits[0], halfBits[1], halfBits[2], halfBits[3]],
+  2,
+  2,
+  false,
+));
+assert.deepEqual([...oneChannelTopDown.data], [
+  0, 0, 0, 255,
+  156, 156, 156, 255,
+  188, 188, 188, 255,
+  213, 213, 213, 255,
+]);
+const oneChannelBottomUp = textureImageData(halfHdrTexture(
+  [halfBits[0], halfBits[1], halfBits[2], halfBits[3]],
+  2,
+  2,
+  true,
+));
+assert.deepEqual([...oneChannelBottomUp.data], [
+  188, 188, 188, 255,
+  213, 213, 213, 255,
+  0, 0, 0, 255,
+  156, 156, 156, 255,
+]);
+const twoChannelHdr = textureImageData(halfHdrTexture(
+  [halfBits[0], halfBits[1], halfBits[2], halfBits[3], halfBits[0], halfBits[1], halfBits[2], halfBits[3]],
+  2,
+  2,
+  false,
+));
+assert.deepEqual([...twoChannelHdr.data], [
+  0, 156, 156, 255,
+  188, 213, 213, 255,
+  0, 156, 156, 255,
+  188, 213, 213, 255,
+]);
+const threeChannelHdr = textureImageData(halfHdrTexture(
+  [halfBits[0], halfBits[1], halfBits[2]],
+  1,
+  1,
+  false,
+));
+assert.deepEqual([...threeChannelHdr.data], [0, 156, 188, 255]);
+const fourChannelHdr = textureImageData(halfHdrTexture(
+  [halfBits[0], halfBits[1], halfBits[2], halfBits[1]],
+  1,
+  1,
+  false,
+));
+assert.deepEqual([...fourChannelHdr.data], [
+  halfSrgbBytes[0],
+  halfSrgbBytes[1],
+  halfSrgbBytes[2],
+  halfLinearBytes[1],
+]);
+
 console.log('Lazy loader chunks verified:', {
   formats: Object.keys(loaders),
   textures: Object.keys(textureLoaders),

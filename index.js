@@ -64,18 +64,8 @@ export const HDRI_ROUTE = '/dsh-3d-viewer/hdri';
 /** Request prefix, with the slash the route matcher expects after the prefix. */
 const HDRI_PREFIX = `${HDRI_ROUTE}/`;
 
-/** Environment id to packaged file name. Mirrors `ENVIRONMENT_IDS` client-side. */
-const HDRI_FILES = Object.freeze({
-  nature: 'nature.hdr',
-  city: 'city.hdr',
-  indoor: 'indoor.hdr',
-  studio: 'studio.hdr',
-});
-
-/** Request name (`<id>.hdr`) to packaged file name. */
-const HDRI_PATHS = new Map(
-  Object.entries(HDRI_FILES).map(([id, file]) => [`${id}.hdr`, file]),
-);
+/** Packaged environment files. Mirrors `ENVIRONMENT_IDS` client-side. */
+const HDRI_FILES = new Set(['nature.hdr', 'city.hdr', 'indoor.hdr', 'studio.hdr']);
 
 const HDRI_TYPE = 'image/vnd.radiance';
 // The client appends `?v=<package version>`, so a long immutable lifetime is
@@ -161,9 +151,8 @@ export function createHdriRoute() {
 
       // Only the exact `<id>.hdr` names in the whitelist resolve. Percent
       // escapes are never decoded, so `..%2fpackage.json` stays a miss.
-      const name = pathname.startsWith(HDRI_PREFIX) ? pathname.slice(HDRI_PREFIX.length) : '';
-      const file = HDRI_PATHS.get(name);
-      if (file === undefined) {
+      const file = pathname.startsWith(HDRI_PREFIX) ? pathname.slice(HDRI_PREFIX.length) : '';
+      if (!HDRI_FILES.has(file)) {
         sendText(response, 404, 'Unknown HDRI', {}, headOnly);
         return;
       }

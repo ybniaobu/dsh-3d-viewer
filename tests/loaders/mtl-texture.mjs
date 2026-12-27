@@ -166,6 +166,11 @@ try {
 
   const textureUrls = [...createdObjectUrls];
   assert.equal(textureUrls.length >= 2, true, 'both MTL libraries must create texture URLs');
+  assert.equal(
+    textureUrls.every((url) => revokedObjectUrls.has(url)),
+    true,
+    'MTL texture URLs must be released as soon as loading settles',
+  );
   loadedCumulative.assets.dispose();
   disposeObject(loadedCumulative.object);
   assert.equal(
