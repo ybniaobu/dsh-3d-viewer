@@ -45,9 +45,9 @@ function bloomLevel(value) {
   return 'off';
 }
 
-const SSAO_RADIUS_RATIO = 0.04;
-const SSAO_DEPTH_RANGE_MARGIN = 1.25;
+const SSAO_RADIUS_RATIO = 0.08;
 const SSAO_MIN_DISTANCE_RATIO = 0.05;
+const SSAO_MAX_DISTANCE_RATIO = 1.25;
 const SSAO_NOISE_SCALE_LINE = 'vec2 noiseScale = vec2( resolution.x / 4.0, resolution.y / 4.0 );';
 const SSAO_NOISE_RANDOM_LINE = 'vec3 random = vec3( texture2D( tNoise, vUv * noiseScale ).r );';
 
@@ -68,11 +68,12 @@ export function configureSsaoScale(ssaoPass, camera, modelSize) {
   const range = camera.far - camera.near;
   if (!Number.isFinite(range) || range <= 0) return;
   const kernelRadius = size * SSAO_RADIUS_RATIO;
-  const maxDistance = Math.min(0.5, (kernelRadius / range) * SSAO_DEPTH_RANGE_MARGIN);
-  if (!(maxDistance > 0)) return;
+  const minDistance = (kernelRadius * SSAO_MIN_DISTANCE_RATIO) / range;
+  const maxDistance = Math.min(1, (kernelRadius * SSAO_MAX_DISTANCE_RATIO) / range);
+  if (!(minDistance > 0) || !(maxDistance > 0)) return;
   ssaoPass.kernelRadius = kernelRadius;
+  ssaoPass.minDistance = Math.min(minDistance, maxDistance * 0.5);
   ssaoPass.maxDistance = maxDistance;
-  ssaoPass.minDistance = maxDistance * SSAO_MIN_DISTANCE_RATIO;
 }
 
 /**
