@@ -133,11 +133,11 @@ const msaa = container.querySelector('#dsh3ds-msaa');
 const shadow = container.querySelector('#dsh3ds-shadow');
 assert.equal(ratio.type, 'range');
 assert.deepEqual([ratio.min, ratio.max, ratio.step], ['1', '2', '0.1']);
-assert.deepEqual([...msaa.options].map((option) => option.value), ['0', '2', '4']);
+assert.deepEqual([...msaa.options].map((option) => option.value), ['0', '2', '4', '8']);
 assert.deepEqual([...shadow.options].map((option) => option.value), ['0', '512', '1024', '2048', '4096']);
 
 await dispatchChange(ratio, '1.8', 'input');
-await dispatchChange(msaa, '4');
+await dispatchChange(msaa, '8');
 await dispatchChange(shadow, '4096');
 await dispatchChange(theme, 'dark');
 await act(async () => {
@@ -161,7 +161,7 @@ assert.deepEqual(calls[0].operations, [
   { op: 'set', path: ['appearanceTheme'], value: 'dark' },
   { op: 'set', path: ['rememberAppearance'], value: false },
   { op: 'set', path: ['maxPixelRatio'], value: 1.8 },
-  { op: 'set', path: ['msaaSamples'], value: 4 },
+  { op: 'set', path: ['msaaSamples'], value: 8 },
   { op: 'set', path: ['shadowMapSize'], value: 4096 },
 ]);
 assert.equal(container.querySelector('[data-kind="success"]').textContent, 'settingsSaved');
@@ -183,7 +183,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   appearanceTheme: 'dark',
   rememberAppearance: false,
   maxPixelRatio: 1.8,
-  msaaSamples: 4,
+  msaaSamples: 8,
   shadowMapSize: 4096,
 }, 'leaving custom mode must preserve the saved custom values');
 

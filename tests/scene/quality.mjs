@@ -55,6 +55,9 @@ assert.deepEqual(
 );
 assert.ok(QUALITY_PROFILES.high.samples > QUALITY_PROFILES.balanced.samples);
 assert.ok(QUALITY_PROFILES.balanced.samples > QUALITY_PROFILES.low.samples);
+assert.equal(QUALITY_PROFILES.high.samples, 8);
+assert.equal(QUALITY_PROFILES.balanced.samples, 4);
+assert.equal(QUALITY_PROFILES.low.samples, 2);
 assert.ok(QUALITY_PROFILES.high.shadowMapSize > QUALITY_PROFILES.balanced.shadowMapSize);
 
 assert.deepEqual(normalizeQualitySettings(null), {

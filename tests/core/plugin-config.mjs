@@ -17,7 +17,7 @@ import {
 assert.equal(SETTINGS_ENTRY_ID, 'dsh-3d-viewer');
 assert.deepEqual(QUALITY_MODES, ['auto', 'high', 'balanced', 'low', 'custom']);
 assert.deepEqual(APPEARANCE_THEMES, ['follow', 'light', 'dark']);
-assert.deepEqual(MSAA_OPTIONS, [0, 2, 4]);
+assert.deepEqual(MSAA_OPTIONS, [0, 2, 4, 8]);
 assert.deepEqual(SHADOW_MAP_SIZES, [0, 512, 1024, 2048, 4096]);
 assert.deepEqual(MAX_PIXEL_RATIO_RANGE, { min: 1, max: 2, step: 0.1 });
 
@@ -34,14 +34,14 @@ const configured = Config({
   appearanceTheme: 'dark',
   rememberAppearance: false,
   maxPixelRatio: 1.8,
-  msaaSamples: 4,
+  msaaSamples: 8,
   shadowMapSize: 4096,
 });
 assert.equal(configured.renderQuality.get(), 'custom');
 assert.equal(configured.appearanceTheme.get(), 'dark');
 assert.equal(configured.rememberAppearance.get(), false);
 assert.equal(configured.maxPixelRatio.get(), 1.8);
-assert.equal(configured.msaaSamples.get(), 4);
+assert.equal(configured.msaaSamples.get(), 8);
 assert.equal(configured.shadowMapSize.get(), 4096);
 
 assert.equal(

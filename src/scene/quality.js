@@ -37,7 +37,7 @@ export const QUALITY_PROFILES = Object.freeze({
   high: Object.freeze({
     name: 'high',
     maxPixelRatio: 2,
-    samples: 4,
+    samples: 8,
     shadowMapSize: 2048,
     maxAnisotropy: 8,
     pixelBudget: 3840 * 2160,
@@ -45,7 +45,7 @@ export const QUALITY_PROFILES = Object.freeze({
   balanced: Object.freeze({
     name: 'balanced',
     maxPixelRatio: 1.5,
-    samples: 2,
+    samples: 4,
     shadowMapSize: 1024,
     maxAnisotropy: 4,
     pixelBudget: 1920 * 1080,
@@ -53,7 +53,7 @@ export const QUALITY_PROFILES = Object.freeze({
   low: Object.freeze({
     name: 'low',
     maxPixelRatio: 1,
-    samples: 0,
+    samples: 2,
     shadowMapSize: 1024,
     maxAnisotropy: 2,
     pixelBudget: 1280 * 720,

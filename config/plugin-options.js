@@ -14,7 +14,7 @@ export const APPEARANCE_THEMES = Object.freeze(['follow', 'light', 'dark']);
 export const MAX_PIXEL_RATIO_RANGE = Object.freeze({ min: 1, max: 2, step: 0.1 });
 
 /** MSAA sample counts accepted by the custom quality mode. */
-export const MSAA_OPTIONS = Object.freeze([0, 2, 4]);
+export const MSAA_OPTIONS = Object.freeze([0, 2, 4, 8]);
 
 /** Shadow-map resolutions accepted by the custom quality mode. Zero disables shadows. */
 export const SHADOW_MAP_SIZES = Object.freeze([0, 512, 1024, 2048, 4096]);
