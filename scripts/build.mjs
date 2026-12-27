@@ -11,6 +11,17 @@ const bundlePath = resolve(root, '.build/client.bundle.cjs');
 const distDir = resolve(root, 'dist');
 const TARGETS = ['chrome120', 'edge120'];
 const VERSION_DEFINE = { __DSH3D_VIEWER_VERSION__: JSON.stringify(pkg.version) };
+const THREE_CORE_PLUGIN = [{
+  name: 'three-core-only',
+  setup(build) {
+    // Texture decoding and standalone preview only need Three's core classes.
+    // Resolving `three` to three.core.js avoids bundling WebGLRenderer and the
+    // full browser build into the texture runtime and worker chunks.
+    build.onResolve({ filter: /^three$/ }, () => ({
+      path: resolve(root, 'node_modules/three/build/three.core.js'),
+    }));
+  },
+}];
 
 async function buildBundle({ entry, outfile, format = 'cjs', external, define, plugins }) {
   return (await esbuild.build({
@@ -100,6 +111,7 @@ const textureRuntimeBundle = resolve(root, '.build/texture-runtime.cjs');
 metafiles.textureRuntime = await buildBundle({
   entry: 'src/texture-runtime.js',
   outfile: textureRuntimeBundle,
+  plugins: THREE_CORE_PLUGIN,
 });
 const textureRuntimeCode = (await readFile(textureRuntimeBundle, 'utf8')).trimEnd();
 const textureRuntimeName = 'client.texture-runtime.js';
@@ -223,17 +235,7 @@ metafiles.worker = await buildBundle({
   entry: 'src/loaders/chunks/tex-worker.js',
   outfile: workerBundle,
   format: 'iife',
-  // EXRLoader/HDRLoader/TGALoader only need Three's core classes. Resolving `three` to
-  // three.core.js keeps WebGLRenderer and the rest of the browser build out of
-  // this worker, cutting the lazy worker by more than half.
-  plugins: [{
-    name: 'three-core-worker',
-    setup(build) {
-      build.onResolve({ filter: /^three$/ }, () => ({
-        path: resolve(root, 'node_modules/three/build/three.core.js'),
-      }));
-    },
-  }],
+  plugins: THREE_CORE_PLUGIN,
 });
 const workerCode = (await readFile(workerBundle, 'utf8')).trimEnd();
 const workerName = 'client.textures.worker.js';
@@ -252,7 +254,7 @@ await writeFile(resolve(root, '.build/metafile.json'), JSON.stringify(metafiles)
 const SIZE_BUDGETS = Object.freeze({
   'client.js': { raw: 37 * 1024, gzip: 12 * 1024 },
   'client.runtime.js': { raw: 760 * 1024, gzip: 205 * 1024 },
-  'client.texture-runtime.js': { raw: 300 * 1024, gzip: 75 * 1024 },
+  'client.texture-runtime.js': { raw: 128 * 1024, gzip: 40 * 1024 },
   'client.textures.worker.js': { raw: 160 * 1024, gzip: 50 * 1024 },
   'client.ui.model.js': { raw: 45 * 1024, gzip: 15 * 1024 },
   'client.ui.texture.js': { raw: 40 * 1024, gzip: 14 * 1024 },
