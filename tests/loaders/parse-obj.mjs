@@ -34,7 +34,6 @@ assert.equal(stats.meshes, 1);
 assert.equal(stats.renderables, 1);
 assert.equal(stats.vertices, 4);
 assert.equal(stats.triangles, 2);
-assert.equal(stats.materials, 1);
 assert.equal(stats.maxDimension, 1);
 assert.deepEqual([stats.box.min.x, stats.box.max.x], [0, 1]);
 

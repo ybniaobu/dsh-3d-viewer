@@ -13,14 +13,6 @@ import {
   SHADOW_MAP_SIZES,
 } from '../../plugin-options.js';
 
-export {
-  CUSTOM_QUALITY_DEFAULTS,
-  MAX_PIXEL_RATIO_RANGE,
-  MSAA_OPTIONS,
-  QUALITY_MODES,
-  SHADOW_MAP_SIZES,
-};
-
 /**
  * @typedef {{
  *   name: 'high' | 'balanced' | 'low',

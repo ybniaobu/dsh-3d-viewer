@@ -24,38 +24,11 @@ assert.equal(extractFbxMetalness({ 'Maya|metalness': { value: [ 0.35 ] } }), 0.3
 assert.equal(extractFbxMetalness({ MetallicFactor: { value: '0.9' } }), 0.9);
 assert.equal(extractFbxMetalness({ MetalnessMap: { value: 1 } }), undefined);
 assert.equal(extractFbxMetalness({ ShadingModel: 'phong' }), undefined);
-assert.equal(
-  extractFbxMetalness({ Metallic: { value: 0.2 }, MetalnessFactor: { value: 0.8 } }),
-  0.8,
-  'the preferred property order must win regardless of scan order',
-);
-assert.equal(
-  extractFbxMetalness({
-    Metalness: { value: 0.65 },
-    Properties70: { 'Maya|metalness': { value: 0.1 } },
-  }),
-  0.65,
-  'the first valid occurrence of a property must win',
-);
-assert.equal(
-  extractFbxMetalness({
-    Metalness: { value: undefined },
-    Properties70: { 'Maya|metalness': { value: 0.4 } },
-  }),
-  0.4,
-  'an invalid occurrence must not hide a later valid one',
-);
-assert.equal(extractFbxMetalness({ Metalness: { value: 2 } }), 1);
-assert.equal(extractFbxMetalness({ Metalness: { value: -1 } }), 0);
 
 assert.equal(extractFbxRoughness({ Roughness: { value: 0.42 } }), 0.42);
 assert.equal(extractFbxRoughness({ 'Maya|roughness': { value: [ 0.6 ] } }), 0.6);
 assert.equal(extractFbxRoughness({ RoughnessFactor: { value: '0.25' } }), 0.25);
 assert.equal(extractFbxRoughness({ RoughnessMap: { value: 1 } }), undefined);
-assert.equal(
-  extractFbxRoughness({ Properties70: { RoughnessFactor: { value: '0.3' } } }),
-  0.3,
-);
 
 const map = new Texture();
 const normalMap = new Texture();

@@ -1,5 +1,4 @@
 import { Box3, Group, Vector3 } from 'three';
-import { collectMaterials } from './model-textures.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
@@ -236,7 +235,6 @@ function countUniquePositions(position, scratch) {
  *   renderables: number,
  *   vertices: number,
  *   triangles: number,
- *   materials: number,
  *   box: Box3,
  *   size: Vector3,
  *   center: Vector3,
@@ -254,16 +252,11 @@ export function collectModelStats(object) {
   let renderables = 0;
   let vertices = 0;
   let triangles = 0;
-  const materials = new Set();
   const vertexScratch = { slots: null };
 
   /** @param {import('three').Object3D} node */
   const visit = (node) => {
     if (node.visible === false) return;
-
-    if (node.material !== undefined && node.material !== null) {
-      collectMaterials(node.material, materials);
-    }
 
     const geometry = node.geometry;
     if (geometry !== undefined && geometry !== null) {
@@ -304,7 +297,6 @@ export function collectModelStats(object) {
     renderables,
     vertices,
     triangles,
-    materials: materials.size,
     box,
     size,
     center,

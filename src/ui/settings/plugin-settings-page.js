@@ -1,16 +1,12 @@
 import * as React from 'react';
 import {
+  APPEARANCE_THEMES,
   MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
-} from '../../scene/quality.js';
-import { APPEARANCE_THEMES } from '../../../plugin-options.js';
-import {
-  DEFAULT_PLUGIN_SETTINGS,
-  normalizePluginSettings,
-  samePluginSettings,
-} from '../../plugin-settings.js';
+} from '../../../plugin-options.js';
+import { normalizePluginSettings } from '../../plugin-settings.js';
 
 const h = React.createElement;
 
@@ -126,22 +122,20 @@ function SettingsForm({ pluginConfigForm, t }) {
       : UNAVAILABLE
   ), [pluginConfigForm]);
   const snapshot = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const accepted = React.useMemo(
-    () => normalizePluginSettings(snapshot.value),
-    [snapshot.value],
-  );
-  const acceptedRef = React.useRef(accepted);
+  const accepted = normalizePluginSettings(snapshot.value);
+  const acceptedKey = JSON.stringify(accepted);
+  const acceptedKeyRef = React.useRef(acceptedKey);
   const [baseline, setBaseline] = React.useState(accepted);
   const [draft, setDraft] = React.useState(accepted);
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState(null);
 
   React.useEffect(() => {
-    if (samePluginSettings(acceptedRef.current, accepted)) return;
-    acceptedRef.current = accepted;
+    if (acceptedKey === acceptedKeyRef.current) return;
+    acceptedKeyRef.current = acceptedKey;
     setBaseline(accepted);
     setDraft(accepted);
-  }, [accepted]);
+  }, [acceptedKey]);
 
   if (snapshot.status === 'loading') return stateMessage(t, 'settingsLoading');
   if (snapshot.status === 'unavailable') return stateMessage(t, 'settingsUnavailable');
@@ -291,5 +285,3 @@ export function PluginSettingsPage(props) {
   if (props.view === 'summary') return t('settingsSummary');
   return h(SettingsForm, { pluginConfigForm: props.pluginConfigForm, t });
 }
-
-export { DEFAULT_PLUGIN_SETTINGS };

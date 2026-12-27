@@ -13,11 +13,6 @@ import { asyncChunk } from '../../core/chunk-require.js';
 
 /** Lazily fetched TGA/EXR decoder chunks. */
 const textureChunkPromises = new Map();
-const TEXTURE_DECODER_NAMES = Object.freeze({
-  tga: 'decodeTga',
-  exr: 'decodeExr',
-  hdr: 'decodeHdr',
-});
 
 /**
  * @param {string} format Texture format id.
@@ -43,7 +38,8 @@ function loadTextureChunk(format) {
  */
 async function decodeWorkspaceTextureOnMainThread(format, data) {
   const module = await loadTextureChunk(format);
-  const decode = module[TEXTURE_DECODER_NAMES[format]];
+  const decoders = { tga: 'decodeTga', exr: 'decodeExr', hdr: 'decodeHdr' };
+  const decode = module[decoders[format]];
   if (typeof decode !== 'function') {
     throw new Error(`The ${format.toUpperCase()} decoder chunk is unavailable.`);
   }

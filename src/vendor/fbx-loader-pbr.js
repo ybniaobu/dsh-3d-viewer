@@ -51,121 +51,68 @@ import { unzlibSync } from 'three/addons/libs/fflate.module.js';
 import { NURBSCurve } from 'three/addons/curves/NURBSCurve.js';
 
 /**
- * Normalized FBX material property names mapped to stable parse codes.
- * Metalness codes 0-3 and roughness codes 8-9 are also bit positions in the
- * duplicate guard and rank the preferred property order.
- */
-const FBX_SCALAR_CODES = new Map( [
-	[ 'metalness', 0 ],
-	[ 'metalnessfactor', 1 ],
-	[ 'metallic', 2 ],
-	[ 'metallicfactor', 3 ],
-	[ 'roughness', 8 ],
-	[ 'roughnessfactor', 9 ]
-] );
-
-/**
- * Read one scalar FBX property value, peeling the wrapper shapes exporters use.
- *
- * @param {unknown} value Property value.
- * @returns {number | undefined} Finite scalar, or undefined.
- */
-function readFbxScalar( value ) {
-
-	if ( typeof value === 'number' ) return Number.isFinite( value ) ? value : undefined;
-	if ( typeof value === 'string' && value.trim() !== '' ) {
-
-		const parsed = Number( value );
-		return Number.isFinite( parsed ) ? parsed : undefined;
-
-	}
-	if ( Array.isArray( value ) ) return readFbxScalar( value[ 0 ] );
-	if ( value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call( value, 'value' ) ) {
-
-		return readFbxScalar( value.value );
-
-	}
-	return undefined;
-
-}
-
-/**
- * Scan one material property map and update the best metalness/roughness values.
- *
- * @param {object} source Parsed FBX property map.
- * @param {{ metalness: number | undefined, roughness: number | undefined, metalRank: number, roughRank: number, seen: number }} result Mutable result.
- * @returns {void}
- */
-function scanFbxScalars( source, result ) {
-
-	for ( const key in source ) {
-
-		if ( Object.prototype.hasOwnProperty.call( source, key ) === false ) continue;
-		const normalized = key.slice( key.lastIndexOf( '|' ) + 1 ).toLowerCase().replace( /[^a-z0-9]/g, '' );
-		const code = FBX_SCALAR_CODES.get( normalized );
-		if ( code === undefined ) continue;
-		const bit = 1 << code;
-		if ( ( result.seen & bit ) !== 0 ) continue;
-
-		const scalar = readFbxScalar( source[ key ] );
-		if ( scalar === undefined ) continue;
-		result.seen |= bit;
-		const clamped = Math.min( 1, Math.max( 0, scalar ) );
-		if ( code < 8 ) {
-
-			if ( code < result.metalRank ) {
-
-				result.metalRank = code;
-				result.metalness = clamped;
-
-			}
-
-		} else {
-
-			const rank = code - 8;
-			if ( rank < result.roughRank ) {
-
-				result.roughRank = rank;
-				result.roughness = clamped;
-
-			}
-
-		}
-
-	}
-
-}
-
-/**
- * Read scalar metalness and roughness custom properties from a material node.
+ * Read a scalar custom property from a parsed FBX material node.
  *
  * FBX's classic Lambert/Phong materials have no standard metallic-roughness
  * channels. PBR-aware exporters instead add custom properties with names such
  * as Metalness, Roughness, or vendor-prefixed variants. Only scalar values are
- * read; texture-driven properties fall back to undefined.
+ * read; texture-driven properties fall back to the caller's default.
  *
  * @param {object} materialNode Parsed FBX material node.
- * @returns {{ metalness: number | undefined, roughness: number | undefined }} Clamped scalars.
+ * @param {string[]} preferred Normalized property names in priority order.
+ * @returns {number | undefined} Clamped scalar in [0, 1], or undefined.
  */
-function extractFbxScalars( materialNode ) {
+function extractFbxScalar( materialNode, preferred ) {
 
-	const result = {
-		metalness: undefined,
-		roughness: undefined,
-		metalRank: 8,
-		roughRank: 2,
-		seen: 0
+	if ( materialNode === null || typeof materialNode !== 'object' ) return undefined;
+
+	const readScalar = ( value ) => {
+
+		if ( typeof value === 'number' ) return Number.isFinite( value ) ? value : undefined;
+		if ( typeof value === 'string' && value.trim() !== '' ) {
+
+			const parsed = Number( value );
+			return Number.isFinite( parsed ) ? parsed : undefined;
+
+		}
+		if ( Array.isArray( value ) ) return readScalar( value[ 0 ] );
+		if ( value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call( value, 'value' ) ) {
+
+			return readScalar( value.value );
+
+		}
+		return undefined;
+
 	};
-	if ( materialNode === null || typeof materialNode !== 'object' ) return result;
 
-	scanFbxScalars( materialNode, result );
+	const found = new Map();
+
+	const consider = ( key, value ) => {
+
+		if ( typeof key !== 'string' ) return;
+		const normalized = key.split( '|' ).pop().toLowerCase().replace( /[^a-z0-9]/g, '' );
+		if ( preferred.includes( normalized ) === false || found.has( normalized ) ) return;
+
+		const scalar = readScalar( value );
+		if ( scalar !== undefined ) found.set( normalized, Math.min( 1, Math.max( 0, scalar ) ) );
+
+	};
+
+	for ( const [ key, value ] of Object.entries( materialNode ) ) consider( key, value );
+
 	const properties = materialNode.Properties70 ?? materialNode.properties70;
 	if ( properties !== null && typeof properties === 'object' && Array.isArray( properties ) === false ) {
 
-		scanFbxScalars( properties, result );
+		for ( const [ key, value ] of Object.entries( properties ) ) consider( key, value );
 
 	}
-	return result;
+
+	for ( const name of preferred ) {
+
+		if ( found.has( name ) ) return found.get( name );
+
+	}
+	return undefined;
 
 }
 
@@ -177,7 +124,7 @@ function extractFbxScalars( materialNode ) {
  */
 export function extractFbxMetalness( materialNode ) {
 
-	return extractFbxScalars( materialNode ).metalness;
+	return extractFbxScalar( materialNode, [ 'metalness', 'metalnessfactor', 'metallic', 'metallicfactor' ] );
 
 }
 
@@ -189,7 +136,7 @@ export function extractFbxMetalness( materialNode ) {
  */
 export function extractFbxRoughness( materialNode ) {
 
-	return extractFbxScalars( materialNode ).roughness;
+	return extractFbxScalar( materialNode, [ 'roughness', 'roughnessfactor' ] );
 
 }
 
@@ -712,15 +659,17 @@ class FBXTreeParser {
 		material.setValues( parameters );
 		material.name = name;
 
-		const pbr = extractFbxScalars( materialNode );
-		if ( pbr.metalness !== undefined ) {
+		const metalness = extractFbxMetalness( materialNode );
+		if ( metalness !== undefined ) {
 
-			material.userData.fbxMetalness = pbr.metalness;
+			material.userData.fbxMetalness = metalness;
 
 		}
-		if ( pbr.roughness !== undefined ) {
 
-			material.userData.fbxRoughness = pbr.roughness;
+		const roughness = extractFbxRoughness( materialNode );
+		if ( roughness !== undefined ) {
+
+			material.userData.fbxRoughness = roughness;
 
 		}
 

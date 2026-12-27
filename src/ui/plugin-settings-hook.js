@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { normalizePluginSettings, samePluginSettings } from '../plugin-settings.js';
+import { normalizePluginSettings } from '../plugin-settings.js';
 
 /**
  * Track the plugin's DSH configuration inside a preview body. The getter and
@@ -23,10 +23,7 @@ export function usePluginSettings(getPluginSettings, subscribePluginSettings) {
 
   React.useEffect(() => {
     const update = () => {
-      const next = normalizePluginSettings(getterRef.current?.());
-      setSettings((previous) => (
-        samePluginSettings(previous, next) ? previous : next
-      ));
+      setSettings(normalizePluginSettings(getterRef.current?.()));
     };
     update();
     const subscribe = subscribeRef.current;
