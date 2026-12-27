@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { en } from './dictionaries/en.js';
+import enDocument from '../../locale/en.json' with { type: 'json' };
 
 const h = React.createElement;
+const en = enDocument.messages;
 
 const FORMAT_STATE_KEY = Symbol.for('dsh3d.viewer.format-state.v1');
 const BYTE_UNITS = ['KB', 'MB', 'GB', 'TB'];

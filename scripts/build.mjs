@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import esbuild from 'esbuild';
+import { INLINE_LOCALES, SUPPORTED_LOCALES } from '../config/plugin-options.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
@@ -174,20 +175,13 @@ for (const [name, entry] of Object.entries(CHUNK_ENTRIES)) {
   });
 }
 
-// Styles, non-baseline locales, and the texture viewer are UI chunks. They are
-// requested only when the viewer starts, the locale is selected, or a texture
-// document is opened; the formats above stay independent.
+// Styles and the texture viewer are UI chunks. They are requested only when the
+// viewer starts or a texture document is opened; formats stay independent.
 const AUX_CHUNK_ENTRIES = Object.freeze({
   'ui.styles': { entry: 'src/ui/styles.js' },
   'ui.model': { entry: 'src/ui/model/model-viewer.js', external: ['react'] },
   'ui.texture': { entry: 'src/ui/texture/texture-viewer.js', external: ['react'] },
   'ui.settings': { entry: 'src/ui/settings/plugin-settings-page.js', external: ['react'] },
-  'locales.de': { entry: 'src/ui/dictionaries/de.js' },
-  'locales.es': { entry: 'src/ui/dictionaries/es.js' },
-  'locales.fr': { entry: 'src/ui/dictionaries/fr.js' },
-  'locales.ja': { entry: 'src/ui/dictionaries/ja.js' },
-  'locales.pt': { entry: 'src/ui/dictionaries/pt.js' },
-  'locales.ru': { entry: 'src/ui/dictionaries/ru.js' },
 });
 for (const [name, definition] of Object.entries(AUX_CHUNK_ENTRIES)) {
   metafiles[`aux:${name}`] = await buildModuleChunk({
@@ -195,6 +189,29 @@ for (const [name, definition] of Object.entries(AUX_CHUNK_ENTRIES)) {
     entry: definition.entry,
     external: definition.external,
     comment: `dsh-3d-viewer ${name} UI chunk | ${definition.entry}. See THIRD_PARTY_NOTICES.md.`,
+  });
+}
+
+// Non-baseline locale chunks are generated from the single locale JSON source.
+// The always-loaded entry imports en/zh JSON directly through esbuild.
+const localeBuildDir = resolve(root, '.build/locales');
+await mkdir(localeBuildDir, { recursive: true });
+for (const locale of SUPPORTED_LOCALES.filter((id) => !INLINE_LOCALES.includes(id))) {
+  const document = JSON.parse(await readFile(resolve(root, `locale/${locale}.json`), 'utf8'));
+  if (document.messages === null
+    || typeof document.messages !== 'object'
+    || Array.isArray(document.messages)) {
+    throw new Error(`locale/${locale}.json must provide a messages object.`);
+  }
+  const entry = `.build/locales/${locale}.js`;
+  await writeFile(
+    resolve(root, entry),
+    `export const ${locale} = ${JSON.stringify(document.messages)};\n`,
+  );
+  metafiles[`aux:locales.${locale}`] = await buildModuleChunk({
+    name: `locales.${locale}`,
+    entry,
+    comment: `dsh-3d-viewer locales.${locale} UI chunk | generated from locale/${locale}.json. See THIRD_PARTY_NOTICES.md.`,
   });
 }
 

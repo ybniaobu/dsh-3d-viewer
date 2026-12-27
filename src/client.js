@@ -5,24 +5,24 @@ import { asyncChunk, hasAsyncLoader } from './core/chunk-require.js';
 import { clearDocumentBytesCache, readDocumentBytes } from './client/document-bytes.js';
 import { createLazyModelViewer, createLazyTextureViewer } from './ui/lazy-viewer.js';
 import { createLazyPluginSettingsPage } from './ui/settings/lazy-settings-page.js';
-import { en } from './ui/dictionaries/en.js';
-import { zh } from './ui/dictionaries/zh.js';
 import { setFormatLocale } from './ui/primitives.js';
 import { loadViewerRuntime } from './ui/lazy.js';
 import { SETTINGS_ENTRY_ID, normalizePluginSettings } from './plugin-settings.js';
+import { INLINE_LOCALES, SUPPORTED_LOCALES } from '../config/plugin-options.js';
+import enDocument from '../locale/en.json' with { type: 'json' };
+import zhDocument from '../locale/zh.json' with { type: 'json' };
 
 const NS = 'dsh3dViewer';
 const BODY_SLOT = 'sidebar.right.tab.document';
 const STYLE_RETRY_LIMIT = 3;
 const STYLE_RETRY_DELAY_MS = 1500;
-const EXTRA_LOCALE_CHUNKS = Object.freeze({
-  de: './client.locales.de.js',
-  es: './client.locales.es.js',
-  fr: './client.locales.fr.js',
-  ja: './client.locales.ja.js',
-  pt: './client.locales.pt.js',
-  ru: './client.locales.ru.js',
-});
+const en = enDocument.messages;
+const zh = zhDocument.messages;
+const EXTRA_LOCALE_CHUNKS = Object.freeze(Object.fromEntries(
+  SUPPORTED_LOCALES
+    .filter((locale) => !INLINE_LOCALES.includes(locale))
+    .map((locale) => [locale, `./client.locales.${locale}.js`]),
+));
 const PREVIEW_GROUPS = [
   [FORMAT_ENTRIES, createLazyModelViewer],
   [TEXTURE_FORMAT_ENTRIES, createLazyTextureViewer],

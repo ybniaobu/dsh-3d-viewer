@@ -1,4 +1,4 @@
-/*! dsh-3d-viewer locales.es UI chunk | src/ui/dictionaries/es.js. See THIRD_PARTY_NOTICES.md. */
+/*! dsh-3d-viewer locales.es UI chunk | generated from locale/es.json. See THIRD_PARTY_NOTICES.md. */
 window.__ModuleLoader__.load({
   id: "dsh-3d-viewer",
   chunk: "client.locales.es.js",

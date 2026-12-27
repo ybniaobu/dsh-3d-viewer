@@ -1,4 +1,4 @@
-/*! dsh-3d-viewer locales.ru UI chunk | src/ui/dictionaries/ru.js. See THIRD_PARTY_NOTICES.md. */
+/*! dsh-3d-viewer locales.ru UI chunk | generated from locale/ru.json. See THIRD_PARTY_NOTICES.md. */
 window.__ModuleLoader__.load({
   id: "dsh-3d-viewer",
   chunk: "client.locales.ru.js",

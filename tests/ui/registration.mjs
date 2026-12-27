@@ -20,6 +20,12 @@ const window = {
 };
 
 const bundle = await readFile(new URL('../../dist/client.js', import.meta.url), 'utf8');
+const englishDocument = JSON.parse(
+  await readFile(new URL('../../locale/en.json', import.meta.url), 'utf8'),
+);
+const chineseDocument = JSON.parse(
+  await readFile(new URL('../../locale/zh.json', import.meta.url), 'utf8'),
+);
 new Function('window', bundle)(window);
 assert.equal(entry.id, 'dsh-3d-viewer');
 
@@ -186,6 +192,8 @@ assert.deepEqual(
   Object.keys(registration.dictionaries.dictionaries).sort(),
   ['en', 'zh'],
 );
+assert.deepEqual(registration.dictionaries.dictionaries.en, englishDocument.messages);
+assert.deepEqual(registration.dictionaries.dictionaries.zh, chineseDocument.messages);
 
 const formatExpectations = [
   ['fbx', ['fbx'], 'rendererTitle'],
