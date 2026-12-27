@@ -394,7 +394,6 @@ function SettingsForm({ pluginConfigForm, t }) {
   const savingRef = React.useRef(false);
   const mountedRef = React.useRef(false);
   const options = React.useMemo(() => {
-    const autoSsao = resolveSsaoLevel('auto');
     return {
       quality: QUALITY_MODES.map((mode) => ({ value: mode, label: t(QUALITY_LABEL_KEYS[mode]) })),
       theme: APPEARANCE_THEMES.map((mode) => ({ value: mode, label: t(THEME_LABEL_KEYS[mode]) })),
@@ -451,12 +450,16 @@ function SettingsForm({ pluginConfigForm, t }) {
       ssaoLevels: SSAO_LEVELS.map((level) => ({
         value: level,
         label: level === 'auto'
-          ? `${t('settingsQualityAuto')} · ${t(EFFECT_LEVEL_LABEL_KEYS[autoSsao])}`
+          ? t('settingsQualityAuto')
           : level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
       })),
     };
   }, [t]);
   const [draft, setDraft] = React.useState(accepted);
+  const [ssaoAutoVisible, setSsaoAutoVisible] = React.useState(false);
+  const ssaoDisplayValue = draft.ssao === 'auto' && !ssaoAutoVisible
+    ? resolveSsaoLevel('auto')
+    : draft.ssao;
   const [notice, setNotice] = React.useState(null);
 
   React.useEffect(() => {
@@ -475,6 +478,7 @@ function SettingsForm({ pluginConfigForm, t }) {
     if (samePluginSettings(draftRef.current, previous)) {
       draftRef.current = accepted;
       setDraft(accepted);
+      setSsaoAutoVisible(false);
       setNotice(null);
     }
   }, [accepted]);
@@ -628,6 +632,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           describedBy: 'dsh3ds-quality-help',
           disabled: readOnly,
           onChange: (value) => {
+            setSsaoAutoVisible(false);
             applyDraft(changeQualityMode(
               draftRef.current,
               value,
@@ -703,22 +708,28 @@ function SettingsForm({ pluginConfigForm, t }) {
             h('p', { id: 'dsh3ds-ssao-help', className: 'dsh3ds-help' }, t('settingsSsaoHelp'))),
           h(SettingsSelect, {
             id: 'dsh3ds-ssao',
-            value: draft.ssao,
+            value: ssaoDisplayValue,
             options: options.ssaoLevels,
             describedBy: 'dsh3ds-ssao-help',
             disabled: readOnly,
-            onChange: (value) => update({ ssao: value }),
+            onChange: (value) => {
+              setSsaoAutoVisible(value === 'auto');
+              update({ ssao: value });
+            },
           })),
         h('div', { className: 'dsh3ds-reset-row', 'data-dsh3d-quality-reset': '' },
           h('button', {
             type: 'button',
             className: 'dsh3ds-reset',
-            onClick: () => applyDraft({
-              ...draftRef.current,
-              ...RENDER_EFFECT_DEFAULTS,
-              msaaSamples: deviceProfile.samples,
-              shadowMapSize: deviceProfile.shadowMapSize,
-            }),
+            onClick: () => {
+              setSsaoAutoVisible(false);
+              applyDraft({
+                ...draftRef.current,
+                ...RENDER_EFFECT_DEFAULTS,
+                msaaSamples: deviceProfile.samples,
+                shadowMapSize: deviceProfile.shadowMapSize,
+              });
+            },
           }, t('settingsRestoreDeviceDefaults'))))
         : null,
       h('div', { className: 'dsh3ds-row' },
@@ -836,7 +847,10 @@ function SettingsForm({ pluginConfigForm, t }) {
           type: 'button',
           className: 'dsh3ds-reset',
           disabled: readOnly,
-          onClick: () => applyDraft({ ...DEFAULT_PLUGIN_SETTINGS }),
+          onClick: () => {
+            setSsaoAutoVisible(false);
+            applyDraft({ ...DEFAULT_PLUGIN_SETTINGS });
+          },
         }, t('settingsRestoreAllDefaults'))),
       notice !== null || readOnly
         ? h('div', { className: 'dsh3ds-actions' },

@@ -169,6 +169,24 @@ async function optionValues(triggerOrId) {
   return values;
 }
 
+async function optionLabels(triggerOrId) {
+  const trigger = typeof triggerOrId === 'string'
+    ? container.querySelector(triggerOrId)
+    : triggerOrId;
+  await act(async () => {
+    trigger.click();
+    await Promise.resolve();
+  });
+  const menu = document.getElementById(trigger.getAttribute('aria-controls'));
+  const labels = [...(menu?.querySelectorAll('[role="option"]') ?? [])]
+    .map((option) => option.querySelector('.dsh3ds-select-option-label')?.textContent);
+  await act(async () => {
+    trigger.click();
+    await Promise.resolve();
+  });
+  return labels;
+}
+
 await act(async () => {
   root.render(React.createElement(PluginSettingsPage, {
     view: 'page',
@@ -212,13 +230,24 @@ const msaa = container.querySelector('#dsh3ds-msaa');
 const shadow = container.querySelector('#dsh3ds-shadow');
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
-  'auto',
-  'custom quality must preserve automatic SSAO in the editable draft',
+  'medium',
+  'custom quality must display the concrete device-resolved SSAO tier',
 );
-assert.match(
+assert.equal(
   container.querySelector('#dsh3ds-ssao').textContent,
-  /settingsLevelMedium/,
-  'automatic SSAO must display its resolved device tier',
+  'settingsLevelMedium',
+  'SSAO must display the concrete level like the other resolved custom controls',
+);
+assert.deepEqual(
+  await optionLabels(container.querySelector('#dsh3ds-ssao')),
+  [
+    'settingsQualityAuto',
+    'settingsOff',
+    'settingsLevelLow',
+    'settingsLevelMedium',
+    'settingsLevelHigh',
+  ],
+  'the SSAO Auto option must use the same label as other automatic sub-settings',
 );
 assert.equal(
   container.querySelector('#dsh3ds-ratio'),
@@ -358,8 +387,8 @@ assert.equal(toneMapping.dataset.value, 'aces');
 assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
-assert.equal(ssao.dataset.value, 'auto');
-assert.match(ssao.textContent, /settingsLevelMedium/);
+assert.equal(ssao.dataset.value, 'medium');
+assert.equal(ssao.textContent, 'settingsLevelMedium');
 assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
 await choose(toneMapping, 'agx');
 await dispatchInput(exposure, '1.25');
@@ -395,13 +424,13 @@ assert.equal(combinedReset.exposure, 1);
 assert.equal(combinedReset.ssao, 'auto');
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
-  'auto',
-  'the combined device reset must preserve automatic SSAO',
+  'medium',
+  'the combined device reset must display the resolved SSAO tier',
 );
-assert.match(
+assert.equal(
   container.querySelector('#dsh3ds-ssao').textContent,
-  /settingsLevelMedium/,
-  'the reset control must still display the device-resolved SSAO tier',
+  'settingsLevelMedium',
+  'the reset control must use the same concrete level label as the other controls',
 );
 
 const overallReset = container.querySelector('[data-dsh3d-reset-all] .dsh3ds-reset');
@@ -437,13 +466,13 @@ await act(async () => {
 });
 assert.equal(
   container.querySelector('#dsh3ds-ssao').dataset.value,
-  'auto',
-  'an existing custom profile must preserve automatic SSAO',
+  'medium',
+  'an existing custom profile must display the concrete device-resolved SSAO tier',
 );
-assert.match(
+assert.equal(
   container.querySelector('#dsh3ds-ssao').textContent,
-  /settingsLevelMedium/,
-  'an existing custom profile must display the device-resolved SSAO tier',
+  'settingsLevelMedium',
+  'an existing custom profile must use the same concrete level label as the other controls',
 );
 assert.equal(calls.length, 25, 'opening a saved profile must not autosave the draft');
 
@@ -597,6 +626,21 @@ assert.equal(mergedAfterFailure.appearanceTheme, 'light');
 assert.equal(container.querySelector('#dsh3ds-exposure').value, '1.45');
 assert.equal(container.querySelector('#dsh3ds-theme').dataset.value, 'light');
 assert.equal(container.querySelector('[data-kind="error"]'), null);
+
+// Selecting Auto explicitly must show the same automatic label as the other
+// subsettings while keeping the stored value automatic.
+await choose(container.querySelector('#dsh3ds-ssao'), 'auto');
+assert.equal(
+  container.querySelector('#dsh3ds-ssao').dataset.value,
+  'auto',
+  'explicit Auto selection must remain visible like other settings',
+);
+assert.equal(
+  container.querySelector('#dsh3ds-ssao').textContent,
+  'settingsQualityAuto',
+  'SSAO Auto must use the shared automatic label without extra suffixes',
+);
+assert.equal(normalizePluginSettings(snapshot.value).ssao, 'auto');
 
 // A second edit queued while a save is in flight must still be persisted when
 // the user leaves the settings page.
