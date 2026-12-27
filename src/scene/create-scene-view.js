@@ -56,7 +56,6 @@ const CAMERA_VIEWS = Object.freeze({
  *   ariaLabel?: string,
  *   environment?: string,
  *   renderQuality?: 'auto' | 'high' | 'balanced' | 'low' | 'custom',
- *   maxPixelRatio?: number,
  *   msaaSamples?: number,
  *   shadowMapSize?: number,
  *   onContextLost?: () => void,

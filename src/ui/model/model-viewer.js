@@ -351,7 +351,6 @@ function ModelViewer(props) {
           ariaLabel: tRef.current('canvasLabel'),
           environment: current.environment,
           renderQuality: pluginSettings.renderQuality,
-          maxPixelRatio: pluginSettings.maxPixelRatio,
           msaaSamples: pluginSettings.msaaSamples,
           shadowMapSize: pluginSettings.shadowMapSize,
           onEnvironmentApplied: (id) => {

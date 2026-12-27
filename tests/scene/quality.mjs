@@ -62,7 +62,6 @@ assert.ok(QUALITY_PROFILES.high.shadowMapSize > QUALITY_PROFILES.balanced.shadow
 
 assert.deepEqual(normalizeQualitySettings(null), {
   renderQuality: 'auto',
-  maxPixelRatio: CUSTOM_QUALITY_DEFAULTS.maxPixelRatio,
   msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
   shadowMapSize: CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
 });
@@ -73,7 +72,6 @@ assert.deepEqual(normalizeQualitySettings({
   shadowMapSize: 1234,
 }), {
   renderQuality: 'custom',
-  maxPixelRatio: 2,
   msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
   shadowMapSize: CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
 });
@@ -89,10 +87,22 @@ const customQuality = resolveQualityProfile({
   shadowMapSize: 4096,
 }, { deviceMemory: 8, hardwareConcurrency: 8 });
 assert.equal(customQuality.name, 'custom');
-assert.equal(customQuality.maxPixelRatio, 1.8);
+assert.equal(
+  customQuality.maxPixelRatio,
+  QUALITY_PROFILES.high.maxPixelRatio,
+  'the plugin must ignore legacy user pixel-ratio values and use the device profile',
+);
 assert.equal(customQuality.samples, 4);
 assert.equal(customQuality.shadowMapSize, 4096);
 assert.equal(customQuality.pixelBudget, QUALITY_PROFILES.high.pixelBudget);
+assert.equal(
+  resolveQualityProfile(
+    { renderQuality: 'custom', maxPixelRatio: 2, msaaSamples: 2, shadowMapSize: 1024 },
+    { deviceMemory: 4, hardwareConcurrency: 8 },
+  ).maxPixelRatio,
+  QUALITY_PROFILES.low.maxPixelRatio,
+  'custom mode must follow the detected device profile for its pixel ratio',
+);
 const missingCustomFields = resolveQualityProfile(
   { renderQuality: 'custom' },
   { deviceMemory: 8, hardwareConcurrency: 8 },

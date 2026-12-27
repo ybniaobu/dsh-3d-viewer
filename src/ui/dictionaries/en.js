@@ -95,8 +95,6 @@ export const en = {
   settingsQualityLow: 'Low',
   settingsQualityCustom: 'Advanced (custom)',
   settingsCustomTitle: 'Advanced rendering',
-  settingsMaxPixelRatio: 'Maximum pixel ratio',
-  settingsMaxPixelRatioHelp: 'Caps render resolution on high-DPI displays. Higher values are sharper but heavier.',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: 'Multisample anti-aliasing. Off reduces GPU memory use.',
   settingsShadow: 'Shadow',

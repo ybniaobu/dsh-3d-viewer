@@ -95,8 +95,6 @@ export const zh = {
   settingsQualityLow: '低质量',
   settingsQualityCustom: '高级（自定义）',
   settingsCustomTitle: '高级渲染',
-  settingsMaxPixelRatio: '最大像素比',
-  settingsMaxPixelRatioHelp: '限制高像素密度屏幕上的渲染分辨率。数值越高越清晰，也越耗性能。',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: '多重采样抗锯齿。关闭可降低显存占用。',
   settingsShadow: '阴影',

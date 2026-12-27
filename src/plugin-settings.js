@@ -16,7 +16,7 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
  * model viewer. Invalid or missing fields fall back independently.
  *
  * @param {unknown} value Partial or untrusted plugin configuration.
- * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', maxPixelRatio: number, msaaSamples: number, shadowMapSize: number, appearanceTheme: 'follow' | 'light' | 'dark', rememberAppearance: boolean }} Normalized plugin settings.
+ * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', msaaSamples: number, shadowMapSize: number, appearanceTheme: 'follow' | 'light' | 'dark', rememberAppearance: boolean }} Normalized plugin settings.
  */
 export function normalizePluginSettings(value) {
   const source = value !== null && typeof value === 'object' ? value : {};
@@ -38,7 +38,6 @@ export function normalizePluginSettings(value) {
  */
 export function samePluginSettings(left, right) {
   return left.renderQuality === right.renderQuality
-    && left.maxPixelRatio === right.maxPixelRatio
     && left.msaaSamples === right.msaaSamples
     && left.shadowMapSize === right.shadowMapSize
     && left.appearanceTheme === right.appearanceTheme

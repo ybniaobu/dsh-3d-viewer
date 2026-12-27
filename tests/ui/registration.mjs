@@ -33,7 +33,6 @@ const pluginSettings = {
   renderQuality: 'custom',
   appearanceTheme: 'dark',
   rememberAppearance: false,
-  maxPixelRatio: 1.8,
   msaaSamples: 4,
   shadowMapSize: 4096,
 };

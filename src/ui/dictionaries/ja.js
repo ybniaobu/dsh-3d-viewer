@@ -95,8 +95,6 @@ export const ja = {
   settingsQualityLow: '低',
   settingsQualityCustom: '詳細（カスタム）',
   settingsCustomTitle: '詳細レンダリング',
-  settingsMaxPixelRatio: '最大ピクセル比',
-  settingsMaxPixelRatioHelp: '高解像度ディスプレイでのレンダリング解像度を制限します。値が高いほど鮮明ですが、負荷も高くなります。',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: 'マルチサンプルアンチエイリアス。オフにすると GPU メモリ使用量を抑えます。',
   settingsShadow: '影',

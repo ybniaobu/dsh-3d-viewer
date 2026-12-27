@@ -95,8 +95,6 @@ export const ru = {
   settingsQualityLow: 'Низкое',
   settingsQualityCustom: 'Расширенное (своё)',
   settingsCustomTitle: 'Расширенный рендеринг',
-  settingsMaxPixelRatio: 'Максимальное соотношение пикселей',
-  settingsMaxPixelRatioHelp: 'Ограничивает разрешение рендеринга на дисплеях высокой плотности. Чем выше значение, тем чётче изображение, но и выше нагрузка.',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: 'Мультисэмпловое сглаживание. Выключение снижает потребление памяти GPU.',
   settingsShadow: 'Тени',

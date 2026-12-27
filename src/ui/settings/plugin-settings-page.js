@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
   CUSTOM_QUALITY_DEFAULTS,
-  MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
@@ -20,7 +19,6 @@ const FIELDS = Object.freeze([
   'renderQuality',
   'appearanceTheme',
   'rememberAppearance',
-  'maxPixelRatio',
   'msaaSamples',
   'shadowMapSize',
 ]);
@@ -55,20 +53,17 @@ const SETTINGS_CSS = `
 .dsh3ds-label{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh3ds-select{box-sizing:border-box;flex:0 0 180px;width:180px;height:34px;margin-left:auto;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
 .dsh3ds-select:hover{border-color:var(--dsw-alias-border-l2)}
-.dsh3ds-select:focus-visible,.dsh3ds-range:focus-visible,.dsh3ds-switch:focus-visible,.dsh3ds-save:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3ds-select:focus-visible,.dsh3ds-switch:focus-visible,.dsh3ds-save:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dsh3ds-help{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-advanced{display:flex;flex-direction:column;gap:15px;box-sizing:border-box;margin:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh3ds-advanced legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
-.dsh3ds-range-control{display:flex;flex:0 0 180px;width:180px;align-items:center;gap:8px;margin-left:auto}
-.dsh3ds-range{flex:1 1 auto;min-width:0;width:auto;accent-color:var(--dsw-alias-brand-primary)}
-.dsh3ds-value{flex:none;min-width:28px;font-variant-numeric:tabular-nums;font-size:12px;text-align:right;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-switch{position:relative;flex:none;box-sizing:border-box;width:36px;height:20px;margin-left:auto;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-2);cursor:pointer}
 .dsh3ds-switch[aria-checked="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary)}
 .dsh3ds-switch-thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-switch-thumb,#fff);box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .15s ease}
 .dsh3ds-switch[aria-checked="true"] .dsh3ds-switch-thumb{transform:translateX(16px)}
 .dsh3ds-actions{display:flex;align-items:center;gap:12px;min-height:34px}
 .dsh3ds-save{box-sizing:border-box;height:32px;margin-left:auto;padding:0 16px;border:0;border-radius:8px;background:var(--dsw-alias-brand-primary);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-.dsh3ds-save:disabled,.dsh3ds-switch:disabled,.dsh3ds-select:disabled,.dsh3ds-range:disabled{opacity:.5;cursor:not-allowed}
+.dsh3ds-save:disabled,.dsh3ds-switch:disabled,.dsh3ds-select:disabled{opacity:.5;cursor:not-allowed}
 .dsh3ds-notice{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-notice[data-kind="success"]{color:var(--dsw-alias-state-success-primary)}
 .dsh3ds-notice[data-kind="error"]{color:var(--dsw-alias-state-error-primary)}
@@ -102,14 +97,12 @@ export function buildSettingsOperations(baseline, draft) {
 export function changeQualityMode(draft, renderQuality, baseline, deviceProfile = null) {
   if (renderQuality === 'custom') {
     const hasDefaultCustom = baseline.renderQuality !== 'custom'
-      && baseline.maxPixelRatio === CUSTOM_QUALITY_DEFAULTS.maxPixelRatio
       && baseline.msaaSamples === CUSTOM_QUALITY_DEFAULTS.msaaSamples
       && baseline.shadowMapSize === CUSTOM_QUALITY_DEFAULTS.shadowMapSize;
     if (deviceProfile !== null && hasDefaultCustom) {
       return {
         ...draft,
         renderQuality,
-        maxPixelRatio: deviceProfile.maxPixelRatio,
         msaaSamples: deviceProfile.samples,
         shadowMapSize: deviceProfile.shadowMapSize,
       };
@@ -119,7 +112,6 @@ export function changeQualityMode(draft, renderQuality, baseline, deviceProfile 
   return {
     ...draft,
     renderQuality,
-    maxPixelRatio: baseline.maxPixelRatio,
     msaaSamples: baseline.msaaSamples,
     shadowMapSize: baseline.shadowMapSize,
   };
@@ -229,25 +221,6 @@ function SettingsForm({ pluginConfigForm, t }) {
           disabled: readOnly,
         },
         h('legend', null, t('settingsCustomTitle')),
-        h('div', { className: 'dsh3ds-row' },
-          h('div', { className: 'dsh3ds-copy' },
-            h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-ratio' }, t('settingsMaxPixelRatio')),
-            h('p', { id: 'dsh3ds-ratio-help', className: 'dsh3ds-help' }, t('settingsMaxPixelRatioHelp'))),
-          h('div', { className: 'dsh3ds-range-control' },
-            h('input', {
-              id: 'dsh3ds-ratio',
-              className: 'dsh3ds-range',
-              type: 'range',
-              min: MAX_PIXEL_RATIO_RANGE.min,
-              max: MAX_PIXEL_RATIO_RANGE.max,
-              step: MAX_PIXEL_RATIO_RANGE.step,
-              value: draft.maxPixelRatio,
-              'aria-describedby': 'dsh3ds-ratio-help',
-              onChange: (event) => update({
-                maxPixelRatio: Math.round(Number(event.target.value) * 10) / 10,
-              }),
-            }),
-            h('output', { className: 'dsh3ds-value', htmlFor: 'dsh3ds-ratio' }, draft.maxPixelRatio.toFixed(1)))),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-msaa' }, t('settingsMsaa')),

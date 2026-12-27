@@ -95,8 +95,6 @@ export const de = {
   settingsQualityLow: 'Niedrig',
   settingsQualityCustom: 'Erweitert (benutzerdefiniert)',
   settingsCustomTitle: 'Erweitertes Rendering',
-  settingsMaxPixelRatio: 'Maximales Pixelverhältnis',
-  settingsMaxPixelRatioHelp: 'Begrenzt die Renderauflösung auf Displays mit hoher Pixeldichte. Höhere Werte sind schärfer, aber aufwendiger.',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: 'Multisample-Kantenglättung. Aus reduziert die GPU-Speichernutzung.',
   settingsShadow: 'Schatten',

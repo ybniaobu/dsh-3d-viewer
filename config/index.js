@@ -17,7 +17,6 @@ import Schema from '@deepseek-ai/schemastery';
 import {
   APPEARANCE_THEMES,
   CUSTOM_QUALITY_DEFAULTS,
-  MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
@@ -36,13 +35,6 @@ export const Config = Schema.object({
     .volatile(),
   rememberAppearance: Schema.boolean().default(true)
     .description('Remember the last material and environment across model previews.')
-    .volatile(),
-  maxPixelRatio: Schema.number()
-    .min(MAX_PIXEL_RATIO_RANGE.min)
-    .max(MAX_PIXEL_RATIO_RANGE.max)
-    .step(MAX_PIXEL_RATIO_RANGE.step)
-    .default(CUSTOM_QUALITY_DEFAULTS.maxPixelRatio)
-    .description('Custom maximum device-pixel ratio.')
     .volatile(),
   msaaSamples: Schema.union([...MSAA_OPTIONS]).default(CUSTOM_QUALITY_DEFAULTS.msaaSamples)
     .description('Custom multisample anti-aliasing sample count. Zero disables MSAA.')

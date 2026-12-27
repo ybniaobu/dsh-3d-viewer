@@ -129,7 +129,11 @@ await flush();
 await flush();
 assert.equal(views.length, 1);
 assert.equal(views[0].options.renderQuality, 'custom');
-assert.equal(views[0].options.maxPixelRatio, 1.8);
+assert.equal(
+  views[0].options.maxPixelRatio,
+  undefined,
+  'a legacy saved pixel ratio must not be forwarded to the renderer',
+);
 assert.equal(views[0].options.msaaSamples, 4);
 assert.equal(views[0].options.shadowMapSize, 4096);
 assert.equal(

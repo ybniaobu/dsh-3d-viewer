@@ -7,7 +7,6 @@
  */
 import {
   CUSTOM_QUALITY_DEFAULTS,
-  MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
@@ -15,7 +14,6 @@ import {
 
 export {
   CUSTOM_QUALITY_DEFAULTS,
-  MAX_PIXEL_RATIO_RANGE,
   MSAA_OPTIONS,
   QUALITY_MODES,
   SHADOW_MAP_SIZES,
@@ -64,22 +62,14 @@ export const QUALITY_PROFILES = Object.freeze({
  * Validate rendering-quality settings without touching browser globals.
  *
  * @param {unknown} value Partial or untrusted settings.
- * @param {{ maxPixelRatio: number, msaaSamples: number, shadowMapSize: number }} [defaults] Fallback values for missing or invalid fields.
- * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', maxPixelRatio: number, msaaSamples: number, shadowMapSize: number }} Normalized quality settings.
+ * @param {{ msaaSamples: number, shadowMapSize: number }} [defaults] Fallback values for missing or invalid fields.
+ * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', msaaSamples: number, shadowMapSize: number }} Normalized quality settings.
  */
 export function normalizeQualitySettings(value, defaults = CUSTOM_QUALITY_DEFAULTS) {
   const source = value !== null && typeof value === 'object' ? value : {};
   const renderQuality = QUALITY_MODES.includes(source.renderQuality) ? source.renderQuality : 'auto';
-  const requestedRatio = Number(source.maxPixelRatio);
-  const maxPixelRatio = Number.isFinite(requestedRatio)
-    ? Math.round(Math.min(
-      MAX_PIXEL_RATIO_RANGE.max,
-      Math.max(MAX_PIXEL_RATIO_RANGE.min, requestedRatio),
-    ) * 10) / 10
-    : defaults.maxPixelRatio;
   return {
     renderQuality,
-    maxPixelRatio,
     msaaSamples: MSAA_OPTIONS.includes(source.msaaSamples)
       ? source.msaaSamples
       : defaults.msaaSamples,
@@ -118,9 +108,11 @@ export function detectQualityProfile(navigatorLike = globalThis.navigator) {
 /**
  * Resolve the configured quality mode into one immutable renderer profile.
  *
- * Named modes use the shipped profiles. Custom mode starts from the high
- * profile's surface budget and anisotropy, then applies the three exposed
+ * Named modes use the shipped profiles. Custom mode keeps the detected device
+ * profile's resolution limits and anisotropy, then applies its MSAA and shadow
  * controls. `auto` selects a profile from the same device hints as before.
+ * The maximum pixel ratio is always controlled by the plugin, never persisted
+ * as user configuration.
  *
  * @param {unknown} settings Rendering-quality settings.
  * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Device capability source.
@@ -129,7 +121,6 @@ export function detectQualityProfile(navigatorLike = globalThis.navigator) {
 export function resolveQualityProfile(settings, navigatorLike = globalThis.navigator) {
   const deviceProfile = detectQualityProfile(navigatorLike);
   const normalized = normalizeQualitySettings(settings, {
-    maxPixelRatio: deviceProfile.maxPixelRatio,
     msaaSamples: deviceProfile.samples,
     shadowMapSize: deviceProfile.shadowMapSize,
   });
@@ -139,9 +130,8 @@ export function resolveQualityProfile(settings, navigatorLike = globalThis.navig
   const preset = QUALITY_PROFILES[normalized.renderQuality];
   if (preset !== undefined) return preset;
   return Object.freeze({
-    ...QUALITY_PROFILES.high,
+    ...deviceProfile,
     name: 'custom',
-    maxPixelRatio: normalized.maxPixelRatio,
     samples: normalized.msaaSamples,
     shadowMapSize: normalized.shadowMapSize,
   });

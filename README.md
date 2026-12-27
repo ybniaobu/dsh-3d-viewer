@@ -55,7 +55,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 
 Open **Plugins** → **3D Viewer** → **Settings** to configure:
 
-- **Rendering quality** — Auto (device-based), High, Balanced, Low, or Advanced (custom). Advanced starts from the device-detected values and exposes **Maximum pixel ratio** (1–2), **MSAA** (Off, 2×, 4×, 8×), and **Shadow** (Off, 512–4096). Quality changes apply the next time a model preview opens.
+- **Rendering quality** — Auto (device-based), High, Balanced, Low, or Advanced (custom). Advanced starts from the device-detected profile and exposes **MSAA** (Off, 2×, 4×, 8×) and **Shadow** (Off, 512–4096). The plugin controls render resolution, including the maximum pixel ratio, from the quality profile and device. Quality changes apply the next time a model preview opens.
 - **Appearance theme** — Follow DSH, Light, or Dark for model and texture previews. Open previews update immediately.
 - **Remember last appearance** — when on, the last material and environment are remembered across model previews. When off, each new preview starts with the original material and Nature environment, and changes in one preview are not saved for the next.
 

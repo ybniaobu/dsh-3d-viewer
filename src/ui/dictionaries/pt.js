@@ -95,8 +95,6 @@ export const pt = {
   settingsQualityLow: 'Baixa',
   settingsQualityCustom: 'Avançada (personalizada)',
   settingsCustomTitle: 'Renderização avançada',
-  settingsMaxPixelRatio: 'Proporção máxima de pixels',
-  settingsMaxPixelRatioHelp: 'Limita a resolução de renderização em telas de alta densidade. Valores maiores são mais nítidos, mas mais pesados.',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: 'Antisserrilhamento por multisampling. Desligado reduz o uso de memória da GPU.',
   settingsShadow: 'Sombra',

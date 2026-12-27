@@ -46,16 +46,15 @@ assert.equal(customDraft.renderQuality, 'custom');
 assert.deepEqual(buildSettingsOperations(baseline, customDraft), [
   { op: 'set', path: ['renderQuality'], value: 'custom' },
 ]);
-const deviceProfile = { maxPixelRatio: 2, samples: 8, shadowMapSize: 2048 };
+const deviceProfile = { samples: 8, shadowMapSize: 2048 };
 const deviceCustomDraft = changeQualityMode(baseline, 'custom', baseline, deviceProfile);
 assert.deepEqual(deviceCustomDraft, {
   ...baseline,
   renderQuality: 'custom',
-  maxPixelRatio: 2,
   msaaSamples: 8,
   shadowMapSize: 2048,
 });
-const savedCustom = { ...baseline, maxPixelRatio: 1.8, msaaSamples: 4, shadowMapSize: 4096 };
+const savedCustom = { ...baseline, msaaSamples: 4, shadowMapSize: 4096 };
 assert.deepEqual(
   changeQualityMode(savedCustom, 'custom', savedCustom, deviceProfile),
   { ...savedCustom, renderQuality: 'custom' },
@@ -64,7 +63,6 @@ assert.deepEqual(
 const backToHigh = changeQualityMode({
   ...baseline,
   renderQuality: 'custom',
-  maxPixelRatio: 1.8,
   msaaSamples: 4,
   shadowMapSize: 4096,
 }, 'high', baseline);
@@ -143,22 +141,22 @@ assert.equal(container.querySelector('.dsh3ds-save').disabled, true);
 await dispatchChange(quality, 'custom');
 const advanced = container.querySelector('[data-dsh3d-advanced]');
 assert.ok(advanced, 'selecting Advanced must expose the custom fields');
-const ratio = container.querySelector('#dsh3ds-ratio');
 const msaa = container.querySelector('#dsh3ds-msaa');
 const shadow = container.querySelector('#dsh3ds-shadow');
-assert.equal(ratio.type, 'range');
-assert.deepEqual([ratio.min, ratio.max, ratio.step], ['1', '2', '0.1']);
+assert.equal(
+  container.querySelector('#dsh3ds-ratio'),
+  null,
+  'maximum pixel ratio must not be exposed as a user setting',
+);
 assert.deepEqual([...msaa.options].map((option) => option.value), ['0', '2', '4', '8']);
 assert.deepEqual([...shadow.options].map((option) => option.value), ['0', '512', '1024', '2048', '4096']);
 
-await dispatchChange(ratio, '1.8', 'input');
 await dispatchChange(msaa, '8');
 await dispatchChange(shadow, '4096');
 await dispatchChange(theme, 'dark');
 await act(async () => {
   container.querySelector('[role="switch"]').click();
 });
-assert.equal(container.querySelector('output').textContent, '1.8');
 assert.equal(container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'false');
 const save = container.querySelector('.dsh3ds-save');
 assert.equal(save.disabled, false);
@@ -175,7 +173,6 @@ assert.deepEqual(calls[0].operations, [
   { op: 'set', path: ['renderQuality'], value: 'custom' },
   { op: 'set', path: ['appearanceTheme'], value: 'dark' },
   { op: 'set', path: ['rememberAppearance'], value: false },
-  { op: 'set', path: ['maxPixelRatio'], value: 1.8 },
   { op: 'set', path: ['msaaSamples'], value: 8 },
   { op: 'set', path: ['shadowMapSize'], value: 4096 },
 ]);
@@ -197,7 +194,6 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   renderQuality: 'high',
   appearanceTheme: 'dark',
   rememberAppearance: false,
-  maxPixelRatio: 1.8,
   msaaSamples: 8,
   shadowMapSize: 4096,
 }, 'leaving custom mode must preserve the saved custom values');

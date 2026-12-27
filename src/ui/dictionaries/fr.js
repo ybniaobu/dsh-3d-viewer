@@ -95,8 +95,6 @@ export const fr = {
   settingsQualityLow: 'Faible',
   settingsQualityCustom: 'Avancée (personnalisée)',
   settingsCustomTitle: 'Rendu avancé',
-  settingsMaxPixelRatio: 'Rapport de pixels maximal',
-  settingsMaxPixelRatioHelp: 'Limite la résolution de rendu sur les écrans à haute densité. Des valeurs plus élevées sont plus nettes, mais plus coûteuses.',
   settingsMsaa: 'MSAA',
   settingsMsaaHelp: 'Anticrénelage multisample. Désactivé réduit l’utilisation de la mémoire GPU.',
   settingsShadow: 'Ombre',
