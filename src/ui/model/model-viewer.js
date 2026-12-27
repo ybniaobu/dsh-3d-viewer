@@ -235,6 +235,9 @@ function ModelViewer(props) {
         skipSettingsEffectRef.current = true;
         setSettings(cachedSettings);
         applyViewSettings(cached.view, cachedSettings);
+        cached.view.setRenderEffects?.(
+          resolveRenderEffects(normalizePluginSettings(pluginSettingsRef.current?.())),
+        );
         viewRef.current = cached.view;
         setRuntime({
           status: 'ready',
@@ -591,6 +594,11 @@ function ModelViewer(props) {
       release();
     };
   }, [data, attempt, format, renderer?.revision, cacheKey, tabSignal]);
+
+  React.useEffect(() => {
+    const view = viewRef.current;
+    if (view !== null) view.setRenderEffects?.(resolveRenderEffects(livePluginSettings));
+  }, [livePluginSettings]);
 
   React.useEffect(() => {
     const view = viewRef.current;

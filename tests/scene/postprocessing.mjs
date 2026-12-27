@@ -56,6 +56,15 @@ const effects = createPostProcessing({
   exposure: 1.25,
 });
 assert.equal(typeof effects.render, 'function');
+assert.equal(typeof effects.setRenderEffects, 'function');
+effects.setRenderEffects({
+  toneMapping: 'neutral',
+  exposure: 1.5,
+  ssao: 'low',
+  bloom: 'high',
+});
+effects.setRenderEffects({ ssao: 'off', bloom: 'off' });
+effects.setRenderEffects({ ssao: 'auto', bloom: 'medium' });
 effects.dispose();
 
 const noise = createBlueNoiseTexture();

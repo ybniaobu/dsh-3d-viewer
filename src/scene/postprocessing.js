@@ -279,6 +279,7 @@ warmupScene.add(warmupMesh);
  * @returns {{
  *   render: (delta: number) => void,
  *   setSize: (width: number, height: number, pixelRatio: number) => boolean,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string, bloom?: string }) => void,
  *   compileScene: () => Promise<void> | null,
  *   warmup: (renderer: import('three').WebGLRenderer) => void,
  *   dispose: () => void,
@@ -327,41 +328,88 @@ export function createPostProcessing({
   outputPass.material.toneMapped = false;
   outputPass.renderToScreen = true;
 
-  composer.addPass(renderPass);
+  let currentWidth = width;
+  let currentHeight = height;
+  let currentPixelRatio = pixelRatio;
   let ssaoPass = null;
-  const ssaoLevel = resolveSsaoLevel(ssao);
-  if (ssaoLevel !== 'off') {
-    ssaoPass = new SSAOPass(
+  let bloomPass = null;
+  let activeSsaoLevel = 'off';
+  let activeBloomLevel = 'off';
+
+  function effectSize() {
+    return new Vector2(
+      Math.max(1, Math.round(currentWidth * currentPixelRatio)),
+      Math.max(1, Math.round(currentHeight * currentPixelRatio)),
+    );
+  }
+
+  function removeSsao() {
+    if (ssaoPass === null) return;
+    composer.removePass(ssaoPass);
+    ssaoPass.dispose?.();
+    ssaoPass.ssaoMaterial?.dispose?.();
+    ssaoPass = null;
+  }
+
+  function applySsaoLevel(value) {
+    const level = resolveSsaoLevel(value);
+    if (level === activeSsaoLevel && (level === 'off' ? ssaoPass === null : ssaoPass !== null)) return;
+    removeSsao();
+    activeSsaoLevel = level;
+    if (level === 'off') return;
+    const size = effectSize();
+    const pass = new SSAOPass(
       scene,
       camera,
-      Math.max(1, Math.round(width * pixelRatio)),
-      Math.max(1, Math.round(height * pixelRatio)),
-      SSAO_LEVELS[ssaoLevel].kernelSize,
+      size.x,
+      size.y,
+      SSAO_LEVELS[level].kernelSize,
     );
-    shareBlueNoiseWithSsao(ssaoPass, blueNoise);
-    composer.addPass(ssaoPass);
+    shareBlueNoiseWithSsao(pass, blueNoise);
+    ssaoPass = pass;
+    composer.insertPass(pass, composer.passes.indexOf(bloomPass ?? outputPass));
   }
-  let bloomPass = null;
-  const activeBloomLevel = bloomLevel(bloom);
-  if (activeBloomLevel !== 'off') {
-    const bloomSettings = BLOOM_LEVELS[activeBloomLevel];
-    bloomPass = new UnrealBloomPass(
-      new Vector2(
-        Math.max(1, Math.round(width * pixelRatio)),
-        Math.max(1, Math.round(height * pixelRatio)),
-      ),
+
+  function removeBloom() {
+    if (bloomPass === null) return;
+    composer.removePass(bloomPass);
+    bloomPass.dispose?.();
+    bloomPass = null;
+  }
+
+  function applyBloomLevel(value) {
+    const level = bloomLevel(value);
+    if (level === activeBloomLevel && (level === 'off' ? bloomPass === null : bloomPass !== null)) return;
+    removeBloom();
+    activeBloomLevel = level;
+    if (level === 'off') return;
+    const bloomSettings = BLOOM_LEVELS[level];
+    const pass = new UnrealBloomPass(
+      effectSize(),
       bloomSettings.strength,
       bloomSettings.radius,
       bloomSettings.threshold,
     );
-    composer.addPass(bloomPass);
+    bloomPass = pass;
+    composer.insertPass(pass, composer.passes.indexOf(outputPass));
   }
-  composer.addPass(outputPass);
-  composer.setSize(width, height);
 
-  let currentWidth = width;
-  let currentHeight = height;
-  let currentPixelRatio = pixelRatio;
+  function setRenderEffects(effects = {}) {
+    if (effects.toneMapping !== undefined) {
+      outputPass.material.uniforms.uToneMapping.value = TONE_MAPPING_INDEX[effects.toneMapping] ?? 0;
+    }
+    if (Number.isFinite(effects.exposure)) {
+      outputPass.material.uniforms.uExposure.value = effects.exposure;
+    }
+    if (effects.ssao !== undefined) applySsaoLevel(effects.ssao);
+    if (effects.bloom !== undefined) applyBloomLevel(effects.bloom);
+    updateSsaoScale();
+  }
+
+  composer.addPass(renderPass);
+  composer.addPass(outputPass);
+  setRenderEffects({ toneMapping, exposure, ssao, bloom });
+  composer.setSize(width, height);
 
   function updateSsaoScale() {
     if (ssaoPass !== null) configureSsaoScale(ssaoPass, camera, modelSize);
@@ -421,15 +469,13 @@ export function createPostProcessing({
   }
 
   function dispose() {
+    removeSsao();
+    removeBloom();
     composer.dispose();
     outputPass.dispose();
     renderPass.dispose?.();
-    const ssaoNoise = ssaoPass?.noiseTexture;
-    ssaoPass?.dispose?.();
-    if (ssaoNoise !== undefined && ssaoNoise !== blueNoise) ssaoNoise.dispose?.();
     blueNoise.dispose();
-    bloomPass?.dispose?.();
   }
 
-  return { render, setSize, compileScene, warmup, dispose };
+  return { render, setSize, setRenderEffects, compileScene, warmup, dispose };
 }
