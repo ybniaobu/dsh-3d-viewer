@@ -44,8 +44,8 @@ const effects = createPostProcessing({
   width: 640,
   height: 360,
   pixelRatio: 1,
-  ssao: false,
-  bloom: true,
+  ssao: 'high',
+  bloom: 'low',
   toneMapping: 'agx',
   exposure: 1.25,
 });

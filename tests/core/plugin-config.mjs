@@ -14,6 +14,7 @@ import {
   MSAA_OPTIONS,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
+  RENDER_EFFECT_LEVELS,
   SHADOW_MAP_SIZES,
   TONE_MAPPING_MODES,
 } from '../../config/plugin-options.js';
@@ -26,6 +27,7 @@ assert.deepEqual(MSAA_OPTIONS, [0, 2, 4, 8]);
 assert.deepEqual(SHADOW_MAP_SIZES, [0, 512, 1024, 2048, 4096]);
 assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
+assert.deepEqual(RENDER_EFFECT_LEVELS, ['off', 'low', 'medium', 'high']);
 
 const defaults = Config({});
 assert.equal(defaults.renderQuality.get(), 'auto');
@@ -44,8 +46,8 @@ assert.equal(defaults.textureWorkerCount.get(), CUSTOM_MEMORY_DEFAULTS.textureWo
 assert.equal(defaults.memoryCustomTouched.get(), false);
 assert.equal(defaults.toneMapping.get(), RENDER_EFFECT_DEFAULTS.toneMapping);
 assert.equal(defaults.exposure.get(), RENDER_EFFECT_DEFAULTS.exposure);
-assert.equal(defaults.ssao.get(), true);
-assert.equal(defaults.bloom.get(), false);
+assert.equal(defaults.ssao.get(), 'medium');
+assert.equal(defaults.bloom.get(), 'off');
 
 const configured = Config({
   renderQuality: 'custom',
@@ -63,8 +65,8 @@ const configured = Config({
   memoryCustomTouched: true,
   toneMapping: 'agx',
   exposure: 1.5,
-  ssao: false,
-  bloom: true,
+  ssao: 'high',
+  bloom: 'low',
 });
 assert.equal(configured.renderQuality.get(), 'custom');
 assert.equal(configured.appearanceTheme.get(), 'dark');
@@ -81,8 +83,8 @@ assert.equal(configured.textureWorkerCount.get(), 1);
 assert.equal(configured.memoryCustomTouched.get(), true);
 assert.equal(configured.toneMapping.get(), 'agx');
 assert.equal(configured.exposure.get(), 1.5);
-assert.equal(configured.ssao.get(), false);
-assert.equal(configured.bloom.get(), true);
+assert.equal(configured.ssao.get(), 'high');
+assert.equal(configured.bloom.get(), 'low');
 
 assert.equal(
   (JSON.stringify(Config).match(/"volatile":true/g) ?? []).length,
@@ -131,8 +133,8 @@ assert.deepEqual(normalizePluginSettings({
   memoryCustomTouched: true,
   toneMapping: 'reinhard',
   exposure: 1.25,
-  ssao: false,
-  bloom: true,
+  ssao: 'high',
+  bloom: 'low',
 }), {
   renderQuality: 'custom',
   appearanceTheme: 'light',
@@ -149,8 +151,8 @@ assert.deepEqual(normalizePluginSettings({
   memoryCustomTouched: true,
   toneMapping: 'reinhard',
   exposure: 1.25,
-  ssao: false,
-  bloom: true,
+  ssao: 'high',
+  bloom: 'low',
 });
 
 console.log('DSH plugin configuration schema verified:', {

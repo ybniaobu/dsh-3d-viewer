@@ -90,8 +90,8 @@ function makeProps(extra = {}) {
       textureWorkerCount: 1,
       toneMapping: 'agx',
       exposure: 1.25,
-      ssao: false,
-      bloom: true,
+      ssao: 'high',
+      bloom: 'low',
     }),
     t: undefined,
     fallbackT: undefined,
@@ -126,8 +126,8 @@ assert.equal(viewOptions[0].textureMemoryBytes, 1024 * 1024 * 1024);
 assert.equal(viewOptions[0].textureMaxDimension, 2048);
 assert.equal(viewOptions[0].toneMapping, 'agx');
 assert.equal(viewOptions[0].exposure, 1.25);
-assert.equal(viewOptions[0].ssao, false);
-assert.equal(viewOptions[0].bloom, true);
+assert.equal(viewOptions[0].ssao, 'high');
+assert.equal(viewOptions[0].bloom, 'low');
 assert.ok(container.querySelector('[data-dsh3d-viewer]'), 'the viewer root must render');
 assert.ok(container.querySelector('.dsh3dv-stats'), 'the ready HUD must render');
 

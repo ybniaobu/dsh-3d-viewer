@@ -20,6 +20,30 @@ const TONE_MAPPING_INDEX = Object.freeze({
   reinhard: 3,
 });
 
+const SSAO_LEVELS = Object.freeze({
+  low: Object.freeze({ kernelSize: 8 }),
+  medium: Object.freeze({ kernelSize: 16 }),
+  high: Object.freeze({ kernelSize: 32 }),
+});
+
+const BLOOM_LEVELS = Object.freeze({
+  low: Object.freeze({ strength: 0.25, radius: 0.3, threshold: 0.9 }),
+  medium: Object.freeze({ strength: 0.4, radius: 0.4, threshold: 0.85 }),
+  high: Object.freeze({ strength: 0.65, radius: 0.55, threshold: 0.8 }),
+});
+
+/**
+ * Resolve an effect level, keeping legacy boolean callers working.
+ *
+ * @param {unknown} value Requested quality level or boolean.
+ * @returns {'off' | 'low' | 'medium' | 'high'} Normalized level.
+ */
+function effectLevel(value) {
+  if (Object.hasOwn(SSAO_LEVELS, value)) return value;
+  if (value === true) return 'medium';
+  return 'off';
+}
+
 const POST_VERTEX_SHADER = `
 varying vec2 vUv;
 
@@ -181,8 +205,8 @@ warmupScene.add(warmupMesh);
  *   samples?: number,
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
- *   ssao?: boolean,
- *   bloom?: boolean,
+ *   ssao?: 'off' | 'low' | 'medium' | 'high' | boolean,
+ *   bloom?: 'off' | 'low' | 'medium' | 'high' | boolean,
  * }} options Renderer, scene, camera, initial surface size, and MSAA samples.
  * @returns {{
  *   render: (delta: number) => void,
@@ -202,8 +226,8 @@ export function createPostProcessing({
   samples = 4,
   toneMapping = 'aces',
   exposure = 1,
-  ssao = true,
-  bloom = false,
+  ssao = 'medium',
+  bloom = 'off',
 }) {
   const composer = new EffectComposer(renderer);
   const maxSamples = renderer.capabilities.maxSamples || 0;
@@ -236,26 +260,29 @@ export function createPostProcessing({
 
   composer.addPass(renderPass);
   let ssaoPass = null;
-  if (ssao) {
+  const ssaoLevel = effectLevel(ssao);
+  if (ssaoLevel !== 'off') {
     ssaoPass = new SSAOPass(
       scene,
       camera,
       Math.max(1, Math.round(width * pixelRatio)),
       Math.max(1, Math.round(height * pixelRatio)),
-      16,
+      SSAO_LEVELS[ssaoLevel].kernelSize,
     );
     composer.addPass(ssaoPass);
   }
   let bloomPass = null;
-  if (bloom) {
+  const bloomLevel = effectLevel(bloom);
+  if (bloomLevel !== 'off') {
+    const bloomSettings = BLOOM_LEVELS[bloomLevel];
     bloomPass = new UnrealBloomPass(
       new Vector2(
         Math.max(1, Math.round(width * pixelRatio)),
         Math.max(1, Math.round(height * pixelRatio)),
       ),
-      0.4,
-      0.4,
-      0.85,
+      bloomSettings.strength,
+      bloomSettings.radius,
+      bloomSettings.threshold,
     );
     composer.addPass(bloomPass);
   }

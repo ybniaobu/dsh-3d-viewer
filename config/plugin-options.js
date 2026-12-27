@@ -59,10 +59,13 @@ export const TONE_MAPPING_MODES = Object.freeze(['aces', 'neutral', 'agx', 'rein
 /** Bounds for the final image exposure multiplier. */
 export const EXPOSURE_RANGE = Object.freeze({ min: 0.5, max: 2, step: 0.05 });
 
-/** Defaults for the always-on render effect settings. */
+/** Quality levels for optional post-processing effects, in settings order. */
+export const RENDER_EFFECT_LEVELS = Object.freeze(['off', 'low', 'medium', 'high']);
+
+/** Defaults for the render effect settings. SSAO is on at medium, Bloom is off. */
 export const RENDER_EFFECT_DEFAULTS = Object.freeze({
   toneMapping: 'aces',
   exposure: 1,
-  ssao: true,
-  bloom: false,
+  ssao: 'medium',
+  bloom: 'off',
 });

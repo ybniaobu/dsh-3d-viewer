@@ -26,6 +26,7 @@ import {
   PREVIEW_CACHE_BUDGETS,
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
+  RENDER_EFFECT_LEVELS,
   SHADOW_MAP_SIZES,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
@@ -87,11 +88,11 @@ export const Config = Schema.object({
     .default(RENDER_EFFECT_DEFAULTS.exposure)
     .description('Exposure multiplier for the final rendered image.')
     .volatile(),
-  ssao: Schema.boolean().default(RENDER_EFFECT_DEFAULTS.ssao)
-    .description('Screen-space ambient occlusion. Enabled by default.')
+  ssao: Schema.union([...RENDER_EFFECT_LEVELS, true, false]).default(RENDER_EFFECT_DEFAULTS.ssao)
+    .description('Screen-space ambient occlusion quality: off, low, medium, or high. Legacy booleans map to off or medium.')
     .volatile(),
-  bloom: Schema.boolean().default(RENDER_EFFECT_DEFAULTS.bloom)
-    .description('Bloom effect for bright areas. Disabled by default.')
+  bloom: Schema.union([...RENDER_EFFECT_LEVELS, true, false]).default(RENDER_EFFECT_DEFAULTS.bloom)
+    .description('Bloom quality for bright areas: off, low, medium, or high. Legacy booleans map to off or medium.')
     .volatile(),
 });
 

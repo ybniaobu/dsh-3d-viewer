@@ -192,7 +192,7 @@ assert.equal(container.querySelector('[data-dsh3d-memory-advanced]'), null);
 await dispatchChange(memoryMode, 'custom');
 assert.ok(container.querySelector('[data-dsh3d-memory-advanced]'));
 assert.deepEqual(
-  [...container.querySelectorAll('.dsh3ds-group-title')].map((title) => title.textContent),
+  [...container.querySelectorAll('[data-dsh3d-memory-advanced] .dsh3ds-group-title')].map((title) => title.textContent),
   ['settingsModelMemoryGroup', 'settingsTextureMemoryGroup'],
 );
 const textureMemory = container.querySelector('#dsh3ds-texture-memory');
@@ -232,8 +232,8 @@ assert.deepEqual(saved, {
   memoryCustomTouched: true,
   toneMapping: 'aces',
   exposure: 1,
-  ssao: true,
-  bloom: false,
+  ssao: 'medium',
+  bloom: 'off',
 }, 'leaving custom mode must preserve the saved custom values');
 
 const memoryReset = container.querySelector('[data-dsh3d-memory-advanced] .dsh3ds-reset');
@@ -278,21 +278,23 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
 
 const toneMapping = container.querySelector('#dsh3ds-tone-mapping');
 const exposure = container.querySelector('#dsh3ds-exposure');
-const ssao = container.querySelector('[aria-labelledby="dsh3ds-ssao-label"]');
-const bloom = container.querySelector('[aria-labelledby="dsh3ds-bloom-label"]');
+const ssao = container.querySelector('#dsh3ds-ssao');
+const bloom = container.querySelector('#dsh3ds-bloom');
+for (const effect of [toneMapping, exposure, ssao, bloom]) {
+  assert.ok(effect.closest('[data-dsh3d-quality]'), 'render effects must stay inside rendering quality');
+}
 assert.equal(toneMapping.value, 'aces');
 assert.deepEqual([...toneMapping.options].map((option) => option.value), ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
-assert.equal(ssao.getAttribute('aria-checked'), 'true');
-assert.equal(bloom.getAttribute('aria-checked'), 'false');
+assert.equal(ssao.value, 'medium');
+assert.equal(bloom.value, 'off');
+assert.deepEqual([...ssao.options].map((option) => option.value), ['off', 'low', 'medium', 'high']);
+assert.deepEqual([...bloom.options].map((option) => option.value), ['off', 'low', 'medium', 'high']);
 await dispatchChange(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
-await act(async () => {
-  ssao.click();
-  bloom.click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
+await dispatchChange(ssao, 'high');
+await dispatchChange(bloom, 'low');
 assert.equal(calls.length, 21);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
@@ -308,8 +310,8 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   memoryCustomTouched: false,
   toneMapping: 'agx',
   exposure: 1.25,
-  ssao: false,
-  bloom: true,
+  ssao: 'high',
+  bloom: 'low',
 }, 'image effect edits must autosave');
 
 await act(async () => {

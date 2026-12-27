@@ -13,6 +13,7 @@ import {
   MEMORY_BUDGET_MODES,
   MODEL_FILE_LIMITS,
   PREVIEW_CACHE_BUDGETS,
+  RENDER_EFFECT_LEVELS,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
   TEXTURE_WORKER_COUNTS,
@@ -76,6 +77,12 @@ const TONE_MAPPING_LABEL_KEYS = Object.freeze({
   reinhard: 'settingsToneMappingReinhard',
 });
 
+const EFFECT_LEVEL_LABEL_KEYS = Object.freeze({
+  low: 'settingsLevelLow',
+  medium: 'settingsLevelMedium',
+  high: 'settingsLevelHigh',
+});
+
 function formatMegabytes(value) {
   return value >= 1024 ? `${value / 1024} GB` : `${value} MB`;
 }
@@ -101,6 +108,7 @@ const SETTINGS_CSS = `
 .dsh3ds-advanced{display:flex;flex-direction:column;gap:15px;box-sizing:border-box;margin:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .dsh3ds-advanced legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .dsh3ds-group-title{margin:2px 0 -4px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.dsh3ds-group{display:flex;flex-direction:column;gap:15px}
 .dsh3ds-range-control{display:flex;flex:0 0 180px;width:180px;align-items:center;gap:8px;margin-left:auto}
 .dsh3ds-range{flex:1 1 auto;min-width:0;width:auto;accent-color:var(--dsw-alias-brand-primary)}
 .dsh3ds-value{flex:none;min-width:38px;font-variant-numeric:tabular-nums;font-size:12px;text-align:right;color:var(--dsw-alias-label-secondary)}
@@ -258,6 +266,8 @@ function SettingsForm({ pluginConfigForm, t }) {
       value === 0 ? t('settingsMemoryOptionAuto') : String(value))),
     toneMapping: TONE_MAPPING_MODES.map((mode) => h('option', { key: mode, value: mode },
       t(TONE_MAPPING_LABEL_KEYS[mode]))),
+    effectLevels: RENDER_EFFECT_LEVELS.map((level) => h('option', { key: level, value: level },
+      level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]))),
   }), [t]);
   const [draft, setDraft] = React.useState(accepted);
   const [notice, setNotice] = React.useState(null);
@@ -378,15 +388,20 @@ function SettingsForm({ pluginConfigForm, t }) {
   return h(React.Fragment, null,
     h('style', null, SETTINGS_CSS),
     h('div', { className: 'dsh3ds-root', 'data-dsh3d-settings': '' },
+      h('fieldset', {
+        className: 'dsh3ds-advanced',
+        'data-dsh3d-quality': '',
+        disabled: readOnly,
+      },
+      h('legend', null, t('settingsQuality')),
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
-          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-quality' }, t('settingsQuality')),
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-quality' }, t('settingsQualityMode')),
           h('p', { id: 'dsh3ds-quality-help', className: 'dsh3ds-help' }, t('settingsQualityHelp'))),
         h('select', {
           id: 'dsh3ds-quality',
           className: 'dsh3ds-select',
           value: draft.renderQuality,
-          disabled: readOnly,
           'aria-describedby': 'dsh3ds-quality-help',
           onChange: (event) => {
             applyDraft(changeQualityMode(
@@ -398,12 +413,10 @@ function SettingsForm({ pluginConfigForm, t }) {
           },
         }, options.quality)),
       draft.renderQuality === 'custom'
-        ? h('fieldset', {
-          className: 'dsh3ds-advanced',
+        ? h('div', {
+          className: 'dsh3ds-group',
           'data-dsh3d-advanced': '',
-          disabled: readOnly,
         },
-        h('legend', null, t('settingsCustomTitle')),
         h('div', { className: 'dsh3ds-row' },
           h('div', { className: 'dsh3ds-copy' },
             h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-msaa' }, t('settingsMsaa')),
@@ -437,6 +450,56 @@ function SettingsForm({ pluginConfigForm, t }) {
             }),
           }, t('settingsRestoreDeviceDefaults'))))
         : null,
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-tone-mapping' }, t('settingsToneMapping')),
+          h('p', { id: 'dsh3ds-tone-mapping-help', className: 'dsh3ds-help' }, t('settingsToneMappingHelp'))),
+        h('select', {
+          id: 'dsh3ds-tone-mapping',
+          className: 'dsh3ds-select',
+          value: draft.toneMapping,
+          'aria-describedby': 'dsh3ds-tone-mapping-help',
+          onChange: (event) => update({ toneMapping: event.target.value }),
+        }, options.toneMapping)),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-exposure' }, t('settingsExposure')),
+          h('p', { id: 'dsh3ds-exposure-help', className: 'dsh3ds-help' }, t('settingsExposureHelp'))),
+        h('div', { className: 'dsh3ds-range-control' },
+          h('input', {
+            id: 'dsh3ds-exposure',
+            className: 'dsh3ds-range',
+            type: 'range',
+            min: EXPOSURE_RANGE.min,
+            max: EXPOSURE_RANGE.max,
+            step: EXPOSURE_RANGE.step,
+            value: draft.exposure,
+            'aria-describedby': 'dsh3ds-exposure-help',
+            onChange: (event) => update({ exposure: Number(event.target.value) }),
+          }),
+          h('output', { className: 'dsh3ds-value', htmlFor: 'dsh3ds-exposure' }, Number(draft.exposure).toFixed(2)))),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-ssao' }, t('settingsSsao')),
+          h('p', { id: 'dsh3ds-ssao-help', className: 'dsh3ds-help' }, t('settingsSsaoHelp'))),
+        h('select', {
+          id: 'dsh3ds-ssao',
+          className: 'dsh3ds-select',
+          value: draft.ssao,
+          'aria-describedby': 'dsh3ds-ssao-help',
+          onChange: (event) => update({ ssao: event.target.value }),
+        }, options.effectLevels)),
+      h('div', { className: 'dsh3ds-row' },
+        h('div', { className: 'dsh3ds-copy' },
+          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-bloom' }, t('settingsBloom')),
+          h('p', { id: 'dsh3ds-bloom-help', className: 'dsh3ds-help' }, t('settingsBloomHelp'))),
+        h('select', {
+          id: 'dsh3ds-bloom',
+          className: 'dsh3ds-select',
+          value: draft.bloom,
+          'aria-describedby': 'dsh3ds-bloom-help',
+          onChange: (event) => update({ bloom: event.target.value }),
+        }, options.effectLevels))),
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-memory-mode' }, t('settingsMemoryBudget')),
@@ -535,68 +598,6 @@ function SettingsForm({ pluginConfigForm, t }) {
             }),
           }, t('settingsRestoreDeviceDefaults'))))
         : null,
-      h('fieldset', {
-        className: 'dsh3ds-advanced',
-        'data-dsh3d-effects': '',
-        disabled: readOnly,
-      },
-      h('legend', null, t('settingsPostEffectsTitle')),
-      h('div', { className: 'dsh3ds-row' },
-        h('div', { className: 'dsh3ds-copy' },
-          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-tone-mapping' }, t('settingsToneMapping')),
-          h('p', { id: 'dsh3ds-tone-mapping-help', className: 'dsh3ds-help' }, t('settingsToneMappingHelp'))),
-        h('select', {
-          id: 'dsh3ds-tone-mapping',
-          className: 'dsh3ds-select',
-          value: draft.toneMapping,
-          'aria-describedby': 'dsh3ds-tone-mapping-help',
-          onChange: (event) => update({ toneMapping: event.target.value }),
-        }, options.toneMapping)),
-      h('div', { className: 'dsh3ds-row' },
-        h('div', { className: 'dsh3ds-copy' },
-          h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-exposure' }, t('settingsExposure')),
-          h('p', { id: 'dsh3ds-exposure-help', className: 'dsh3ds-help' }, t('settingsExposureHelp'))),
-        h('div', { className: 'dsh3ds-range-control' },
-          h('input', {
-            id: 'dsh3ds-exposure',
-            className: 'dsh3ds-range',
-            type: 'range',
-            min: EXPOSURE_RANGE.min,
-            max: EXPOSURE_RANGE.max,
-            step: EXPOSURE_RANGE.step,
-            value: draft.exposure,
-            'aria-describedby': 'dsh3ds-exposure-help',
-            onChange: (event) => update({ exposure: Number(event.target.value) }),
-          }),
-          h('output', { className: 'dsh3ds-value', htmlFor: 'dsh3ds-exposure' }, Number(draft.exposure).toFixed(2)))),
-      h('div', { className: 'dsh3ds-row' },
-        h('div', { className: 'dsh3ds-copy' },
-          h('div', { id: 'dsh3ds-ssao-label', className: 'dsh3ds-label' }, t('settingsSsao')),
-          h('p', { id: 'dsh3ds-ssao-help', className: 'dsh3ds-help' }, t('settingsSsaoHelp'))),
-        h('button', {
-          type: 'button',
-          className: 'dsh3ds-switch',
-          role: 'switch',
-          'aria-checked': draft.ssao,
-          'aria-labelledby': 'dsh3ds-ssao-label',
-          'aria-describedby': 'dsh3ds-ssao-help',
-          disabled: readOnly,
-          onClick: () => update({ ssao: !draft.ssao }),
-        }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true }))),
-      h('div', { className: 'dsh3ds-row' },
-        h('div', { className: 'dsh3ds-copy' },
-          h('div', { id: 'dsh3ds-bloom-label', className: 'dsh3ds-label' }, t('settingsBloom')),
-          h('p', { id: 'dsh3ds-bloom-help', className: 'dsh3ds-help' }, t('settingsBloomHelp'))),
-        h('button', {
-          type: 'button',
-          className: 'dsh3ds-switch',
-          role: 'switch',
-          'aria-checked': draft.bloom,
-          'aria-labelledby': 'dsh3ds-bloom-label',
-          'aria-describedby': 'dsh3ds-bloom-help',
-          disabled: readOnly,
-          onClick: () => update({ bloom: !draft.bloom }),
-        }, h('span', { className: 'dsh3ds-switch-thumb', 'aria-hidden': true })))),
       h('div', { className: 'dsh3ds-row' },
         h('div', { className: 'dsh3ds-copy' },
           h('label', { className: 'dsh3ds-label', htmlFor: 'dsh3ds-theme' }, t('settingsAppearanceTheme')),
