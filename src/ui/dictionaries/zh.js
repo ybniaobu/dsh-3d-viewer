@@ -136,7 +136,7 @@ export const zh = {
   settingsRestoreAllDefaults: '恢复全部默认',
   settingsCustomTitle: '高级渲染',
   settingsPostProcessing: '后处理',
-  settingsPostProcessingHelp: '对渲染后的画面调整色调和曝光，并叠加环境光遮蔽与泛光效果。',
+  settingsPostProcessingHelp: '对渲染完成的画面进行后期效果处理。',
   settingsPostProcessingDefault: '默认',
   settingsPostProcessingAdvanced: '高级',
   settingsPostProcessingAdvancedTitle: '高级后处理',

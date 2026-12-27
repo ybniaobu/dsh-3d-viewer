@@ -136,7 +136,7 @@ export const es = {
   settingsRestoreAllDefaults: 'Restaurar todos los valores predeterminados',
   settingsCustomTitle: 'Renderizado avanzado',
   settingsPostProcessing: 'Posprocesado',
-  settingsPostProcessingHelp: 'Ajusta el tono y la exposición de la imagen renderizada y añade oclusión ambiental y Bloom.',
+  settingsPostProcessingHelp: 'Aplica efectos de posprocesado a la imagen renderizada final.',
   settingsPostProcessingDefault: 'Predeterminado',
   settingsPostProcessingAdvanced: 'Avanzado',
   settingsPostProcessingAdvancedTitle: 'Posprocesado avanzado',

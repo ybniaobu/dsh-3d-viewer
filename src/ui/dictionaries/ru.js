@@ -136,7 +136,7 @@ export const ru = {
   settingsRestoreAllDefaults: 'Восстановить все значения по умолчанию',
   settingsCustomTitle: 'Расширенный рендеринг',
   settingsPostProcessing: 'Постобработка',
-  settingsPostProcessingHelp: 'Настраивает тон и экспозицию итогового изображения, добавляя окружающее затенение и Bloom.',
+  settingsPostProcessingHelp: 'Применяет эффекты постобработки к готовому изображению.',
   settingsPostProcessingDefault: 'Стандартный',
   settingsPostProcessingAdvanced: 'Расширенный',
   settingsPostProcessingAdvancedTitle: 'Расширенная постобработка',

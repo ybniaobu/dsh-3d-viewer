@@ -136,7 +136,7 @@ export const en = {
   settingsRestoreAllDefaults: 'Restore all defaults',
   settingsCustomTitle: 'Advanced rendering',
   settingsPostProcessing: 'Post-processing',
-  settingsPostProcessingHelp: 'Adjusts tone and exposure and adds ambient occlusion and bloom to the rendered image.',
+  settingsPostProcessingHelp: 'Applies post-processing effects to the finished rendered image.',
   settingsPostProcessingDefault: 'Default',
   settingsPostProcessingAdvanced: 'Advanced',
   settingsPostProcessingAdvancedTitle: 'Advanced post-processing',
