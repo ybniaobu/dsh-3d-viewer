@@ -16,6 +16,7 @@ import {
   PREVIEW_CACHE_BUDGETS,
   RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
+  SSAO_LEVELS,
   TEXTURE_MEMORY_BUDGETS,
   TEXTURE_RESOLUTION_LIMITS,
   TEXTURE_WORKER_COUNTS,
@@ -457,6 +458,12 @@ function SettingsForm({ pluginConfigForm, t }) {
       value: level,
       label: level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
     })),
+    ssaoLevels: SSAO_LEVELS.map((level) => ({
+      value: level,
+      label: level === 'auto'
+        ? t('settingsQualityAuto')
+        : level === 'off' ? t('settingsOff') : t(EFFECT_LEVEL_LABEL_KEYS[level]),
+    })),
   }), [t]);
   const [draft, setDraft] = React.useState(accepted);
   const [notice, setNotice] = React.useState(null);
@@ -696,7 +703,7 @@ function SettingsForm({ pluginConfigForm, t }) {
           h(SettingsSelect, {
             id: 'dsh3ds-ssao',
             value: draft.ssao,
-            options: options.effectLevels,
+            options: options.ssaoLevels,
             describedBy: 'dsh3ds-ssao-help',
             disabled: readOnly,
             onChange: (value) => update({ ssao: value }),

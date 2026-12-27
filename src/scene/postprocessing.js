@@ -12,6 +12,7 @@ import {
   Vector2,
 } from 'three';
 import { BLUE_NOISE_SIZE, createBlueNoiseTexture } from './blue-noise.js';
+import { resolveSsaoLevel } from './quality.js';
 
 const TONE_MAPPING_INDEX = Object.freeze({
   aces: 0,
@@ -33,12 +34,12 @@ const BLOOM_LEVELS = Object.freeze({
 });
 
 /**
- * Resolve an effect level, keeping legacy boolean callers working.
+ * Resolve a Bloom level, keeping legacy boolean callers working.
  *
  * @param {unknown} value Requested quality level or boolean.
  * @returns {'off' | 'low' | 'medium' | 'high'} Normalized level.
  */
-function effectLevel(value) {
+function bloomLevel(value) {
   if (Object.hasOwn(SSAO_LEVELS, value)) return value;
   if (value === true) return 'medium';
   return 'off';
@@ -205,7 +206,7 @@ warmupScene.add(warmupMesh);
  *   samples?: number,
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
- *   ssao?: 'off' | 'low' | 'medium' | 'high' | boolean,
+ *   ssao?: 'auto' | 'off' | 'low' | 'medium' | 'high' | boolean,
  *   bloom?: 'off' | 'low' | 'medium' | 'high' | boolean,
  * }} options Renderer, scene, camera, initial surface size, and MSAA samples.
  * @returns {{
@@ -226,7 +227,7 @@ export function createPostProcessing({
   samples = 4,
   toneMapping = 'aces',
   exposure = 1,
-  ssao = 'medium',
+  ssao = 'auto',
   bloom = 'off',
 }) {
   const composer = new EffectComposer(renderer);
@@ -260,7 +261,7 @@ export function createPostProcessing({
 
   composer.addPass(renderPass);
   let ssaoPass = null;
-  const ssaoLevel = effectLevel(ssao);
+  const ssaoLevel = resolveSsaoLevel(ssao);
   if (ssaoLevel !== 'off') {
     ssaoPass = new SSAOPass(
       scene,
@@ -272,9 +273,9 @@ export function createPostProcessing({
     composer.addPass(ssaoPass);
   }
   let bloomPass = null;
-  const bloomLevel = effectLevel(bloom);
-  if (bloomLevel !== 'off') {
-    const bloomSettings = BLOOM_LEVELS[bloomLevel];
+  const activeBloomLevel = bloomLevel(bloom);
+  if (activeBloomLevel !== 'off') {
+    const bloomSettings = BLOOM_LEVELS[activeBloomLevel];
     bloomPass = new UnrealBloomPass(
       new Vector2(
         Math.max(1, Math.round(width * pixelRatio)),

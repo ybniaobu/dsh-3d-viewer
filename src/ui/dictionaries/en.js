@@ -136,7 +136,7 @@ export const en = {
   settingsRestoreAllDefaults: 'Restore all defaults',
   settingsCustomTitle: 'Advanced rendering',
   settingsPostProcessing: 'Post-processing',
-  settingsPostProcessingHelp: 'Default uses built-in image effects. Advanced reveals tone mapping, exposure, SSAO, and Bloom.',
+  settingsPostProcessingHelp: 'Use the recommended image effects by default, or adjust each setting in Advanced mode.',
   settingsPostProcessingDefault: 'Default',
   settingsPostProcessingAdvanced: 'Advanced',
   settingsPostProcessingAdvancedTitle: 'Advanced post-processing',
@@ -152,7 +152,7 @@ export const en = {
   settingsExposure: 'Exposure',
   settingsExposureHelp: 'Adjusts final image brightness.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Adds depth around creases and contact areas.',
+  settingsSsaoHelp: 'Adds depth around creases and contact areas. Auto follows the device.',
   settingsBloom: 'Bloom',
   settingsBloomHelp: 'Adds a soft glow around bright areas. Off by default.',
 };

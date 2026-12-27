@@ -277,7 +277,7 @@ assert.deepEqual(saved, {
   postProcessingMode: 'default',
   toneMapping: 'aces',
   exposure: 1,
-  ssao: 'medium',
+  ssao: 'auto',
   bloom: 'off',
 }, 'leaving custom mode must preserve the saved custom values');
 
@@ -344,9 +344,9 @@ assert.equal(toneMapping.dataset.value, 'aces');
 assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
-assert.equal(ssao.dataset.value, 'medium');
+assert.equal(ssao.dataset.value, 'auto');
 assert.equal(bloom.dataset.value, 'off');
-assert.deepEqual(await optionValues(ssao), ['off', 'low', 'medium', 'high']);
+assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
 assert.deepEqual(await optionValues(bloom), ['off', 'low', 'medium', 'high']);
 await choose(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
@@ -394,7 +394,7 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   postProcessingMode: 'advanced',
   toneMapping: 'aces',
   exposure: 1,
-  ssao: 'medium',
+  ssao: 'auto',
   bloom: 'off',
 }, 'post-processing reset must restore built-in effects while staying advanced');
 

@@ -136,7 +136,7 @@ export const ru = {
   settingsRestoreAllDefaults: 'Восстановить все значения по умолчанию',
   settingsCustomTitle: 'Расширенный рендеринг',
   settingsPostProcessing: 'Постобработка',
-  settingsPostProcessingHelp: 'Стандартный использует встроенные эффекты изображения. Расширенный открывает тонмаппинг, экспозицию, SSAO и Bloom.',
+  settingsPostProcessingHelp: 'По умолчанию используются рекомендуемые эффекты изображения, а в расширенном режиме каждый параметр можно настроить отдельно.',
   settingsPostProcessingDefault: 'Стандартный',
   settingsPostProcessingAdvanced: 'Расширенный',
   settingsPostProcessingAdvancedTitle: 'Расширенная постобработка',
@@ -152,7 +152,7 @@ export const ru = {
   settingsExposure: 'Экспозиция',
   settingsExposureHelp: 'Настраивает яркость итогового изображения.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Добавляет глубину в складках и местах контакта.',
+  settingsSsaoHelp: 'Добавляет глубину в складках и местах контакта. Автоматический режим следует возможностям устройства.',
   settingsBloom: 'Bloom',
   settingsBloomHelp: 'Добавляет мягкое свечение вокруг ярких участков. По умолчанию выключено.',
 };

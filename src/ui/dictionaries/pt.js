@@ -136,7 +136,7 @@ export const pt = {
   settingsRestoreAllDefaults: 'Restaurar todos os padrões',
   settingsCustomTitle: 'Renderização avançada',
   settingsPostProcessing: 'Pós-processamento',
-  settingsPostProcessingHelp: 'Padrão usa os efeitos de imagem integrados. Avançado mostra mapeamento de tons, exposição, SSAO e Bloom.',
+  settingsPostProcessingHelp: 'Usa os efeitos de imagem recomendados por padrão ou ajusta cada parâmetro no modo Avançado.',
   settingsPostProcessingDefault: 'Padrão',
   settingsPostProcessingAdvanced: 'Avançado',
   settingsPostProcessingAdvancedTitle: 'Pós-processamento avançado',
@@ -152,7 +152,7 @@ export const pt = {
   settingsExposure: 'Exposição',
   settingsExposureHelp: 'Ajusta o brilho final da imagem.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Adiciona profundidade em frestas e áreas de contato.',
+  settingsSsaoHelp: 'Adiciona profundidade em frestas e áreas de contato. Automático segue o dispositivo.',
   settingsBloom: 'Bloom',
   settingsBloomHelp: 'Adiciona um brilho suave ao redor de áreas claras. Desligado por padrão.',
 };

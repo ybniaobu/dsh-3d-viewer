@@ -136,7 +136,7 @@ export const de = {
   settingsRestoreAllDefaults: 'Alle Standards wiederherstellen',
   settingsCustomTitle: 'Erweitertes Rendering',
   settingsPostProcessing: 'Nachbearbeitung',
-  settingsPostProcessingHelp: 'Standard verwendet die integrierten Bildeffekte. Erweitert zeigt Tonemapping, Belichtung, SSAO und Bloom.',
+  settingsPostProcessingHelp: 'Standardmäßig werden empfohlene Bildeffekte verwendet. Im erweiterten Modus lässt sich jede Einstellung einzeln anpassen.',
   settingsPostProcessingDefault: 'Standard',
   settingsPostProcessingAdvanced: 'Erweitert',
   settingsPostProcessingAdvancedTitle: 'Erweiterte Nachbearbeitung',
@@ -152,7 +152,7 @@ export const de = {
   settingsExposure: 'Belichtung',
   settingsExposureHelp: 'Passt die Helligkeit des fertigen Bildes an.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Verleiht Fugen und Kontaktbereichen mehr Tiefe.',
+  settingsSsaoHelp: 'Verleiht Fugen und Kontaktbereichen mehr Tiefe. Automatisch folgt dem Gerät.',
   settingsBloom: 'Bloom',
   settingsBloomHelp: 'Erzeugt einen weichen Schein um helle Bereiche. Standardmäßig deaktiviert.',
 };

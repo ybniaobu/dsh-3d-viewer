@@ -136,7 +136,7 @@ export const ja = {
   settingsRestoreAllDefaults: 'すべて既定に戻す',
   settingsCustomTitle: '詳細レンダリング',
   settingsPostProcessing: 'ポストプロセス',
-  settingsPostProcessingHelp: '既定では組み込みの画面エフェクトを使用します。詳細ではトーンマッピング、露出、SSAO、Bloom を調整できます。',
+  settingsPostProcessingHelp: '既定では推奨の画面エフェクトを使用し、詳細モードでは各項目を個別に調整できます。',
   settingsPostProcessingDefault: '既定',
   settingsPostProcessingAdvanced: '詳細',
   settingsPostProcessingAdvancedTitle: '詳細ポストプロセス',
@@ -152,7 +152,7 @@ export const ja = {
   settingsExposure: '露出',
   settingsExposureHelp: '最終画像の明るさを調整します。',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: '隙間や接触部分に奥行きを加えます。',
+  settingsSsaoHelp: '隙間や接触部分に奥行きを加えます。自動はデバイスに従います。',
   settingsBloom: 'Bloom',
   settingsBloomHelp: '明るい部分の周囲にやわらかい光を追加します。既定ではオフです。',
 };

@@ -9,6 +9,7 @@ import {
   CUSTOM_QUALITY_DEFAULTS,
   MSAA_OPTIONS,
   QUALITY_MODES,
+  SSAO_LEVELS,
   SHADOW_MAP_SIZES,
 } from '../../config/plugin-options.js';
 
@@ -16,6 +17,7 @@ export {
   CUSTOM_QUALITY_DEFAULTS,
   MSAA_OPTIONS,
   QUALITY_MODES,
+  SSAO_LEVELS,
   SHADOW_MAP_SIZES,
 };
 
@@ -103,6 +105,24 @@ export function detectQualityProfile(navigatorLike = globalThis.navigator) {
   }
 
   return QUALITY_PROFILES.balanced;
+}
+
+/**
+ * Resolve an SSAO level. Auto, missing, and invalid values follow the detected
+ * device profile; explicit levels remain under user control.
+ *
+ * @param {unknown} value Configured SSAO level.
+ * @param {{ deviceMemory?: number, hardwareConcurrency?: number }} [navigatorLike] Capability source.
+ * @returns {'off' | 'low' | 'medium' | 'high'} Effective SSAO level.
+ */
+export function resolveSsaoLevel(value, navigatorLike = globalThis.navigator) {
+  if (value === true) return 'medium';
+  if (value === false) return 'off';
+  if (SSAO_LEVELS.includes(value) && value !== 'auto') return value;
+  const profile = detectQualityProfile(navigatorLike);
+  if (profile.name === 'high') return 'high';
+  if (profile.name === 'low') return 'low';
+  return 'medium';
 }
 
 /**

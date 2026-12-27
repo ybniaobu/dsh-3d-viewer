@@ -6,6 +6,7 @@ import {
   normalizeQualitySettings,
   pixelRatioFor,
   resolveQualityProfile,
+  resolveSsaoLevel,
 } from '../../src/scene/quality.js';
 
 assert.equal(
@@ -33,6 +34,11 @@ assert.equal(
   QUALITY_PROFILES.balanced,
   'unknown device hints must not select the high profile',
 );
+assert.equal(resolveSsaoLevel('auto', { deviceMemory: 16, hardwareConcurrency: 12 }), 'high');
+assert.equal(resolveSsaoLevel('auto', {}), 'medium');
+assert.equal(resolveSsaoLevel('auto', { deviceMemory: 4, hardwareConcurrency: 8 }), 'low');
+assert.equal(resolveSsaoLevel('high', { deviceMemory: 4, hardwareConcurrency: 8 }), 'high');
+assert.equal(resolveSsaoLevel('off', { deviceMemory: 16, hardwareConcurrency: 12 }), 'off');
 
 assert.equal(pixelRatioFor(QUALITY_PROFILES.high, 800, 600, 2), 2);
 assert.equal(

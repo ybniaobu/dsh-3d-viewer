@@ -136,7 +136,7 @@ export const fr = {
   settingsRestoreAllDefaults: 'Rétablir tous les paramètres par défaut',
   settingsCustomTitle: 'Rendu avancé',
   settingsPostProcessing: 'Post-traitement',
-  settingsPostProcessingHelp: 'Par défaut utilise les effets d’image intégrés. Avancé affiche le mappage tonal, l’exposition, SSAO et Bloom.',
+  settingsPostProcessingHelp: 'Utilise les effets d’image recommandés par défaut ou ajuste chaque paramètre en mode Avancé.',
   settingsPostProcessingDefault: 'Par défaut',
   settingsPostProcessingAdvanced: 'Avancé',
   settingsPostProcessingAdvancedTitle: 'Post-traitement avancé',
@@ -152,7 +152,7 @@ export const fr = {
   settingsExposure: 'Exposition',
   settingsExposureHelp: 'Ajuste la luminosité finale de l’image.',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: 'Renforce les creux et les zones de contact.',
+  settingsSsaoHelp: 'Renforce les creux et les zones de contact. Automatique suit l’appareil.',
   settingsBloom: 'Bloom',
   settingsBloomHelp: 'Ajoute un halo doux autour des zones lumineuses. Désactivé par défaut.',
 };

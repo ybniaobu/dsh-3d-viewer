@@ -17,6 +17,7 @@ import {
   QUALITY_MODES,
   RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
+  SSAO_LEVELS,
   SHADOW_MAP_SIZES,
   TONE_MAPPING_MODES,
 } from '../../config/plugin-options.js';
@@ -31,6 +32,7 @@ assert.deepEqual(TONE_MAPPING_MODES, ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual(EXPOSURE_RANGE, { min: 0.5, max: 2, step: 0.05 });
 assert.deepEqual(POST_PROCESSING_MODES, ['default', 'advanced']);
 assert.deepEqual(RENDER_EFFECT_LEVELS, ['off', 'low', 'medium', 'high']);
+assert.deepEqual(SSAO_LEVELS, ['auto', 'off', 'low', 'medium', 'high']);
 
 const defaults = Config({});
 assert.equal(defaults.renderQuality.get(), 'auto');
@@ -50,7 +52,7 @@ assert.equal(defaults.textureWorkerCount.get(), CUSTOM_MEMORY_DEFAULTS.textureWo
 assert.equal(defaults.memoryCustomTouched.get(), false);
 assert.equal(defaults.toneMapping.get(), RENDER_EFFECT_DEFAULTS.toneMapping);
 assert.equal(defaults.exposure.get(), RENDER_EFFECT_DEFAULTS.exposure);
-assert.equal(defaults.ssao.get(), 'medium');
+assert.equal(defaults.ssao.get(), 'auto');
 assert.equal(defaults.bloom.get(), 'off');
 
 const configured = Config({

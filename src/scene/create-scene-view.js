@@ -60,7 +60,7 @@ const CAMERA_VIEWS = Object.freeze({
  *   shadowMapSize?: number,
  *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
  *   exposure?: number,
- *   ssao?: 'off' | 'low' | 'medium' | 'high',
+ *   ssao?: 'auto' | 'off' | 'low' | 'medium' | 'high',
  *   bloom?: 'off' | 'low' | 'medium' | 'high',
  *   textureMemoryBytes?: number,
  *   textureMaxDimension?: number,

@@ -136,7 +136,7 @@ export const zh = {
   settingsRestoreAllDefaults: '恢复全部默认',
   settingsCustomTitle: '高级渲染',
   settingsPostProcessing: '后处理',
-  settingsPostProcessingHelp: '默认使用内置画面效果，高级可调整色调映射、曝光、SSAO 和 Bloom。',
+  settingsPostProcessingHelp: '默认使用推荐画面效果，高级模式可单独调整每项参数。',
   settingsPostProcessingDefault: '默认',
   settingsPostProcessingAdvanced: '高级',
   settingsPostProcessingAdvancedTitle: '高级后处理',
@@ -152,7 +152,7 @@ export const zh = {
   settingsExposure: '画面曝光',
   settingsExposureHelp: '调整最终画面亮度。',
   settingsSsao: 'SSAO',
-  settingsSsaoHelp: '让缝隙和接触处更有层次。默认开启。',
+  settingsSsaoHelp: '让缝隙和接触处更有层次。默认自动。',
   settingsBloom: 'Bloom',
   settingsBloomHelp: '高亮区域产生柔和泛光。默认关闭。',
 };

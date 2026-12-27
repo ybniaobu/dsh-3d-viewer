@@ -4,6 +4,7 @@ import {
   POST_PROCESSING_MODES,
   RENDER_EFFECT_DEFAULTS,
   RENDER_EFFECT_LEVELS,
+  SSAO_LEVELS,
   TONE_MAPPING_MODES,
 } from '../config/plugin-options.js';
 import { normalizeQualitySettings } from './scene/quality.js';
@@ -30,10 +31,11 @@ export const DEFAULT_PLUGIN_SETTINGS = Object.freeze({
  *
  * @param {unknown} value Requested level.
  * @param {'off' | 'low' | 'medium' | 'high'} fallback Default when invalid.
- * @returns {'off' | 'low' | 'medium' | 'high'} Normalized level.
+ * @param {readonly string[]} [levels] Accepted levels.
+ * @returns {'auto' | 'off' | 'low' | 'medium' | 'high'} Normalized level.
  */
-function normalizeEffectLevel(value, fallback) {
-  if (RENDER_EFFECT_LEVELS.includes(value)) return value;
+function normalizeEffectLevel(value, fallback, levels = RENDER_EFFECT_LEVELS) {
+  if (levels.includes(value)) return value;
   if (value === true) return 'medium';
   if (value === false) return 'off';
   return fallback;
@@ -73,7 +75,7 @@ export function normalizePluginSettings(value) {
       ? source.toneMapping
       : RENDER_EFFECT_DEFAULTS.toneMapping,
     exposure,
-    ssao: normalizeEffectLevel(source.ssao, RENDER_EFFECT_DEFAULTS.ssao),
+    ssao: normalizeEffectLevel(source.ssao, RENDER_EFFECT_DEFAULTS.ssao, SSAO_LEVELS),
     bloom: normalizeEffectLevel(source.bloom, RENDER_EFFECT_DEFAULTS.bloom),
   };
 }
@@ -86,7 +88,7 @@ export function normalizePluginSettings(value) {
  * configured tone mapping, exposure, SSAO, and Bloom levels.
  *
  * @param {unknown} value Plugin configuration.
- * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'off' | 'low' | 'medium' | 'high', bloom: 'off' | 'low' | 'medium' | 'high' }} Active image effects.
+ * @returns {{ toneMapping: 'aces' | 'neutral' | 'agx' | 'reinhard', exposure: number, ssao: 'auto' | 'off' | 'low' | 'medium' | 'high', bloom: 'off' | 'low' | 'medium' | 'high' }} Active image effects.
  */
 export function resolveRenderEffects(value) {
   const settings = normalizePluginSettings(value);
