@@ -49,7 +49,7 @@ Open the right sidebar, choose **Files** (`Cmd + P` on macOS or `Ctrl + P` on Wi
 
 **Texture previews:** scroll to zoom around the current browsing-area center, and drag to pan when zoomed. Use Fit or double-click to reset. Flip Y handles bottom-up sources. The badge shows dimensions, bit depth, and zoom.
 
-Large files and the first environment switch may take a few seconds. Large FBX files yield while they parse, so closing the preview cancels the load immediately. If no preview appears, refresh the page and then restart DSH.
+Large files and the first environment switch may take a few seconds. If no preview appears, refresh the page and then restart DSH.
 
 ## Supported formats
 
