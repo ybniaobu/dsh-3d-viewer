@@ -54,16 +54,16 @@ export const Config = Schema.object({
     .description('Remember the last material and environment across model previews.')
     .volatile(),
   msaaSamples: Schema.union([...MSAA_OPTIONS]).default(CUSTOM_QUALITY_DEFAULTS.msaaSamples)
-    .description('Custom multisample anti-aliasing sample count. Zero disables MSAA.')
+    .description('Custom multisample anti-aliasing sample count. Auto follows the device profile; zero disables MSAA.')
     .volatile(),
   shadowMapSize: Schema.union([...SHADOW_MAP_SIZES]).default(CUSTOM_QUALITY_DEFAULTS.shadowMapSize)
-    .description('Custom shadow-map edge in pixels. Zero disables shadows.')
+    .description('Custom shadow-map edge in pixels. Auto follows the device profile; zero disables shadows.')
     .volatile(),
   memoryBudgetMode: Schema.union([...MEMORY_BUDGET_MODES]).default('auto')
     .description('Memory budget mode. Low, Balanced, and High apply fixed presets. Custom exposes individual budgets.')
     .volatile(),
   textureMemoryBudget: Schema.union([...TEXTURE_MEMORY_BUDGETS]).default(CUSTOM_MEMORY_DEFAULTS.textureMemoryBudget)
-    .description('Aggregate decoded texture memory budget in MiB for custom memory mode.')
+    .description('Aggregate decoded texture memory budget in MiB for custom memory mode. Auto follows the device profile.')
     .volatile(),
   textureResolutionLimit: Schema.union([...TEXTURE_RESOLUTION_LIMITS]).default(CUSTOM_MEMORY_DEFAULTS.textureResolutionLimit)
     .description('Maximum texture edge in pixels. Zero keeps the original texture size.')

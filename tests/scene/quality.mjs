@@ -81,6 +81,15 @@ assert.deepEqual(normalizeQualitySettings({
   msaaSamples: CUSTOM_QUALITY_DEFAULTS.msaaSamples,
   shadowMapSize: CUSTOM_QUALITY_DEFAULTS.shadowMapSize,
 });
+assert.deepEqual(normalizeQualitySettings({
+  renderQuality: 'custom',
+  msaaSamples: 'auto',
+  shadowMapSize: 'auto',
+}), {
+  renderQuality: 'custom',
+  msaaSamples: 'auto',
+  shadowMapSize: 'auto',
+});
 assert.equal(
   resolveQualityProfile({ renderQuality: 'auto' }, { deviceMemory: 8, hardwareConcurrency: 8 }),
   QUALITY_PROFILES.high,
@@ -100,6 +109,20 @@ assert.equal(
 );
 assert.equal(customQuality.samples, 4);
 assert.equal(customQuality.shadowMapSize, 4096);
+const automaticCustomQuality = resolveQualityProfile({
+  renderQuality: 'custom',
+  msaaSamples: 'auto',
+  shadowMapSize: 'auto',
+}, { deviceMemory: 8, hardwareConcurrency: 8 });
+assert.equal(automaticCustomQuality.samples, QUALITY_PROFILES.high.samples);
+assert.equal(automaticCustomQuality.shadowMapSize, QUALITY_PROFILES.high.shadowMapSize);
+const lowAutomaticCustomQuality = resolveQualityProfile({
+  renderQuality: 'custom',
+  msaaSamples: 'auto',
+  shadowMapSize: 'auto',
+}, { deviceMemory: 4, hardwareConcurrency: 8 });
+assert.equal(lowAutomaticCustomQuality.samples, QUALITY_PROFILES.low.samples);
+assert.equal(lowAutomaticCustomQuality.shadowMapSize, QUALITY_PROFILES.low.shadowMapSize);
 assert.equal(customQuality.pixelBudget, QUALITY_PROFILES.high.pixelBudget);
 assert.equal(
   resolveQualityProfile(

@@ -35,11 +35,12 @@ assert.deepEqual(deviceCustomDraft, {
   renderQuality: 'custom',
   msaaSamples: 8,
   shadowMapSize: 2048,
+  ssao: 'medium',
 });
 const savedCustom = { ...baseline, msaaSamples: 4, shadowMapSize: 4096 };
 assert.deepEqual(
   changeQualityMode(savedCustom, 'custom', savedCustom, deviceProfile),
-  { ...savedCustom, renderQuality: 'custom' },
+  { ...savedCustom, renderQuality: 'custom', ssao: 'medium' },
   'saved custom values must not be replaced by device defaults',
 );
 const backToHigh = changeQualityMode({
@@ -211,17 +212,28 @@ assert.equal(calls[0].revision, 5);
 assert.deepEqual(calls[0].operations, [
   { op: 'set', path: ['renderQuality'], value: 'custom' },
   { op: 'set', path: ['msaaSamples'], value: 4 },
+  { op: 'set', path: ['ssao'], value: 'medium' },
 ]);
 const msaa = container.querySelector('#dsh3ds-msaa');
 const shadow = container.querySelector('#dsh3ds-shadow');
+assert.equal(
+  container.querySelector('#dsh3ds-ssao').dataset.value,
+  'medium',
+  'custom quality must seed SSAO from the detected device tier',
+);
 assert.equal(
   container.querySelector('#dsh3ds-ratio'),
   null,
   'maximum pixel ratio must not be exposed as a user setting',
 );
-assert.deepEqual(await optionValues(msaa), ['0', '2', '4', '8']);
-assert.deepEqual(await optionValues(shadow), ['0', '512', '1024', '2048', '4096']);
+assert.deepEqual(await optionValues(msaa), ['auto', '0', '2', '4', '8']);
+assert.deepEqual(await optionValues(shadow), ['auto', '0', '512', '1024', '2048', '4096']);
 
+await choose(msaa, 'auto');
+await choose(shadow, 'auto');
+assert.equal(calls.length, 3, 'MSAA and shadow auto choices must save automatically');
+assert.equal(normalizePluginSettings(snapshot.value).msaaSamples, 'auto');
+assert.equal(normalizePluginSettings(snapshot.value).shadowMapSize, 'auto');
 await choose(msaa, '8');
 await choose(shadow, '4096');
 await choose(theme, 'dark');
@@ -230,7 +242,7 @@ await act(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
 assert.equal(container.querySelector('[aria-labelledby="dsh3ds-remember-label"]').getAttribute('aria-checked'), 'false');
-assert.equal(calls.length, 5, 'every quality and appearance edit must autosave');
+assert.equal(calls.length, 7, 'every quality and appearance edit must autosave');
 assert.equal(container.querySelector('.dsh3ds-actions'), null, 'successful autosave must not show a status area');
 
 await choose(container.querySelector('#dsh3ds-quality'), 'high');
@@ -255,12 +267,14 @@ const previewCache = container.querySelector('#dsh3ds-preview-cache');
 const modelFile = container.querySelector('#dsh3ds-model-file');
 const documentCache = container.querySelector('#dsh3ds-document-cache');
 const textureWorkers = container.querySelector('#dsh3ds-texture-workers');
-assert.deepEqual(await optionValues(textureMemory), ['512', '1024', '2048', '4096']);
+assert.deepEqual(await optionValues(textureMemory), ['auto', '512', '1024', '2048', '4096']);
 assert.deepEqual(await optionValues(textureResolution), ['auto', '0', '8192', '4096', '2048', '1024']);
 assert.deepEqual(await optionValues(previewCache), ['auto', 'off', '64', '128', '256', '512']);
 assert.deepEqual(await optionValues(modelFile), ['auto', '512', '1024', '2048']);
 assert.deepEqual(await optionValues(documentCache), ['auto', '0', '32', '64', '128']);
 assert.deepEqual(await optionValues(textureWorkers), ['0', '1', '2', '3', '4']);
+await choose(textureMemory, 'auto');
+assert.equal(normalizePluginSettings(snapshot.value).textureMemoryBudget, 'auto');
 await choose(textureMemory, '4096');
 await choose(textureResolution, 'auto');
 await choose(previewCache, 'off');
@@ -268,7 +282,7 @@ await choose(previewCache, '256');
 await choose(modelFile, 'auto');
 await choose(documentCache, 'auto');
 await choose(textureWorkers, '1');
-assert.equal(calls.length, 14, 'every memory edit must autosave');
+assert.equal(calls.length, 17, 'every memory edit must autosave');
 const saved = normalizePluginSettings(snapshot.value);
 assert.deepEqual(saved, {
   renderQuality: 'high',
@@ -287,7 +301,7 @@ assert.deepEqual(saved, {
   postProcessingMode: 'default',
   toneMapping: 'aces',
   exposure: 1,
-  ssao: 'auto',
+  ssao: 'medium',
   bloom: 'off',
 }, 'leaving custom mode must preserve the saved custom values');
 
@@ -297,7 +311,7 @@ await act(async () => {
   memoryReset.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 15);
+assert.equal(calls.length, 18);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
   textureMemoryBudget: 2048,
@@ -311,12 +325,18 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
 
 await choose(container.querySelector('#dsh3ds-quality'), 'custom');
 const qualityResetButton = container.querySelector('[data-dsh3d-quality-reset] .dsh3ds-reset');
-assert.ok(qualityResetButton, 'the quality group must have its own device-default reset');
+assert.ok(qualityResetButton, 'custom rendering quality must expose one combined device-default reset');
+assert.equal(container.querySelector('[data-dsh3d-post-processing-reset]'), null);
+assert.equal(
+  container.querySelectorAll('[data-dsh3d-advanced] .dsh3ds-reset').length,
+  1,
+  'the merged custom fieldset must have only one reset button',
+);
 await act(async () => {
   qualityResetButton.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 17);
+assert.equal(calls.length, 20);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
   renderQuality: 'custom',
@@ -347,7 +367,7 @@ assert.equal(toneMapping.dataset.value, 'aces');
 assert.deepEqual(await optionValues(toneMapping), ['aces', 'neutral', 'agx', 'reinhard']);
 assert.deepEqual([exposure.min, exposure.max, exposure.step], ['0.5', '2', '0.05']);
 assert.equal(exposure.value, '1');
-assert.equal(ssao.dataset.value, 'auto');
+assert.equal(ssao.dataset.value, 'medium');
 assert.equal(bloom.dataset.value, 'off');
 assert.deepEqual(await optionValues(ssao), ['auto', 'off', 'low', 'medium', 'high']);
 assert.deepEqual(await optionValues(bloom), ['off', 'low', 'medium', 'high']);
@@ -355,7 +375,7 @@ await choose(toneMapping, 'agx');
 await dispatchChange(exposure, '1.25', 'input');
 await choose(ssao, 'high');
 await choose(bloom, 'low');
-assert.equal(calls.length, 21);
+assert.equal(calls.length, 24);
 assert.deepEqual(normalizePluginSettings(snapshot.value), {
   ...saved,
   renderQuality: 'custom',
@@ -375,31 +395,23 @@ assert.deepEqual(normalizePluginSettings(snapshot.value), {
   bloom: 'low',
 }, 'image effect edits must autosave');
 
-const postProcessingReset = container.querySelector('[data-dsh3d-post-processing-reset] .dsh3ds-reset');
-assert.ok(postProcessingReset, 'advanced post-processing must expose a restore-defaults button');
 await act(async () => {
-  postProcessingReset.click();
+  qualityResetButton.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 22);
-assert.deepEqual(normalizePluginSettings(snapshot.value), {
-  ...saved,
-  renderQuality: 'custom',
-  msaaSamples: 4,
-  shadowMapSize: 1024,
-  textureMemoryBudget: 2048,
-  textureResolutionLimit: 4096,
-  previewCacheBudget: 128,
-  modelFileLimit: 1024,
-  documentCacheBudget: 64,
-  textureWorkerCount: 2,
-  memoryCustomTouched: false,
-  postProcessingMode: 'default',
-  toneMapping: 'aces',
-  exposure: 1,
-  ssao: 'auto',
-  bloom: 'off',
-}, 'post-processing reset must restore built-in effects while staying advanced');
+assert.equal(calls.length, 25);
+const combinedReset = normalizePluginSettings(snapshot.value);
+assert.equal(combinedReset.msaaSamples, 4);
+assert.equal(combinedReset.shadowMapSize, 1024);
+assert.equal(combinedReset.toneMapping, 'aces');
+assert.equal(combinedReset.exposure, 1);
+assert.equal(combinedReset.ssao, 'medium');
+assert.equal(combinedReset.bloom, 'off');
+assert.equal(
+  container.querySelector('#dsh3ds-ssao').dataset.value,
+  'medium',
+  'the combined device reset must resolve SSAO from the device profile',
+);
 
 const overallReset = container.querySelector('[data-dsh3d-reset-all] .dsh3ds-reset');
 assert.ok(overallReset, 'the settings page must expose an overall restore-defaults button');
@@ -407,11 +419,35 @@ await act(async () => {
   overallReset.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
-assert.equal(calls.length, 23);
+assert.equal(calls.length, 26);
 assert.deepEqual(
   normalizePluginSettings(snapshot.value),
   DEFAULT_PLUGIN_SETTINGS,
   'overall reset must restore every setting to its default',
+);
+
+// Existing custom profiles may still store SSAO as Auto. Opening the page must
+// show the concrete device tier instead of leaving the control on Auto.
+await act(async () => {
+  const customAutoSsao = normalizePluginSettings({
+    ...DEFAULT_PLUGIN_SETTINGS,
+    renderQuality: 'custom',
+    ssao: 'auto',
+  });
+  snapshot = {
+    ...snapshot,
+    value: customAutoSsao,
+    base: customAutoSsao,
+    user: customAutoSsao,
+    revision: snapshot.revision + 1,
+  };
+  for (const listener of [...listeners]) listener();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+assert.equal(
+  container.querySelector('#dsh3ds-ssao').dataset.value,
+  'medium',
+  'an existing custom profile must display the device-resolved SSAO tier',
 );
 
 await act(async () => {

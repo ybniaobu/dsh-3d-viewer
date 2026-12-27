@@ -64,8 +64,8 @@ export const QUALITY_PROFILES = Object.freeze({
  * Validate rendering-quality settings without touching browser globals.
  *
  * @param {unknown} value Partial or untrusted settings.
- * @param {{ msaaSamples: number, shadowMapSize: number }} [defaults] Fallback values for missing or invalid fields.
- * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', msaaSamples: number, shadowMapSize: number }} Normalized quality settings.
+ * @param {{ msaaSamples: 'auto' | number, shadowMapSize: 'auto' | number }} [defaults] Fallback values for missing or invalid fields.
+ * @returns {{ renderQuality: 'auto' | 'high' | 'balanced' | 'low' | 'custom', msaaSamples: 'auto' | number, shadowMapSize: 'auto' | number }} Normalized quality settings.
  */
 export function normalizeQualitySettings(value, defaults = CUSTOM_QUALITY_DEFAULTS) {
   const source = value !== null && typeof value === 'object' ? value : {};
@@ -152,8 +152,10 @@ export function resolveQualityProfile(settings, navigatorLike = globalThis.navig
   return Object.freeze({
     ...deviceProfile,
     name: 'custom',
-    samples: normalized.msaaSamples,
-    shadowMapSize: normalized.shadowMapSize,
+    samples: normalized.msaaSamples === 'auto' ? deviceProfile.samples : normalized.msaaSamples,
+    shadowMapSize: normalized.shadowMapSize === 'auto'
+      ? deviceProfile.shadowMapSize
+      : normalized.shadowMapSize,
   });
 }
 

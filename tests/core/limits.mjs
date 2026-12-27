@@ -59,6 +59,11 @@ assert.deepEqual(normalizeMemoryBudgetSettings({
   textureWorkerCount: 1,
   memoryCustomTouched: false,
 });
+assert.equal(
+  normalizeMemoryBudgetSettings({ memoryBudgetMode: 'custom', textureMemoryBudget: 'auto' })
+    .textureMemoryBudget,
+  'auto',
+);
 assert.deepEqual(resolveMemoryBudgetProfile({ memoryBudgetMode: 'low' }, {}), {
   mode: 'low',
   textureMemoryBytes: 1024 * 1024 * 1024,
@@ -117,6 +122,22 @@ assert.deepEqual(
     textureWorkers: 4,
   },
   'custom auto options and concurrency must follow the high device tier',
+);
+assert.equal(
+  resolveMemoryBudgetProfile({
+    memoryBudgetMode: 'custom',
+    textureMemoryBudget: 'auto',
+  }, { deviceMemory: 8, hardwareConcurrency: 8 }).textureMemoryBytes,
+  4 * 1024 * 1024 * 1024,
+  'automatic texture memory must follow the high device tier',
+);
+assert.equal(
+  resolveMemoryBudgetProfile({
+    memoryBudgetMode: 'custom',
+    textureMemoryBudget: 'auto',
+  }, { deviceMemory: 4, hardwareConcurrency: 8 }).textureMemoryBytes,
+  1 * 1024 * 1024 * 1024,
+  'automatic texture memory must follow the low device tier',
 );
 
 const texture = new Texture();

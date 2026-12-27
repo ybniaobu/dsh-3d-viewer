@@ -10,11 +10,11 @@ export const QUALITY_MODES = Object.freeze(['auto', 'high', 'balanced', 'low', '
 /** Preview appearance themes. `follow` inherits DSH's active light/dark theme. */
 export const APPEARANCE_THEMES = Object.freeze(['follow', 'light', 'dark']);
 
-/** MSAA sample counts accepted by the custom quality mode. */
-export const MSAA_OPTIONS = Object.freeze([0, 2, 4, 8]);
+/** MSAA selections accepted by the custom quality mode. `auto` follows the device profile. */
+export const MSAA_OPTIONS = Object.freeze(['auto', 0, 2, 4, 8]);
 
-/** Shadow-map resolutions accepted by the custom quality mode. Zero disables shadows. */
-export const SHADOW_MAP_SIZES = Object.freeze([0, 512, 1024, 2048, 4096]);
+/** Shadow selections accepted by the custom quality mode. `auto` follows the device profile; zero disables shadows. */
+export const SHADOW_MAP_SIZES = Object.freeze(['auto', 0, 512, 1024, 2048, 4096]);
 
 /** Fallback MSAA and shadow values for the custom quality mode. */
 export const CUSTOM_QUALITY_DEFAULTS = Object.freeze({
@@ -25,8 +25,8 @@ export const CUSTOM_QUALITY_DEFAULTS = Object.freeze({
 /** Memory-budget presets. `custom` reveals the individual budget controls. */
 export const MEMORY_BUDGET_MODES = Object.freeze(['auto', 'low', 'balanced', 'high', 'custom']);
 
-/** Aggregate decoded-texture budgets in MiB accepted by custom mode. */
-export const TEXTURE_MEMORY_BUDGETS = Object.freeze([512, 1024, 2048, 4096]);
+/** Aggregate decoded-texture budgets in MiB accepted by custom mode. `auto` follows the device profile. */
+export const TEXTURE_MEMORY_BUDGETS = Object.freeze(['auto', 512, 1024, 2048, 4096]);
 
 /** Maximum texture edge in pixels. `auto` follows the device, zero keeps the original texture size. */
 export const TEXTURE_RESOLUTION_LIMITS = Object.freeze(['auto', 0, 8192, 4096, 2048, 1024]);
