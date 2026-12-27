@@ -1,6 +1,6 @@
 {
   "name": "dsh-3d-viewer",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Preview 3D models and textures from the session workspace in DSH's right sidebar. Supported formats include FBX, OBJ, glTF, GLB, DAE, and STL models, plus PNG, JPEG, TGA, EXR, and HDR textures.",
   "keywords": [
     "dsh",
@@ -38,42 +38,44 @@
     "url": "https://github.com/ybniaobu/dsh-3d-viewer/issues"
   },
   "type": "module",
-  "icon": "./icon.svg",
+  "icon": "./assets/icon.svg",
   "exports": {
-    ".": "./index.js",
+    ".": "./config/index.js",
     "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
+    "./icon": "./assets/icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "dist/client.js",
     "dist/client.*.js",
-    "index.js",
-    "cordis.patch.yml",
+    "config/index.js",
+    "config/plugin-options.js",
+    "config/cordis.patch.yml",
     "locale/*.json",
     "README.md",
     "README.zh.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "icon.svg",
+    "assets/icon.svg",
     "assets/hdri"
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./config/cordis.patch.yml"
     },
     "client": {
       "platform": "web",
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview"
+        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node scripts/build.mjs",
     "test": "node tests/run.mjs"
   },
   "devDependencies": {
@@ -84,7 +86,10 @@
     "three": "^0.187.0"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.4.0-rc.1"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.21.0"
+  }
 }

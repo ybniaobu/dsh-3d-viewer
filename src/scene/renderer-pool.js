@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping,
+  NoToneMapping,
   PCFShadowMap,
   SRGBColorSpace,
   WebGLRenderer,
@@ -11,11 +11,14 @@ const MAX_IDLE_RENDERERS = 2;
 /**
  * @returns {WebGLRenderer} Configured but unsized renderer.
  */
-export function createViewerRenderer() {
+function createViewerRenderer() {
   try {
     return new WebGLRenderer({
       alpha: true,
-      antialias: true,
+      // Scene MSAA comes from the EffectComposer target. The default
+      // framebuffer receives the direct ground pass and the final output
+      // overlay, so its own multisampling is unnecessary.
+      antialias: false,
       powerPreference: 'high-performance',
       reversedDepthBuffer: true,
     });
@@ -33,7 +36,8 @@ export function createViewerRenderer() {
  */
 export function configureViewerRenderer(renderer) {
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping;
+  // Tone mapping happens once in the post-processing output pass.
+  renderer.toneMapping = NoToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;

@@ -1,20 +1,32 @@
 import * as React from 'react';
+import { toBytes } from '../../core/bytes.js';
 import { isGlbAddress, normalizeFormat } from '../../core/formats.js';
-import { MAX_MODEL_BYTES, MODEL_LOAD_TIMEOUT_MS, formatBytesLimit } from '../../core/limits.js';
+import {
+  MODEL_LOAD_TIMEOUT_MS,
+  formatBytesLimit,
+  resolveMemoryBudgetProfile,
+} from '../../core/limits.js';
 import { ViewerError } from '../../scene/viewer-error.js';
-import { en } from '../dictionaries/en.js';
-import { DEFAULT_SETTINGS } from '../options.js';
+import { fallbackTranslate } from '../primitives.js';
 import { ViewerSurface } from './viewer-surface.js';
-import { loadViewerRuntime } from '../viewer-runtime.js';
-import { loadViewerPreferences, saveViewerPreferences } from '../viewer-preferences.js';
+import { loadViewerRuntime } from '../lazy.js';
+import { initialViewerSettings, persistViewerPreferences } from '../viewer-preferences.js';
+import {
+  modelViewCreationKey,
+  normalizePluginSettings,
+  resolveRenderEffects,
+} from '../../plugin-settings.js';
+import { usePluginSettings, useViewerLocale } from '../hooks.js';
+import {
+  disposeRetainedModelView,
+  modelViewCacheKey,
+  peekRetainedModelView,
+  retainModelView,
+  resumeModelViewRetention,
+  takeRetainedModelView,
+} from './model-view-cache.js';
 
 const h = React.createElement;
-
-function fallbackTranslate(key, params) {
-  const template = en[key] ?? key;
-  if (params === undefined) return template;
-  return template.replace(/\{(\w+)\}/g, (_match, name) => String(params[name] ?? ''));
-}
 
 function loadingState() {
   return { status: 'loading', failure: null, stats: null, clips: [] };
@@ -22,6 +34,29 @@ function loadingState() {
 
 const VIEWER_ERROR_CODES = new Set(['webgl', 'context', 'scene', 'parse', 'timeout']);
 const MAX_CONTEXT_LOSS_RETRIES = 2;
+const directContentIds = new WeakMap();
+let nextDirectContentId = 0;
+
+/**
+ * Give direct bytes/text content an identity that survives remounts while
+ * changing whenever the caller supplies a different data object or text.
+ *
+ * @param {unknown} data Direct document content.
+ * @returns {string} Stable content identity.
+ */
+function directContentCacheKey(data) {
+  if (typeof data === 'string') return `text:${data}`;
+  if (data !== null && (typeof data === 'object' || typeof data === 'function')) {
+    let id = directContentIds.get(data);
+    if (id === undefined) {
+      nextDirectContentId += 1;
+      id = nextDirectContentId;
+      directContentIds.set(data, id);
+    }
+    return `object:${id}`;
+  }
+  return data === undefined ? '' : `${typeof data}:${String(data)}`;
+}
 
 /**
  * Scene and UI are separate bundles, so each has its own ViewerError class.
@@ -53,16 +88,11 @@ function errorState(error) {
 }
 
 function byteLengthOf(data) {
-  if (typeof data === 'string') {
-    try {
-      return new TextEncoder().encode(data).byteLength;
-    } catch {
-      return data.length;
-    }
+  try {
+    return toBytes(data).byteLength;
+  } catch {
+    return typeof data === 'string' ? data.length : null;
   }
-  if (data instanceof ArrayBuffer) return data.byteLength;
-  if (ArrayBuffer.isView(data)) return data.byteLength;
-  return null;
 }
 
 /**
@@ -73,7 +103,8 @@ function hasFiniteBounds(stats) {
   if (stats === null || stats === undefined || stats.box?.isEmpty?.() === true) return false;
   const { center, size, maxDimension } = stats;
   if (!Number.isFinite(maxDimension)) return false;
-  return [center?.x, center?.y, center?.z, size?.x, size?.y, size?.z].every(Number.isFinite);
+  return Number.isFinite(center?.x) && Number.isFinite(center?.y) && Number.isFinite(center?.z)
+    && Number.isFinite(size?.x) && Number.isFinite(size?.y) && Number.isFinite(size?.z);
 }
 
 /**
@@ -103,6 +134,11 @@ function applyViewSettings(view, settings) {
  *   loadBytes?: (address: string, signal: AbortSignal) => Promise<object>,
  *   resourceAddress?: string,
  *   readWorkspaceFile?: Function,
+ *   getPluginSettings?: () => object,
+ *   subscribePluginSettings?: (listener: () => void) => () => void,
+ *   getLocale?: () => string | undefined,
+ *   subscribeLocale?: (listener: () => void) => () => void,
+ *   useTabInfo?: () => { tab?: { id?: string, signal?: AbortSignal } } | null,
  *   t?: (key: string, params?: Record<string, unknown>) => string,
  *   fallbackT?: (key: string, params?: Record<string, unknown>) => string,
  * }} props Model format, document content, workspace reader, and translator.
@@ -111,63 +147,180 @@ function ModelViewer(props) {
   const format = normalizeFormat(props.format);
   const glb = format === 'gltf' && isGlbAddress(props.resourceAddress);
   const content = props.content;
+  const pluginSettingsSource = typeof props.getPluginSettings === 'function'
+    ? props.getPluginSettings
+    : null;
   const renderer = content !== undefined && content !== null && content.kind === 'renderer'
     ? content
     : null;
   const t = props.t ?? props.fallbackT ?? fallbackTranslate;
+  useViewerLocale(props.getLocale, props.subscribeLocale);
+  const livePluginSettings = usePluginSettings(
+    props.getPluginSettings,
+    props.subscribePluginSettings,
+  );
   const data = content !== undefined && content !== null
     && (content.kind === 'bytes' || content.kind === 'text')
     ? content.data
     : null;
+  const directContentKey = data === null ? '' : directContentCacheKey(data);
+  const tabInfo = typeof props.useTabInfo === 'function' ? props.useTabInfo() : null;
+  const tab = tabInfo?.tab;
+  const tabId = typeof tab?.id === 'string' ? tab.id : undefined;
+  const tabSignal = tab?.signal;
+  const contentRevision = content?.revision ?? null;
+  const cacheKey = modelViewCacheKey({
+    tabId,
+    format,
+    address: typeof props.resourceAddress === 'string' ? props.resourceAddress : null,
+    revision: contentRevision,
+    contentKey: directContentKey,
+  });
+  const creationKey = modelViewCreationKey(livePluginSettings);
+  const [initialCached] = React.useState(() => {
+    const cached = peekRetainedModelView(cacheKey, tabSignal);
+    return cached?.creationKey === creationKey ? cached : null;
+  });
+  const initialReady = initialCached !== null
+    && typeof initialCached.view?.attachHost === 'function'
+    ? initialCached
+    : null;
 
-  const [runtime, setRuntime] = React.useState(loadingState);
-  const [settings, setSettings] = React.useState(() => ({
-    ...DEFAULT_SETTINGS,
-    ...loadViewerPreferences(),
-  }));
+  const [runtime, setRuntime] = React.useState(() => initialReady === null
+    ? loadingState()
+    : {
+      status: 'ready',
+      failure: null,
+      stats: initialReady.stats,
+      clips: initialReady.view.animations,
+      fileSize: initialReady.fileSize,
+    });
+  const [settings, setSettings] = React.useState(() => initialReady === null
+    ? initialViewerSettings(livePluginSettings)
+    : { ...initialReady.settings });
   const [attempt, setAttempt] = React.useState(0);
   const [environmentFailure, setEnvironmentFailure] = React.useState(null);
   const hostRef = React.useRef(null);
   const viewRef = React.useRef(null);
+  const activeCacheKeyRef = React.useRef(cacheKey);
+  const activeCreationKeyRef = React.useRef(creationKey);
+  const skipSettingsEffectRef = React.useRef(false);
   const contextLossRetriesRef = React.useRef(0);
   const tRef = React.useRef(t);
   const settingsRef = React.useRef(settings);
   const readerRef = React.useRef(typeof props.readWorkspaceFile === 'function' ? props.readWorkspaceFile : null);
   const loadBytesRef = React.useRef(typeof props.loadBytes === 'function' ? props.loadBytes : null);
   const addressRef = React.useRef(typeof props.resourceAddress === 'string' ? props.resourceAddress : null);
+  const pluginSettingsRef = React.useRef(pluginSettingsSource);
 
   tRef.current = t;
   settingsRef.current = settings;
   readerRef.current = typeof props.readWorkspaceFile === 'function' ? props.readWorkspaceFile : null;
   loadBytesRef.current = typeof props.loadBytes === 'function' ? props.loadBytes : null;
   addressRef.current = typeof props.resourceAddress === 'string' ? props.resourceAddress : null;
+  pluginSettingsRef.current = typeof props.getPluginSettings === 'function'
+    ? props.getPluginSettings
+    : null;
   const rendererRef = React.useRef(renderer);
   rendererRef.current = renderer;
+  activeCacheKeyRef.current = cacheKey;
+  activeCreationKeyRef.current = creationKey;
 
   React.useEffect(() => {
     contextLossRetriesRef.current = 0;
     setEnvironmentFailure(null);
-  }, [data, format, renderer?.revision]);
+  }, [data, format, contentRevision]);
 
   React.useEffect(() => {
     const host = hostRef.current;
     if (host === null) return undefined;
+    resumeModelViewRetention();
+
+    const cached = cacheKey === null ? null : takeRetainedModelView(cacheKey, tabSignal);
+    if (cached !== null) {
+      if (cached.creationKey === creationKey && cached.view.attachHost(host)) {
+        let retainable = true;
+        const lifecycle = cached.lifecycle ?? { current: null };
+        lifecycle.current = {
+          onEnvironmentApplied: (id) => {
+            if (settingsRef.current.environment === id) setEnvironmentFailure(null);
+          },
+          onEnvironmentError: (id) => {
+            if (settingsRef.current.environment === id) setEnvironmentFailure(id);
+          },
+          onContextLost: () => {
+            retainable = false;
+            if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
+              setRuntime(errorState(new ViewerError('context', tRef.current('webglContextLost'))));
+              return;
+            }
+            contextLossRetriesRef.current += 1;
+            setEnvironmentFailure(null);
+            setRuntime(loadingState());
+            setAttempt((value) => value + 1);
+          },
+        };
+        const cachedSettings = cached.settings ?? settingsRef.current;
+        settingsRef.current = cachedSettings;
+        skipSettingsEffectRef.current = true;
+        setSettings(cachedSettings);
+        applyViewSettings(cached.view, cachedSettings);
+        cached.view.setRenderEffects?.(
+          resolveRenderEffects(normalizePluginSettings(pluginSettingsRef.current?.())),
+        );
+        viewRef.current = cached.view;
+        setRuntime({
+          status: 'ready',
+          failure: null,
+          stats: cached.stats,
+          clips: cached.view.animations,
+          fileSize: cached.fileSize,
+        });
+        cached.view.paint();
+        return () => {
+          if (viewRef.current === cached.view) viewRef.current = null;
+          lifecycle.current = null;
+          cached.view.detachHost?.();
+          if (retainable && activeCacheKeyRef.current === cacheKey) {
+            retainModelView(cacheKey, {
+              view: cached.view,
+              assets: cached.assets,
+              settings: settingsRef.current,
+              stats: cached.stats,
+              fileSize: cached.fileSize,
+              creationKey,
+              signal: tabSignal,
+              lifecycle,
+            });
+          } else {
+            disposeRetainedModelView({ view: cached.view, assets: cached.assets });
+          }
+        };
+      }
+      disposeRetainedModelView(cached);
+    }
 
     let disposed = false;
     let model = null;
     let view = null;
     let assets = null;
     let runtime = null;
+    const viewLifecycle = { current: null };
+    let cacheable = false;
+    let loadedStats = null;
+    let loadedFileSize = null;
     let watchdog = 0;
     const startedAt = performance.now();
     const timeoutSeconds = Math.round(MODEL_LOAD_TIMEOUT_MS / 1000);
     const controller = new AbortController();
     const runtimePromise = loadViewerRuntime();
+    const memory = resolveMemoryBudgetProfile(pluginSettingsRef.current?.());
 
     // Start the format chunk and the HDRI fetch as soon as the shared runtime
     // is available, while the root file is still being read.
     void runtimePromise.then((api) => {
       if (disposed) return;
+      api.configureTextureWorkerCount?.(memory.textureWorkers);
       api.preloadModelFormat(format);
       api.prefetchEnvironment(settingsRef.current.environment);
     }).catch(() => {});
@@ -194,6 +347,28 @@ function ModelViewer(props) {
       }
     };
 
+    const settleFailure = (error) => {
+      rendererRef.current?.failed?.(error);
+      release();
+      host.replaceChildren();
+      viewRef.current = null;
+      setRuntime(errorState(error));
+    };
+
+    const fail = (error) => {
+      if (disposed) return;
+      disposed = true;
+      controller.abort();
+      stopWatchdog();
+      settleFailure(error);
+    };
+
+    const ensureActive = () => {
+      if (!disposed) return true;
+      release();
+      return false;
+    };
+
     const timeoutError = () => {
       const error = new ViewerError(
         'timeout',
@@ -211,15 +386,7 @@ function ModelViewer(props) {
 
     const failForTimeout = () => {
       if (disposed) return;
-      disposed = true;
-      controller.abort();
-      stopWatchdog();
-      const error = timeoutError();
-      rendererRef.current?.failed?.(error);
-      release();
-      host.replaceChildren();
-      viewRef.current = null;
-      setRuntime(errorState(error));
+      fail(timeoutError());
     };
 
     watchdog = setTimeout(failForTimeout, MODEL_LOAD_TIMEOUT_MS);
@@ -242,7 +409,10 @@ function ModelViewer(props) {
               throw new ViewerError('parse', 'The preview supplied no binary model content.');
             }
 
-            const result = await loadBytes(address, controller.signal);
+            const result = await loadBytes(address, controller.signal, {
+              maxBytes: memory.modelFileBytes,
+              cacheBytes: memory.documentCacheBytes,
+            });
             if (disposed || controller.signal.aborted) return;
             if (result?.ok !== true) {
               throw new ViewerError('parse', result?.error?.message ?? 'The model file could not be read.');
@@ -261,10 +431,10 @@ function ModelViewer(props) {
           }
 
           bytesSize = byteLengthOf(bytes);
-          if (bytesSize !== null && bytesSize > MAX_MODEL_BYTES) {
+          if (bytesSize !== null && bytesSize > memory.modelFileBytes) {
             throw new ViewerError(
               'parse',
-              `The model is ${formatBytesLimit(bytesSize)}; the preview limit is ${formatBytesLimit(MAX_MODEL_BYTES)}.`,
+              `The model is ${formatBytesLimit(bytesSize)}; the preview limit is ${formatBytesLimit(memory.modelFileBytes)}.`,
             );
           }
 
@@ -276,6 +446,8 @@ function ModelViewer(props) {
             resourceAddress: addressRef.current ?? undefined,
             readWorkspaceFile: readerRef.current ?? undefined,
             signal: controller.signal,
+            textureMemoryBytes: memory.textureMemoryBytes,
+            textureMaxDimension: memory.textureMaxDimension,
           });
         } catch (error) {
           if (disposed || controller.signal.aborted) return;
@@ -315,15 +487,15 @@ function ModelViewer(props) {
         }
 
         const current = settingsRef.current;
+        const pluginSettings = normalizePluginSettings(pluginSettingsRef.current?.());
+        const renderEffects = resolveRenderEffects(pluginSettings);
         let textureDirty = false;
-        assets?.onTextureLoad(() => {
+        assets?.onTextureLoad?.(() => {
           if (disposed) return;
           textureDirty = true;
           view?.invalidate();
         });
-        view = runtime.createSceneView(host, model, nextStats, {
-          ariaLabel: tRef.current('canvasLabel'),
-          environment: current.environment,
+        viewLifecycle.current = {
           onEnvironmentApplied: (id) => {
             if (!disposed && settingsRef.current.environment === id) {
               setEnvironmentFailure(null);
@@ -336,16 +508,9 @@ function ModelViewer(props) {
           },
           onContextLost: () => {
             if (disposed) return;
+            cacheable = false;
             if (contextLossRetriesRef.current >= MAX_CONTEXT_LOSS_RETRIES) {
-              const error = new ViewerError('context', tRef.current('webglContextLost'));
-              disposed = true;
-              controller.abort();
-              stopWatchdog();
-              rendererRef.current?.failed?.(error);
-              release();
-              host.replaceChildren();
-              viewRef.current = null;
-              setRuntime(errorState(error));
+              fail(new ViewerError('context', tRef.current('webglContextLost')));
               return;
             }
             contextLossRetriesRef.current += 1;
@@ -359,6 +524,21 @@ function ModelViewer(props) {
             setRuntime(loadingState());
             setAttempt((value) => value + 1);
           },
+        };
+        view = runtime.createSceneView(host, model, nextStats, {
+          ariaLabel: tRef.current('canvasLabel'),
+          environment: current.environment,
+          renderQuality: pluginSettings.renderQuality,
+          msaaSamples: pluginSettings.msaaSamples,
+          shadowMapSize: pluginSettings.shadowMapSize,
+          toneMapping: renderEffects.toneMapping,
+          exposure: renderEffects.exposure,
+          ssao: renderEffects.ssao,
+          textureMemoryBytes: memory.textureMemoryBytes,
+          textureMaxDimension: memory.textureMaxDimension,
+          onEnvironmentApplied: (id) => viewLifecycle.current?.onEnvironmentApplied?.(id),
+          onEnvironmentError: (id) => viewLifecycle.current?.onEnvironmentError?.(id),
+          onContextLost: () => viewLifecycle.current?.onContextLost?.(),
         });
         // The view owns the model from here on; disposing the view disposes it.
         model = null;
@@ -366,10 +546,7 @@ function ModelViewer(props) {
         if (textureDirty) view.invalidate();
         applyViewSettings(view, current);
 
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         // Wait for the IBL before the first visible frame. The environment is
         // the dominant light source for PBR materials; painting before it
@@ -378,27 +555,28 @@ function ModelViewer(props) {
         await view.environmentReady;
         assertWithinDeadline();
 
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         await view.warmup();
         assertWithinDeadline();
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
+        // Settings may change while the environment or shaders are still
+        // loading, when viewRef is not published yet. Apply the latest effects
+        // before the first visible frame so those changes are not skipped.
+        view.setRenderEffects?.(
+          resolveRenderEffects(normalizePluginSettings(pluginSettingsRef.current?.())),
+        );
+        assertWithinDeadline();
         // Paint the first visible frame from warm programs, with IBL in place.
         view.paint();
 
-        if (disposed) {
-          release();
-          return;
-        }
+        if (!ensureActive()) return;
 
         viewRef.current = view;
+        loadedStats = nextStats;
+        loadedFileSize = bytesSize;
+        cacheable = true;
         stopWatchdog();
         setRuntime({
           status: 'ready',
@@ -411,14 +589,10 @@ function ModelViewer(props) {
         if (disposed || controller.signal.aborted) return;
 
         stopWatchdog();
-        rendererRef.current?.failed?.(error);
-        release();
         // createSceneView appends its canvas before it can fail; never leave a
         // half-initialized stage behind. A superseded effect must not clear the
         // replacement viewer's canvas (its cleanup already ran).
-        host.replaceChildren();
-        viewRef.current = null;
-        setRuntime(errorState(error));
+        settleFailure(error);
       }
     };
 
@@ -431,20 +605,51 @@ function ModelViewer(props) {
       disposed = true;
       controller.abort();
       stopWatchdog();
+      if (view !== null
+        && cacheable
+        && cacheKey !== null
+        && activeCacheKeyRef.current === cacheKey
+        && activeCreationKeyRef.current === creationKey) {
+        const retainedView = view;
+        const retainedAssets = assets;
+        viewLifecycle.current = null;
+        retainedView.detachHost?.();
+        view = null;
+        assets = null;
+        if (viewRef.current === retainedView) viewRef.current = null;
+        retainModelView(cacheKey, {
+          view: retainedView,
+          assets: retainedAssets,
+          settings: settingsRef.current,
+          stats: loadedStats,
+          fileSize: loadedFileSize,
+          creationKey,
+          signal: tabSignal,
+          lifecycle: viewLifecycle,
+        });
+        return;
+      }
+      viewLifecycle.current = null;
       release();
     };
-  }, [data, attempt, format, renderer?.revision]);
+  }, [data, attempt, format, contentRevision, cacheKey, tabSignal, creationKey]);
 
   React.useEffect(() => {
     const view = viewRef.current;
-    if (view !== null) applyViewSettings(view, settings);
+    if (view !== null) view.setRenderEffects?.(resolveRenderEffects(livePluginSettings));
+  }, [livePluginSettings]);
+
+  React.useEffect(() => {
+    const view = viewRef.current;
+    if (view !== null && !skipSettingsEffectRef.current) applyViewSettings(view, settings);
+    skipSettingsEffectRef.current = false;
   }, [settings]);
 
   const updateSettings = (patch) => {
     if (patch.environment !== undefined) setEnvironmentFailure(null);
     setSettings((previous) => {
       const next = { ...previous, ...patch };
-      saveViewerPreferences(next);
+      persistViewerPreferences(pluginSettingsRef.current?.(), next);
       return next;
     });
   };
@@ -459,6 +664,7 @@ function ModelViewer(props) {
   return h(ViewerSurface, {
     format,
     glb,
+    appearanceTheme: livePluginSettings.appearanceTheme,
     t,
     view: viewRef.current,
     settings,
@@ -487,16 +693,16 @@ function createViewer(format) {
 export const FbxViewer = createViewer('fbx');
 
 /** OBJ document body. */
-export const ObjViewer = createViewer('obj');
+const ObjViewer = createViewer('obj');
 
 /** glTF / GLB document body. */
-export const GltfViewer = createViewer('gltf');
+const GltfViewer = createViewer('gltf');
 
 /** STL document body. */
-export const StlViewer = createViewer('stl');
+const StlViewer = createViewer('stl');
 
 /** COLLADA document body. */
-export const DaeViewer = createViewer('dae');
+const DaeViewer = createViewer('dae');
 
 /** Slot bodies keyed by the format registry id. */
 export const VIEWER_COMPONENTS = Object.freeze({

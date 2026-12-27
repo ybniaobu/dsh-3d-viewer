@@ -42,6 +42,9 @@ void main() {
 let sharedPreview = null;
 let sharedReleaseTimer = 0;
 const SHARED_RELEASE_DELAY_MS = 30_000;
+const RGBA32F = Object.freeze({ internalFormat: 0x8814, format: 0x1908, type: 0x1406 });
+const RGBA8 = Object.freeze({ internalFormat: 0x8058, format: 0x1908, type: 0x1401 });
+const RGBA16F = Object.freeze({ internalFormat: 0x881A, format: 0x1908, type: 0x140B });
 
 /**
  * @param {WebGL2RenderingContext} gl WebGL context.
@@ -90,12 +93,12 @@ function createProgram(gl) {
  */
 function textureFormat(texture) {
   if (texture.type === FloatType) {
-    return { internalFormat: 0x8814, format: 0x1908, type: 0x1406 }; // RGBA32F, RGBA, FLOAT
+    return RGBA32F;
   }
   if (texture.type === UnsignedByteType) {
-    return { internalFormat: 0x8058, format: 0x1908, type: 0x1401 }; // RGBA8, RGBA, UNSIGNED_BYTE
+    return RGBA8;
   }
-  return { internalFormat: 0x881A, format: 0x1908, type: 0x140B }; // RGBA16F, RGBA, HALF_FLOAT
+  return RGBA16F;
 }
 
 /**

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { AnimationBar } from './animation-bar.js';
+import { AxisGizmo } from '../chrome/axis-gizmo.js';
 import {
-  AxisGizmo,
   Badge,
   Hint,
   StatsPanel,
@@ -25,6 +25,7 @@ const h = React.createElement;
  *   t: (key: string, params?: Record<string, unknown>) => string,
  *   view: object | null,
  *   settings: { grid: boolean, autoRotate: boolean, wireframe: boolean, material: string, environment: string },
+ *   appearanceTheme?: 'follow' | 'light' | 'dark',
  *   environmentFailure?: string | null,
  *   runtime: { status: string, failure: object | null, stats: object | null, clips: Array<{ name: string, duration: number }>, fileSize?: number | null },
  *   hostRef: { current: HTMLElement | null },
@@ -38,6 +39,7 @@ export function ViewerSurface({
   t,
   view,
   settings,
+  appearanceTheme = 'follow',
   environmentFailure = null,
   runtime,
   hostRef,
@@ -47,7 +49,12 @@ export function ViewerSurface({
   const ready = runtime.status === 'ready' && view !== null;
   const stats = runtime.stats;
 
-  return h('div', { className: 'dsh3dv-root', 'data-dsh3d-viewer': '', 'data-dsh3d-format': format },
+  return h('div', {
+    className: 'dsh3dv-root',
+    'data-dsh3d-viewer': '',
+    'data-dsh3d-format': format,
+    'data-dsh3d-appearance': appearanceTheme,
+  },
     h('div', { className: 'dsh3dv-stage', ref: hostRef, 'data-dsh3d-stage': '' }),
     h('div', { className: 'dsh3dv-top' },
       h(Badge, { t, format, glb }),

@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { disposeObject, validateModelTextures } from '../core/model.js';
+import { disposeObject, limitModelTextureResolution, validateModelTextures } from '../core/model.js';
 import { createAnimationController } from './animation.js';
 import {
   enableReversedDepth,
@@ -10,11 +10,11 @@ import {
   updateClipPlanes,
 } from './camera.js';
 import { DEFAULT_ENVIRONMENT, createEnvironment, normalizeEnvironmentId } from './environment.js';
-import { createGround } from './ground.js';
+import { GROUND_LAYER, createGround } from './ground.js';
 import { createLighting } from './lighting.js';
 import { createMaterialController } from './materials.js';
 import { createPostProcessing } from './postprocessing.js';
-import { detectQualityProfile, pixelRatioFor } from './quality.js';
+import { pixelRatioFor, resolveQualityProfile } from './quality.js';
 import { createRenderLoop } from './render-loop.js';
 import {
   configureViewerRenderer,
@@ -55,6 +55,14 @@ const CAMERA_VIEWS = Object.freeze({
  * @param {{
  *   ariaLabel?: string,
  *   environment?: string,
+ *   renderQuality?: 'auto' | 'high' | 'balanced' | 'low' | 'custom',
+ *   msaaSamples?: number,
+ *   shadowMapSize?: number,
+ *   toneMapping?: 'aces' | 'neutral' | 'agx' | 'reinhard',
+ *   exposure?: number,
+ *   ssao?: 'auto' | 'off' | 'low' | 'medium' | 'high',
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
  *   onContextLost?: () => void,
  *   onEnvironmentApplied?: (id: string) => void,
  *   onEnvironmentError?: (id: string, error: unknown) => void,
@@ -79,6 +87,9 @@ const CAMERA_VIEWS = Object.freeze({
  *   invalidate: () => void,
  *   paint: () => void,
  *   warmup: () => Promise<void>,
+ *   attachHost: (host: HTMLElement) => boolean,
+ *   detachHost: () => void,
+ *   setRenderEffects: (effects: { toneMapping?: string, exposure?: number, ssao?: string }) => boolean,
  *   environmentReady: Promise<void>,
  *   dispose: () => void,
  * }} View controls.
@@ -93,10 +104,17 @@ export function createSceneView(host, object, stats, options = {}) {
     throw new ViewerError('scene', 'The model has no finite bounds.');
   }
 
+  let currentHost = host;
+
   const poolEntry = rendererPool.acquire();
   const renderer = poolEntry.renderer;
   try {
-    validateModelTextures(object, renderer.capabilities.maxTextureSize);
+    limitModelTextureResolution(object, options.textureMaxDimension ?? 0);
+    validateModelTextures(
+      object,
+      renderer.capabilities.maxTextureSize,
+      options.textureMemoryBytes,
+    );
   } catch (error) {
     rendererPool.release(poolEntry);
     throw error;
@@ -117,12 +135,20 @@ export function createSceneView(host, object, stats, options = {}) {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', options.ariaLabel ?? '3D model');
   canvas.style.touchAction = 'none';
-  host.appendChild(canvas);
+  currentHost.appendChild(canvas);
   cleanups.push(() => canvas.remove());
 
-  const initialWidth = Math.max(host.clientWidth, 1);
-  const initialHeight = Math.max(host.clientHeight, 1);
-  const quality = detectQualityProfile();
+  const initialWidth = Math.max(currentHost.clientWidth, 1);
+  const initialHeight = Math.max(currentHost.clientHeight, 1);
+  const quality = resolveQualityProfile(options);
+  const maxTextureSize = Number.isFinite(renderer.capabilities.maxTextureSize)
+    ? renderer.capabilities.maxTextureSize
+    : quality.shadowMapSize;
+  const shadowMapSize = quality.shadowMapSize > 0
+    ? Math.min(quality.shadowMapSize, maxTextureSize)
+    : 0;
+  const shadowsEnabled = shadowMapSize > 0;
+  renderer.shadowMap.enabled = shadowsEnabled;
   const initialPixelRatio = pixelRatioFor(
     quality,
     initialWidth,
@@ -148,7 +174,7 @@ export function createSceneView(host, object, stats, options = {}) {
     scene,
     center: stats.center,
     maxDimension,
-    shadowMapSize: quality.shadowMapSize,
+    shadowMapSize,
   });
   cleanups.push(() => lighting.dispose());
   scene.add(object);
@@ -166,40 +192,37 @@ export function createSceneView(host, object, stats, options = {}) {
     ),
   });
   cleanups.push(() => ground.dispose());
-  const stopTheme = followViewportTone(
-    host.closest?.('.dsh3dv-root') ?? host,
-    host,
-    (tone) => {
-      const dark = tone === 'dark';
-      materials.setWireframeColor(dark ? 0xcfd3d6 : 0x4d5561);
-      ground.setFogColor(dark ? 0x000000 : 0xffffff);
-      loop?.invalidate();
-    },
+  ground.setShadowVisible(shadowsEnabled);
+  const handleTone = (tone) => {
+    const dark = tone === 'dark';
+    materials.setWireframeColor(dark ? 0xcfd3d6 : 0x4d5561);
+    ground.setFogColor(dark ? 0x000000 : 0xffffff);
+    loop?.invalidate();
+  };
+  let stopTheme = followViewportTone(
+    currentHost.closest?.('.dsh3dv-root') ?? currentHost,
+    currentHost,
+    handleTone,
   );
-  cleanups.push(stopTheme);
+  cleanups.push(() => stopTheme());
 
   const animationListeners = new Set();
   const cameraListeners = new Set();
   const cameraState = { x: 0, y: 0, z: 0, w: 1 };
   let animationTickState = null;
-  const notifyAnimationListener = (listener) => {
-    try {
-      listener(animationTickState);
-    } catch (error) {
-      console.error('[dsh-3d-viewer] Animation listener failed.', error);
-    }
-  };
-  const notifyCameraListener = (listener) => {
-    try {
-      listener(cameraState);
-    } catch (error) {
-      console.error('[dsh-3d-viewer] Camera listener failed.', error);
+  const notifyListeners = (listeners, state, label) => {
+    for (const listener of listeners) {
+      try {
+        listener(state);
+      } catch (error) {
+        console.error(`[dsh-3d-viewer] ${label} listener failed.`, error);
+      }
     }
   };
   const animation = createAnimationController(object, {
     onTick(state) {
       animationTickState = state;
-      animationListeners.forEach(notifyAnimationListener);
+      notifyListeners(animationListeners, state, 'Animation');
     },
   });
   cleanups.push(() => animation.dispose());
@@ -211,7 +234,11 @@ export function createSceneView(host, object, stats, options = {}) {
     width: initialWidth,
     height: initialHeight,
     pixelRatio: initialPixelRatio,
+    modelSize: maxDimension,
     samples: quality.samples,
+    toneMapping: options.toneMapping,
+    exposure: options.exposure,
+    ssao: options.ssao,
   });
   cleanups.push(() => post.dispose());
 
@@ -239,9 +266,9 @@ export function createSceneView(host, object, stats, options = {}) {
   let renderEnabled = false;
   let onScreen = true;
   let cameraFrame = 0;
-  let lastWidth = 0;
-  let lastHeight = 0;
-  let lastPixelRatio = 0;
+  let lastWidth = initialWidth;
+  let lastHeight = initialHeight;
+  let lastPixelRatio = initialPixelRatio;
   let resizeObserver;
   let intersectionObserver;
 
@@ -269,7 +296,7 @@ export function createSceneView(host, object, stats, options = {}) {
     cameraState.y = quaternion.y;
     cameraState.z = quaternion.z;
     cameraState.w = quaternion.w;
-    cameraListeners.forEach(notifyCameraListener);
+    notifyListeners(cameraListeners, cameraState, 'Camera');
   }
 
   function scheduleCamera() {
@@ -282,6 +309,28 @@ export function createSceneView(host, object, stats, options = {}) {
     if (!disposed) emitCamera();
   }
 
+  /**
+   * Draw unprocessed ground first, then let post-processing blend the processed
+   * model over it. The output pass uses premultiplied alpha and the renderer
+   * must not clear the canvas between the two draws.
+   */
+  function renderFrame(delta) {
+    renderer.setRenderTarget(null);
+    renderer.clear(true, true, true);
+    const layers = camera.layers.mask;
+    const autoClear = renderer.autoClear;
+    camera.layers.set(GROUND_LAYER);
+    renderer.autoClear = false;
+    try {
+      renderer.render(scene, camera);
+      camera.layers.mask = layers;
+      post.render(delta);
+    } finally {
+      camera.layers.mask = layers;
+      renderer.autoClear = autoClear;
+    }
+  }
+
   loop = createRenderLoop((delta, timestamp) => {
     // The loading surface owns the panel until the first explicit paint, once
     // the environment and compiled programs are ready. In particular, the
@@ -290,7 +339,7 @@ export function createSceneView(host, object, stats, options = {}) {
     animation.update(delta, timestamp);
     if (animation.isPlaying()) renderer.shadowMap.needsUpdate = true;
     if (autoRotate && !interacting) updateAutoRotate(timestamp);
-    post.render(delta);
+    renderFrame(delta);
   });
   cleanups.push(() => loop.dispose());
 
@@ -395,8 +444,8 @@ export function createSceneView(host, object, stats, options = {}) {
   function resize() {
     if (disposed) return;
 
-    const width = Math.max(host.clientWidth, 1);
-    const height = Math.max(host.clientHeight, 1);
+    const width = Math.max(currentHost.clientWidth, 1);
+    const height = Math.max(currentHost.clientHeight, 1);
     const pixelRatio = pixelRatioFor(
       quality,
       width,
@@ -499,7 +548,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   function setWireframe(enabled) {
     if (!materials.setWireframe(enabled)) return false;
-    ground.setShadowVisible(!materials.wireframe);
+    ground.setShadowVisible(shadowsEnabled && !materials.wireframe);
     renderer.shadowMap.needsUpdate = true;
     loop.invalidate();
     return true;
@@ -528,24 +577,22 @@ export function createSceneView(host, object, stats, options = {}) {
     }
   }
 
-  function subscribeAnimation(listener) {
+  function subscribe(listeners, listener, announce) {
     if (typeof listener !== 'function' || disposed) return () => {};
 
-    animationListeners.add(listener);
-    listener(animation.snapshot());
+    listeners.add(listener);
+    announce();
     return () => {
-      animationListeners.delete(listener);
+      listeners.delete(listener);
     };
   }
 
-  function subscribeCamera(listener) {
-    if (typeof listener !== 'function' || disposed) return () => {};
+  function subscribeAnimation(listener) {
+    return subscribe(animationListeners, listener, () => listener(animation.snapshot()));
+  }
 
-    cameraListeners.add(listener);
-    emitCamera();
-    return () => {
-      cameraListeners.delete(listener);
-    };
+  function subscribeCamera(listener) {
+    return subscribe(cameraListeners, listener, emitCamera);
   }
 
   function reset() {
@@ -565,13 +612,54 @@ export function createSceneView(host, object, stats, options = {}) {
     loop.invalidate();
   }
 
+  function setRenderEffects(effects) {
+    const changed = post.setRenderEffects(effects);
+    if (changed) loop.invalidate();
+    return changed;
+  }
+
+  function attachHost(nextHost) {
+    // A retained view whose context was lost while detached cannot paint
+    // again. Reject it so the caller can dispose it and build a fresh view.
+    if (disposed || contextLost || nextHost === null || nextHost === undefined) return false;
+    stopTheme();
+    if (canvas.parentElement !== nextHost) {
+      canvas.remove();
+      nextHost.appendChild(canvas);
+    }
+    currentHost = nextHost;
+    stopTheme = followViewportTone(
+      currentHost.closest?.('.dsh3dv-root') ?? currentHost,
+      currentHost,
+      handleTone,
+    );
+    resizeObserver?.disconnect();
+    resizeObserver?.observe(currentHost);
+    intersectionObserver?.disconnect();
+    intersectionObserver?.observe(currentHost);
+    resize();
+    onScreen = true;
+    onVisibilityChange();
+    loop.invalidate();
+    return true;
+  }
+
+  function detachHost() {
+    if (disposed) return;
+    stopTheme();
+    resizeObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    onScreen = false;
+    loop.setActive(false);
+  }
+
   function paint() {
     if (disposed || contextLost) return;
     renderEnabled = true;
     renderer.shadowMap.needsUpdate = true;
     animation.update(0, performance.now());
     animation.prewarm();
-    post.render(0);
+    renderFrame(0);
     canvas.style.visibility = 'visible';
   }
 
@@ -581,11 +669,10 @@ export function createSceneView(host, object, stats, options = {}) {
     // Compile the scene materials and the post-processing pass before the
     // first visible frame. compileAsync keeps the loading surface responsive
     // while the driver links programs; the post pass is one small program.
-    if (typeof renderer.compileAsync === 'function') {
-      await renderer.compileAsync(scene, camera);
+    const pending = post.compileScene();
+    if (pending !== null) {
+      await pending;
       if (disposed || contextLost) return;
-    } else {
-      renderer.compile(scene, camera);
     }
     post.warmup(renderer);
   }
@@ -597,6 +684,21 @@ export function createSceneView(host, object, stats, options = {}) {
     canvas.style.visibility = 'hidden';
     loop?.stop();
     options.onContextLost?.();
+  }
+
+  function detachView() {
+    resizeObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    controls.removeEventListener('change', onControlsChange);
+    controls.removeEventListener('start', onControlsStart);
+    controls.removeEventListener('end', onControlsEnd);
+    canvas.removeEventListener('keydown', onKeyDown);
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('webglcontextlost', handleContextLost);
+    animationListeners.clear();
+    cameraListeners.clear();
   }
 
   function dispose() {
@@ -611,18 +713,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
     loop.dispose();
     stopTheme();
-    resizeObserver?.disconnect();
-    intersectionObserver?.disconnect();
-    window.removeEventListener('resize', resize);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    controls.removeEventListener('change', onControlsChange);
-    controls.removeEventListener('start', onControlsStart);
-    controls.removeEventListener('end', onControlsEnd);
-    canvas.removeEventListener('keydown', onKeyDown);
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('webglcontextlost', handleContextLost);
-    animationListeners.clear();
-    cameraListeners.clear();
+    detachView();
 
     animation.dispose();
     materials.dispose();
@@ -642,18 +733,7 @@ export function createSceneView(host, object, stats, options = {}) {
   cleanups.push(() => {
     if (cameraFrame !== 0) cancelAnimationFrame(cameraFrame);
     clearEnvironmentTimer();
-    resizeObserver?.disconnect();
-    intersectionObserver?.disconnect();
-    window.removeEventListener('resize', resize);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    controls.removeEventListener('change', onControlsChange);
-    controls.removeEventListener('start', onControlsStart);
-    controls.removeEventListener('end', onControlsEnd);
-    canvas.removeEventListener('keydown', onKeyDown);
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('webglcontextlost', handleContextLost);
-    animationListeners.clear();
-    cameraListeners.clear();
+    detachView();
   });
 
   controls.addEventListener('change', onControlsChange);
@@ -667,7 +747,7 @@ export function createSceneView(host, object, stats, options = {}) {
 
   if (typeof ResizeObserver === 'function') {
     resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(host);
+    resizeObserver.observe(currentHost);
   }
 
   if (typeof IntersectionObserver === 'function') {
@@ -677,15 +757,13 @@ export function createSceneView(host, object, stats, options = {}) {
       onScreen = entry.isIntersecting;
       onVisibilityChange();
     }, { threshold: 0.01 });
-    intersectionObserver.observe(host);
+    intersectionObserver.observe(currentHost);
   }
 
-  resize();
   frameModel(camera, controls, stats, maxDimension);
   syncView();
   loop.setActive(onScreen && !document.hidden);
-  if (autoRotate || animation.isPlaying()) loop.start();
-  else loop.invalidate();
+  loop.invalidate();
 
   return {
     animations: animation.animations,
@@ -703,6 +781,9 @@ export function createSceneView(host, object, stats, options = {}) {
     setCameraView,
     reset,
     invalidate,
+    attachHost,
+    detachHost,
+    setRenderEffects,
     paint,
     warmup,
     environmentReady,

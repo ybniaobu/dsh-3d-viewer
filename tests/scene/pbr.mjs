@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { extractFbxMetalness, extractFbxRoughness } from '../../src/vendor/fbx-loader-pbr.js';
 import { MATERIAL_PRESETS, createMaterialController, toPbrMaterial } from '../../src/scene/materials.js';
-import { MATERIAL_OPTIONS } from '../../src/ui/options.js';
+import { MATERIAL_OPTIONS } from '../../src/ui/viewer-preferences.js';
 
 assert.deepEqual(
   MATERIAL_OPTIONS.map((option) => option.id).filter((id) => id !== 'original').sort(),

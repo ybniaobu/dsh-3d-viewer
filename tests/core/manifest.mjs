@@ -6,22 +6,37 @@ import { resolve } from 'node:path';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 
-// DSH resolves plugin metadata through the exported package.json and requires
-// the icon at the package root. Keep exactly one icon file there.
-assert.equal(pkg.icon, './icon.svg');
-assert.equal(pkg.exports['./icon'], './icon.svg');
+// DSH resolves plugin metadata through the exported package.json. The icon
+// path is relative to the manifest directory and must stay inside the package.
+assert.equal(pkg.icon, './assets/icon.svg');
+assert.equal(pkg.exports['./icon'], './assets/icon.svg');
 assert.equal(pkg.exports['./package.json'], './package.json');
-assert.ok(pkg.files.includes('icon.svg'), 'root icon.svg must be packaged');
+assert.equal(pkg.dsh?.bundle?.patch, './config/cordis.patch.yml');
+assert.ok(pkg.files.includes('config/cordis.patch.yml'), 'the bundle patch must be packaged');
+assert.ok(pkg.files.includes('assets/icon.svg'), 'plugin icon must be packaged');
 assert.ok(pkg.files.includes('LICENSE'), 'LICENSE must be packaged');
 assert.ok(pkg.files.includes('dist/client.*.js'), 'format loader chunks must be packaged');
 assert.ok(pkg.files.includes('THIRD_PARTY_NOTICES.md'), 'third-party notices must be packaged');
 // The Host route reads the HDRIs from the installed package, so they must ship.
 assert.ok(pkg.files.includes('assets/hdri'), 'HDRI files must be packaged for the host route');
+assert.ok(
+  pkg.files.includes('config/plugin-options.js'),
+  'Host Config options must be packaged',
+);
 // Source, build tooling, and generated data are build-time inputs only.
 assert.ok(!pkg.files.includes('src'), 'source is not needed at runtime');
 assert.ok(!pkg.files.includes('scripts'), 'build scripts are not needed at runtime');
 // DSH reads engines.dsh and blocks installation/activation below the range.
-assert.equal(pkg.engines?.dsh, '^0.3.0-rc.3', 'DSH Desktop compatibility must be declared');
+assert.equal(pkg.engines?.dsh, '^0.4.0-rc.1', 'DSH Desktop compatibility must be declared');
+assert.equal(
+  pkg.dependencies?.['@deepseek-ai/schemastery'],
+  '~3.21.0',
+  'the Host Config schema requires the DSH Schemastery runtime',
+);
+assert.ok(
+  pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-settings'),
+  'the settings page depends on the Client settings service',
+);
 for (const keyword of ['fbx', 'obj', 'gltf', 'glb', 'dae', 'stl', 'png', 'jpeg', 'tga', 'exr', 'hdr']) {
   assert.ok(pkg.keywords.includes(keyword), `keyword "${keyword}" must describe a supported format`);
 }

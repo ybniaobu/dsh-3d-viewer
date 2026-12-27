@@ -1,4 +1,5 @@
 import {
+  Cache,
   DataTexture,
   ImageLoader,
   Loader,
@@ -19,6 +20,7 @@ import {
   totalTextureBudget,
 } from '../../core/limits.js';
 import { decodeRasterPreview } from '../../core/raster.js';
+import { resizeTextureImage } from '../../core/texture-image.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
 import { textureFormatFromPath } from '../../core/texture-formats.js';
 import { readWithBasenameFallback, WHITE_PIXEL } from './read.js';
@@ -29,6 +31,39 @@ const IMAGE_LOADER = new ImageLoader(new LoadingManager());
 
 const MAX_PREPARE_CONCURRENCY = 4;
 const LOW_PREPARE_CONCURRENCY = 2;
+const SPECIALIZED_TEXTURE_FORMATS = new Set(['tga', 'exr', 'hdr']);
+
+/**
+ * Share texture source and decoded-byte accounting between loaders that belong
+ * to the same model. Exceeding the limit records one error and aborts the
+ * shared signal so every loader stops preparing further textures.
+ *
+ * @param {{ limit?: number }} [options] Aggregate byte limit.
+ * @returns {{
+ *   limit: number,
+ *   sourceBytes: number,
+ *   decodedBytes: number,
+ *   error: Error | null,
+ *   signal: AbortSignal,
+ *   fail: (error: Error) => void,
+ * }} Shared texture budget.
+ */
+export function createTextureLoadBudget({ limit = totalTextureBudget() } = {}) {
+  const controller = new AbortController();
+  const budget = {
+    limit,
+    sourceBytes: 0,
+    decodedBytes: 0,
+    error: null,
+    signal: controller.signal,
+    fail(error) {
+      if (budget.error !== null) return;
+      budget.error = error;
+      controller.abort();
+    },
+  };
+  return budget;
+}
 
 /**
  * Bound texture reads and decodes so a large model cannot start all of its
@@ -48,15 +83,6 @@ function prepareConcurrency(navigatorLike = globalThis.navigator) {
 }
 
 /**
- * @param {string} path Texture path.
- * @returns {'tga' | 'exr' | 'hdr' | null} Specialized decoder, if any.
- */
-function textureFormatOf(path) {
-  const format = textureFormatFromPath(path);
-  return format === 'tga' || format === 'exr' || format === 'hdr' ? format : null;
-}
-
-/**
  * Copy a decoded DataTexture's uploadable fields into the placeholder that is
  * already attached to a material.
  *
@@ -64,7 +90,7 @@ function textureFormatOf(path) {
  * @param {Texture} source Decoded texture.
  * @returns {void}
  */
-function adoptTexture(target, source, disposeSource = true) {
+function adoptTexture(target, source) {
   const hdr = source.userData?.dsh3dHdr === true;
   const placeholderColorSpace = target.colorSpace;
   target.image = source.image;
@@ -85,7 +111,6 @@ function adoptTexture(target, source, disposeSource = true) {
   target.anisotropy = source.anisotropy;
   target.userData = { ...source.userData };
   target.needsUpdate = true;
-  if (disposeSource) source.dispose();
 }
 
 /**
@@ -129,19 +154,6 @@ function loadImageElement(url, signal) {
 }
 
 /**
- * Load one image URL into a Texture placeholder.
- *
- * @param {Texture} texture Placeholder returned synchronously to Three.js.
- * @param {string} url Image URL.
- * @param {AbortSignal | undefined} signal Cancellation signal.
- * @returns {Promise<void>} Resolves when the image is assigned.
- */
-async function loadImage(texture, url, signal) {
-  texture.image = await loadImageElement(url, signal);
-  texture.needsUpdate = true;
-}
-
-/**
  * A Three.js loader that resolves MTL/OBJ/FBX texture paths through the DSH
  * workspace instead of HTTP.
  *
@@ -159,14 +171,13 @@ export class WorkspaceTextureLoader extends Loader {
     this.blobUrls = options.blobUrls;
     this.listeners = options.listeners;
     this.disposed = options.isDisposed;
-    this.onLimit = options.onLimit;
-    this.totalSourceBytes = 0;
-    this.totalDecodedBytes = 0;
-    this.totalTextureBudget = totalTextureBudget();
+    this.budget = options.textureBudget ?? createTextureLoadBudget({
+      limit: options.textureMemoryBytes ?? totalTextureBudget(),
+    });
+    this.textureMaxDimension = options.textureMaxDimension ?? 0;
     this.prepareConcurrency = prepareConcurrency();
     this.activePrepares = 0;
     this.prepareQueue = [];
-    this.limitReached = false;
     this.requestedKeys = new Set();
     this.decodedKeys = new Set();
     this.cache = new Map();
@@ -191,14 +202,12 @@ export class WorkspaceTextureLoader extends Loader {
   pumpPrepareQueue() {
     while (this.activePrepares < this.prepareConcurrency && this.prepareQueue.length > 0) {
       const job = this.prepareQueue.shift();
-      if (this.signal?.aborted === true || this.disposed?.() === true) {
-        job.reject(abortError('Texture loading was cancelled.'));
+      if (this.budget.error !== null) {
+        job.reject(this.budget.error);
         continue;
       }
-      if (this.limitReached) {
-        const error = new Error('Texture loading stopped after exceeding the preview budget.');
-        error.code = 'resource-limit';
-        job.reject(error);
+      if (this.signal?.aborted === true || this.disposed?.() === true) {
+        job.reject(abortError('Texture loading was cancelled.'));
         continue;
       }
       this.activePrepares += 1;
@@ -234,6 +243,7 @@ export class WorkspaceTextureLoader extends Loader {
   async prepare(url, localPath, localFormat) {
     let blobUrl = null;
     try {
+      if (this.budget.error !== null) throw this.budget.error;
       if (this.signal?.aborted === true || this.disposed?.() === true) {
         throw abortError('Texture loading was cancelled.');
       }
@@ -247,12 +257,11 @@ export class WorkspaceTextureLoader extends Loader {
         if (result.value.data.byteLength > MAX_TEXTURE_BYTES) {
           throw new Error('A texture source exceeds the preview byte limit.');
         }
-        this.totalSourceBytes += result.value.data.byteLength;
-        if (this.totalSourceBytes > this.totalTextureBudget) {
+        this.budget.sourceBytes += result.value.data.byteLength;
+        if (this.budget.sourceBytes > this.budget.limit) {
           const error = new Error('The texture source bytes exceed the preview total budget.');
           error.code = 'resource-limit';
-          this.limitReached = true;
-          this.onLimit?.(error);
+          this.budget.fail(error);
           throw error;
         }
         const headerFormat = textureFormatFromPath(localPath);
@@ -272,10 +281,15 @@ export class WorkspaceTextureLoader extends Loader {
             decoded.dispose();
             throw abortError('Texture loading was cancelled.');
           }
+          const limited = resizeTextureImage(decoded.image, this.textureMaxDimension);
+          if (limited.resized) {
+            decoded.image = limited.image;
+            decoded.needsUpdate = true;
+          }
           return { kind: 'data', texture: decoded };
         }
 
-        const rasterFormat = textureFormatFromPath(localPath);
+        const rasterFormat = headerFormat;
         if ((rasterFormat === 'png' || rasterFormat === 'jpeg')
           && typeof createImageBitmap === 'function') {
           const preview = await decodeRasterPreview(rasterFormat, result.value.data, {
@@ -287,6 +301,11 @@ export class WorkspaceTextureLoader extends Loader {
           if (this.signal?.aborted === true || this.disposed?.() === true) {
             preview.image.close?.();
             throw abortError('Texture loading was cancelled.');
+          }
+          const limited = resizeTextureImage(preview.image, this.textureMaxDimension);
+          if (limited.resized) {
+            preview.image.close?.();
+            preview.image = limited.image;
           }
           validateDecodedTexture({ image: preview.image });
           return {
@@ -308,9 +327,16 @@ export class WorkspaceTextureLoader extends Loader {
         throw abortError('Texture loading was cancelled.');
       }
       validateDecodedTexture({ image });
-      return { kind: 'image', image };
+      const limited = resizeTextureImage(image, this.textureMaxDimension);
+      if (blobUrl !== null) {
+        Cache.remove(`image:${blobUrl}`);
+        URL.revokeObjectURL(blobUrl);
+        this.blobUrls.delete(blobUrl);
+      }
+      return { kind: 'image', image: limited.image };
     } catch (error) {
       if (blobUrl !== null && this.blobUrls.has(blobUrl)) {
+        Cache.remove(`image:${blobUrl}`);
         URL.revokeObjectURL(blobUrl);
         this.blobUrls.delete(blobUrl);
       }
@@ -321,7 +347,8 @@ export class WorkspaceTextureLoader extends Loader {
   load(url, onLoad, onProgress, onError) {
     const resolvedUrl = this.manager.resolveURL(url);
     const localPath = isLocalPath(resolvedUrl) ? decodeLocalPath(resolvedUrl) : null;
-    const localFormat = localPath === null ? null : textureFormatOf(localPath);
+    const pathFormat = localPath === null ? null : textureFormatFromPath(localPath);
+    const localFormat = SPECIALIZED_TEXTURE_FORMATS.has(pathFormat) ? pathFormat : null;
     // TGA/EXR/HDR decode to raw pixel data; the uploader only takes the
     // DataTexture path for those, so the placeholder must be one from the start.
     const texture = localFormat === null
@@ -335,7 +362,7 @@ export class WorkspaceTextureLoader extends Loader {
       if (this.requestedKeys.size > MAX_TEXTURE_COUNT) {
         const error = new Error('The model exceeds the preview texture count limit.');
         error.code = 'resource-limit';
-        this.onLimit?.(error);
+        this.budget.fail(error);
         onError?.(error);
         return texture;
       }
@@ -355,7 +382,7 @@ export class WorkspaceTextureLoader extends Loader {
         if (this.signal?.aborted === true || this.disposed?.() === true) return;
 
         if (descriptor.kind === 'data') {
-          adoptTexture(texture, descriptor.texture, false);
+          adoptTexture(texture, descriptor.texture);
         } else if (descriptor.kind === 'bitmap') {
           let image = descriptor.image;
           if (texture.flipY === false) {
@@ -382,6 +409,11 @@ export class WorkspaceTextureLoader extends Loader {
                   preview.image.close?.();
                   throw abortError('Texture loading was cancelled.');
                 }
+                const limited = resizeTextureImage(preview.image, this.textureMaxDimension);
+                if (limited.resized) {
+                  preview.image.close?.();
+                  preview.image = limited.image;
+                }
                 return preview.image;
               })();
             }
@@ -399,12 +431,11 @@ export class WorkspaceTextureLoader extends Loader {
           ?? (descriptor.image?.width ?? 0) * (descriptor.image?.height ?? 0) * 4;
         if (!this.decodedKeys.has(key)) {
           this.decodedKeys.add(key);
-          this.totalDecodedBytes += decodedBytes;
-          if (this.totalDecodedBytes > this.totalTextureBudget) {
+          this.budget.decodedBytes += decodedBytes;
+          if (this.budget.decodedBytes > this.budget.limit) {
             const error = new Error('The decoded texture bytes exceed the preview total budget.');
             error.code = 'resource-limit';
-            this.limitReached = true;
-            this.onLimit?.(error);
+            this.budget.fail(error);
             throw error;
           }
         }
@@ -421,7 +452,8 @@ export class WorkspaceTextureLoader extends Loader {
             texture.needsUpdate = true;
           } else {
             try {
-              await loadImage(texture, WHITE_PIXEL, this.signal);
+              texture.image = await loadImageElement(WHITE_PIXEL, this.signal);
+              texture.needsUpdate = true;
             } catch {
               // Keep the empty placeholder when even the fallback cannot decode.
             }

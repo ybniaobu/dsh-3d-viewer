@@ -10,13 +10,27 @@ import {
   RGFormat,
   UnsignedByteType,
 } from 'three';
-import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../limits.js';
+import {
+  MAX_TEXTURE_BYTES,
+  assertTextureDimensions,
+  autoTextureWorkerCount,
+} from '../limits.js';
 import { assertTextureHeaderDimensions } from '../texture-header.js';
 import { asyncChunk } from '../chunk-require.js';
 
 const WORKER_CHUNK = './client.textures.worker.js';
-const MAX_WORKER_COUNT = 2;
+const MAX_WORKER_COUNT = 4;
 const SHARED_STATE_KEY = Symbol.for('dsh3d.texture-worker-pool.v1');
+const TEXTURE_CHANNELS = new Map([
+  [RGBAFormat, 4],
+  [RGFormat, 2],
+  [RedFormat, 1],
+]);
+const TEXTURE_TYPES = new Map([
+  [FloatType, { bytes: 4, ArrayType: Float32Array }],
+  [HalfFloatType, { bytes: 2, ArrayType: Uint16Array }],
+  [UnsignedByteType, { bytes: 1, ArrayType: Uint8Array }],
+]);
 
 /**
  * The host and each lazy format bundle contain their own copy of this module.
@@ -45,19 +59,28 @@ function getSharedState() {
 const state = getSharedState();
 
 /**
- * Keep one worker on low-memory or low-core devices; two workers otherwise.
- * deviceMemory is only available in some Chromium browsers, so hardware
- * concurrency is the fallback signal.
+ * Follow the same device tiers as automatic memory settings: 1 worker on
+ * low-tier devices, 2 on balanced devices, and 4 on high-tier devices.
  *
  * @param {{ hardwareConcurrency?: number, deviceMemory?: number }} [navigatorLike] Navigator-like capability source.
- * @returns {1 | 2} Worker count.
+ * @returns {1 | 2 | 4} Worker count.
  */
 export function textureWorkerCount(navigatorLike = globalThis.navigator) {
-  const cores = Number(navigatorLike?.hardwareConcurrency);
-  const memory = Number(navigatorLike?.deviceMemory);
-  if (Number.isFinite(memory) && memory > 0 && memory <= 4) return 1;
-  if (Number.isFinite(cores) && cores > 0 && cores <= 4) return 1;
-  return MAX_WORKER_COUNT;
+  return autoTextureWorkerCount(navigatorLike);
+}
+
+/**
+ * Limit the shared texture worker pool for subsequent decodes. Zero restores
+ * automatic device selection.
+ *
+ * @param {number} count Requested worker count.
+ * @returns {void}
+ */
+export function configureTextureWorkerCount(count) {
+  const value = Number(count);
+  state.workerLimit = Number.isInteger(value) && value > 0
+    ? Math.min(value, MAX_WORKER_COUNT)
+    : 0;
 }
 
 /**
@@ -245,43 +268,76 @@ function createWorker(source) {
 }
 
 /**
- * Load the worker-source chunk once and start a small pair of workers. Two
- * copies keep independent EXR/HDR sidecars parallel without retaining a large
- * pool for the common single-texture case.
+ * Resolve the effective worker count from the user limit or device tier.
  *
- * @returns {Promise<Array<{ worker: Worker, url: string, pending: Set<number> }>>} Worker pool.
+ * @returns {number} Requested worker count.
  */
-function ensureWorkerPool() {
-  if (state.workerPoolPromise !== null) return state.workerPoolPromise;
-  state.workerPoolPromise = (async () => {
-    if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
-    const module = await asyncChunk(WORKER_CHUNK);
-    if (typeof module.workerSource !== 'string') {
-      throw new Error('The texture worker chunk is unavailable.');
+function desiredWorkerCount() {
+  return state.workerLimit > 0 ? state.workerLimit : textureWorkerCount();
+}
+
+async function createWorkers(workerSource, count) {
+  const created = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      created.push(createWorker(workerSource));
     }
-    const created = [];
-    try {
-      const count = textureWorkerCount();
-      for (let index = 0; index < count; index += 1) {
-        created.push(createWorker(module.workerSource));
-      }
-      await Promise.all(created.map((entry) => entry.readyPromise));
-    } catch (error) {
-      for (const entry of created) {
-        entry.worker.terminate();
-        URL.revokeObjectURL(entry.url);
-      }
-      throw error;
+    await Promise.all(created.map((entry) => entry.readyPromise));
+    return created;
+  } catch (error) {
+    for (const entry of created) {
+      entry.worker.terminate();
+      URL.revokeObjectURL(entry.url);
     }
-    state.workerPool = created;
+    throw error;
+  }
+}
+
+async function loadWorkerSource() {
+  if (typeof Worker !== 'function') throw new Error('Workers are unavailable.');
+  const module = await asyncChunk(WORKER_CHUNK);
+  if (typeof module.workerSource !== 'string') {
+    throw new Error('The texture worker chunk is unavailable.');
+  }
+  return module.workerSource;
+}
+
+async function growWorkerPool(desired) {
+  if (state.growPromise !== null && state.growPromise !== undefined) return state.growPromise;
+  state.growPromise = (async () => {
+    const source = await loadWorkerSource();
+    const extra = await createWorkers(source, Math.max(0, desired - state.workerPool.length));
+    state.workerPool.push(...extra);
     state.workerIndex = 0;
     return state.workerPool;
   })().catch((error) => {
-    state.workerPoolPromise = null;
-    state.workerPool = [];
     throw workerUnavailable(error);
+  }).finally(() => {
+    state.growPromise = null;
   });
-  return state.workerPoolPromise;
+  return state.growPromise;
+}
+
+function ensureWorkerPool() {
+  if (state.workerPoolPromise === null) {
+    state.workerPoolPromise = (async () => {
+      const created = await createWorkers(await loadWorkerSource(), desiredWorkerCount());
+      state.workerPool = created;
+      state.workerIndex = 0;
+      return state.workerPool;
+    })().catch((error) => {
+      state.workerPoolPromise = null;
+      state.workerPool = [];
+      throw workerUnavailable(error);
+    });
+  }
+  return (async () => {
+    await state.workerPoolPromise;
+    const desired = desiredWorkerCount();
+    if (state.workerPool.length < desired) await growWorkerPool(desired);
+    if (state.workerPool.length === 0) throw workerUnavailable(new Error('No texture workers are available.'));
+    return state.workerPool.slice(0, desired);
+  })();
 }
 
 /**
@@ -294,24 +350,12 @@ function textureFromPayload(format, payload) {
   const textureFormat = payload.format ?? RGBAFormat;
   const isTga = format === 'tga';
   const textureType = payload.type ?? (isTga ? UnsignedByteType : HalfFloatType);
-  const channels = textureFormat === RGBAFormat
-    ? 4
-    : textureFormat === RGFormat
-      ? 2
-      : textureFormat === RedFormat
-        ? 1
-        : 0;
-  const bytesPerChannel = textureType === FloatType
-    ? 4
-    : textureType === HalfFloatType
-      ? 2
-      : textureType === UnsignedByteType
-        ? 1
-        : 0;
-  if (channels === 0 || bytesPerChannel === 0) {
+  const channels = TEXTURE_CHANNELS.get(textureFormat) ?? 0;
+  const type = TEXTURE_TYPES.get(textureType);
+  if (channels === 0 || type === undefined) {
     throw new Error('The texture worker returned an unsupported texture format.');
   }
-  const expectedBytes = payload.width * payload.height * channels * bytesPerChannel;
+  const expectedBytes = payload.width * payload.height * channels * type.bytes;
   if (!(payload.data instanceof ArrayBuffer) || payload.data.byteLength !== expectedBytes) {
     throw new Error('The texture worker returned an invalid pixel buffer.');
   }
@@ -319,13 +363,8 @@ function textureFromPayload(format, payload) {
     throw new Error('The decoded texture exceeds the preview byte limit.');
   }
 
-  const ArrayType = textureType === FloatType
-    ? Float32Array
-    : textureType === UnsignedByteType
-      ? Uint8Array
-      : Uint16Array;
   const texture = new DataTexture(
-    new ArrayType(payload.data),
+    new type.ArrayType(payload.data),
     payload.width,
     payload.height,
     textureFormat,
@@ -385,8 +424,7 @@ export async function decodeTextureInWorker(format, data, fallback, options = {}
       }
       try {
         entry.worker.postMessage({ id, format, bytes: buffer }, [buffer]);
-        transferred = transfer
-          && (data instanceof ArrayBuffer ? data.byteLength === 0 : data.byteLength === 0);
+        transferred = transfer && data.byteLength === 0;
       } catch (error) {
         state.pendingRequests.delete(id);
         entry.pending.delete(id);

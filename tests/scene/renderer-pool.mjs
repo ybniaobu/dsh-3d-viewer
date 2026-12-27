@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { NoToneMapping } from 'three';
 import { RendererPool, configureViewerRenderer } from '../../src/scene/renderer-pool.js';
 
 /** A renderer stand-in that records the pool's lifecycle calls. */
@@ -48,6 +49,11 @@ const configured = fakeRenderer();
 configureViewerRenderer(configured);
 assert.equal(configured.shadowMap.autoUpdate, false, 'shadow maps should be cached between scene changes');
 assert.equal(configured.shadowMap.needsUpdate, true, 'the next frame must build the initial shadow map');
+assert.equal(
+  configured.toneMapping,
+  NoToneMapping,
+  'scene passes must leave tone mapping to the post-processing output pass',
+);
 
 const created = [];
 const pool = new RendererPool(() => {

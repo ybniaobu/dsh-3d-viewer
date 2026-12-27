@@ -1,7 +1,7 @@
 import { Cache, LoadingManager } from 'three';
-import { isExternalAssetUrl, warn } from '../../core/bytes.js';
+import { isExternalAssetUrl, raceAbort, warn } from '../../core/bytes.js';
 import { WHITE_PIXEL } from './read.js';
-import { WorkspaceTextureLoader } from './texture-loader.js';
+import { WorkspaceTextureLoader, createTextureLoadBudget } from './texture-loader.js';
 
 // Any relative/absolute local path can be an MTL/FBX texture. Inline data/blob
 // URLs keep using Three's normal loaders; external http/file URLs are replaced
@@ -15,6 +15,9 @@ const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
  *   readFile: (path: string) => Promise<object | undefined>,
  *   signal?: AbortSignal,
  *   onWarn?: (message: string) => void,
+ *   textureMemoryBytes?: number,
+ *   textureMaxDimension?: number,
+ *   textureBudget?: ReturnType<typeof createTextureLoadBudget>,
  * }} options Workspace reader, cancellation, and diagnostics.
  * @returns {{
  *   manager: LoadingManager,
@@ -22,15 +25,28 @@ const WORKSPACE_TEXTURE_PATH = /^(?!data:|blob:|https?:|file:|\/\/).+$/i;
  *   onTextureLoad: (listener: (texture?: import('three').Texture) => void) => () => void,
  *   notifyTextureLoad: () => void,
  *   trackBlobUrl: (url: string) => void,
+ *   releaseBlobUrls: () => void,
  *   dispose: () => void,
  * }} Asset loader controls.
  */
-export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) {
+export function createWorkspaceAssetLoader({
+  readFile,
+  signal: parentSignal,
+  onWarn = warn,
+  textureMemoryBytes,
+  textureMaxDimension,
+  textureBudget,
+}) {
   const pending = new Set();
   const blobUrls = new Set();
   const listeners = new Set();
   let disposed = false;
-  let limitError = null;
+  const budget = textureBudget ?? createTextureLoadBudget({ limit: textureMemoryBytes });
+  const signal = parentSignal === undefined
+    ? budget.signal
+    : parentSignal === budget.signal
+      ? parentSignal
+      : AbortSignal.any([parentSignal, budget.signal]);
 
   const manager = new LoadingManager();
   let managerStarted = false;
@@ -58,52 +74,38 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     readFile,
     signal,
     onWarn,
+    textureMemoryBytes,
+    textureMaxDimension,
     pending,
     blobUrls,
     listeners,
     isDisposed: () => disposed,
-    onLimit: (error) => {
-      if (limitError === null) limitError = error;
-    },
+    textureBudget: budget,
   });
   manager.addHandler(WORKSPACE_TEXTURE_PATH, textureLoader);
 
   async function settle() {
-    if (limitError !== null) throw limitError;
-    while (pending.size > 0 && signal?.aborted !== true) {
-      let stopWaiting;
-      const aborted = new Promise((resolve) => {
-        stopWaiting = resolve;
-        signal?.addEventListener('abort', resolve, { once: true });
-        if (signal?.aborted === true) resolve();
-      });
-      try {
-        await Promise.race([Promise.allSettled([...pending]), aborted]);
-      } finally {
-        signal?.removeEventListener('abort', stopWaiting);
-      }
-    }
-
-    // WorkspaceTextureLoader waits for its own reads above. Other resource
-    // loads (embedded images, blocked placeholders, and Collada's own texture
-    // loader) report through the LoadingManager instead. Only wait when the
-    // manager actually started an item; otherwise its onLoad would never fire.
-    if (!managerStarted || signal?.aborted === true) {
-      if (limitError !== null) throw limitError;
-      return;
-    }
-    let stopWaiting;
-    const aborted = new Promise((resolve) => {
-      stopWaiting = resolve;
-      signal?.addEventListener('abort', resolve, { once: true });
-      if (signal?.aborted === true) resolve();
-    });
+    if (budget.error !== null) throw budget.error;
     try {
-      await Promise.race([managerLoaded, aborted]);
-    } finally {
-      signal?.removeEventListener('abort', stopWaiting);
+      while (pending.size > 0 && signal?.aborted !== true) {
+        await raceAbort(Promise.allSettled(pending), signal);
+      }
+      if (budget.error !== null) throw budget.error;
+
+      // WorkspaceTextureLoader waits for its own reads above. Other resource
+      // loads (embedded images, blocked placeholders, and Collada's own texture
+      // loader) report through the LoadingManager instead. Only wait when the
+      // manager actually started an item; otherwise its onLoad would never fire.
+      if (!managerStarted || signal?.aborted === true) {
+        if (budget.error !== null) throw budget.error;
+        return;
+      }
+      await raceAbort(managerLoaded, signal);
+      if (budget.error !== null) throw budget.error;
+    } catch (error) {
+      if (budget.error !== null) throw budget.error;
+      throw error;
     }
-    if (limitError !== null) throw limitError;
   }
 
   function onTextureLoad(listener) {
@@ -122,15 +124,19 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     }
   }
 
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    textureLoader.disposeCache();
+  function releaseBlobUrls() {
     for (const url of blobUrls) {
       Cache.remove(`image:${url}`);
       URL.revokeObjectURL(url);
     }
     blobUrls.clear();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    textureLoader.disposeCache();
+    releaseBlobUrls();
     listeners.clear();
   }
 
@@ -139,6 +145,7 @@ export function createWorkspaceAssetLoader({ readFile, signal, onWarn = warn }) 
     settle,
     onTextureLoad,
     notifyTextureLoad,
+    releaseBlobUrls,
     trackBlobUrl(url) {
       if (disposed) {
         URL.revokeObjectURL(url);

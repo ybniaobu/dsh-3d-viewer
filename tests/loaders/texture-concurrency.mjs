@@ -1,30 +1,8 @@
 import assert from 'node:assert/strict';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
+import { installImageElement } from '../helpers/browser.js';
 
-// ImageLoader needs an HTMLImageElement-shaped object for this path. No
-// pixels are decoded because the loader's concurrency queue is what is tested.
-globalThis.document = {
-  createElementNS() {
-    const listeners = new Map();
-    return {
-      complete: true,
-      addEventListener(type, callback) {
-        listeners.set(type, callback);
-      },
-      removeEventListener(type) {
-        listeners.delete(type);
-      },
-      set src(value) {
-        this._src = value;
-        const callback = listeners.get('load');
-        if (callback !== undefined) queueMicrotask(() => callback.call(this));
-      },
-      get src() {
-        return this._src;
-      },
-    };
-  },
-};
+installImageElement();
 
 delete globalThis.createImageBitmap;
 const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');

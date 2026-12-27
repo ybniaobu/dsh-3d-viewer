@@ -10,8 +10,8 @@ import {
   Scene,
   Vector3,
 } from 'three';
-import { collectModelStats, collectModelVertices } from '../../src/core/model.js';
-import { createGround, niceGridStep } from '../../src/scene/ground.js';
+import { collectModelStats } from '../../src/core/model.js';
+import { GROUND_LAYER, createGround, niceGridStep } from '../../src/scene/ground.js';
 
 const group = new Group();
 group.add(new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(
@@ -34,10 +34,6 @@ assert.equal(stats.triangles, 2);
 assert.equal(stats.maxDimension, 2);
 assert.deepEqual([stats.box.min.x, stats.box.max.x], [0, 2]);
 assert.deepEqual([stats.size.x, stats.size.y, stats.size.z], [2, 0, 0]);
-
-const fastStats = collectModelStats(group, { countVertices: false });
-assert.equal(fastStats.vertices, 6, 'the fast pass keeps the raw position count');
-assert.equal(collectModelVertices(group), 3, 'the deferred pass still deduplicates positions');
 
 const signedZero = new Group();
 signedZero.add(new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(
@@ -82,8 +78,10 @@ assert.equal(ground.setFogColor(0x000000), true);
 assert.equal(ground.setFogColor(0x000000), false);
 const grid = groundScene.children.find((child) => child.material?.uniforms?.uFogColor);
 assert.equal(grid.material.uniforms.uFogColor.value.getHex(), 0x000000);
+assert.equal(grid.layers.isEnabled(GROUND_LAYER), true, 'grid must render only in the ground pass');
 const shadowPlane = groundScene.children.find((child) => child.receiveShadow);
 assert.ok(shadowPlane, 'ground should create a shadow receiver');
+assert.equal(shadowPlane.layers.isEnabled(GROUND_LAYER), true, 'shadow must render only in the ground pass');
 
 ground.update(new Vector3(10, 0, 10), 2);
 assert.equal(grid.material.uniforms.uCameraDistance.value, 2);

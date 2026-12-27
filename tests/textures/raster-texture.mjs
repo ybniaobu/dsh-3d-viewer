@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { decodeRasterPreview, decodeWorkspaceTexture } from '../../src/loaders/workspace.js';
+import { decodeRasterPreview } from '../../src/core/raster.js';
+import { decodeWorkspaceTexture } from '../../src/loaders/workspace/texture-decode.js';
 import { readTextureVersion } from '../../src/ui/texture/texture-preview-loader.js';
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
@@ -59,10 +60,12 @@ try {
   const jpeg = await decodeWorkspaceTexture('jpeg', new Uint8Array([4, 5, 6]));
   assert.equal(jpeg.image.width, 2);
   jpeg.dispose();
+  assert.equal(closed, 2, 'workspace decoders must close their temporary bitmaps');
 
   const preview = await decodeRasterPreview('png', new Uint8Array([7, 8]));
   assert.equal(preview.width, 2);
   assert.equal(preview.height, 1);
+  assert.equal(closed, 2, 'decodeRasterPreview returns ownership of its bitmap');
   preview.image.close?.();
 
   assert.deepEqual(bitmapTypes, ['image/png', 'image/jpeg', 'image/png']);
@@ -71,7 +74,7 @@ try {
   const versionCalls = [];
   const version = await readTextureVersion({
     renderer: {},
-    address: 'dsh-resource://file/session/s/test/a.png',
+    address: 'dsh-resource://file/session/s/C:/workspace/test/a.png',
     signal: new AbortController().signal,
     loadBytes: async (_address, _signal, options) => {
       versionCalls.push(options);

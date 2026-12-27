@@ -1,8 +1,53 @@
 import { ABSOLUTE_PATH, isInlineAssetUrl, toBytes } from '../../core/bytes.js';
 import { MAX_MODEL_BYTES, formatBytesLimit } from '../../core/limits.js';
-import { parseFileAddress } from '../address.js';
 
-export { parseFileAddress };
+const FILE_ADDRESS_PREFIX = 'dsh-resource://file/';
+
+/**
+ * Decode the optional execution-host query parameter before any fragment.
+ *
+ * @param {string} address Complete resource address.
+ * @param {number} suffixStart Index of the first query or fragment marker.
+ * @returns {string | undefined} Non-empty execution-host id.
+ */
+function parseHostQuery(address, suffixStart) {
+  if (suffixStart === -1 || address[suffixStart] !== '?') return undefined;
+  const hash = address.indexOf('#', suffixStart + 1);
+  const query = address.slice(suffixStart + 1, hash === -1 ? undefined : hash);
+  for (const part of query.split('&')) {
+    if (!part.startsWith('host=')) continue;
+    const decoded = decodeURIComponent(part.slice(5));
+    return decoded.length > 0 ? decoded : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Parse a DSH session file resource address.
+ *
+ * @param {unknown} address Resource address.
+ * @returns {{ scope: 'session', sessionId: string, path: string, hostId?: string } | undefined} Parsed address.
+ */
+export function parseFileAddress(address) {
+  if (typeof address !== 'string' || !address.startsWith(FILE_ADDRESS_PREFIX)) return undefined;
+
+  try {
+    const end = address.search(/[?#]/);
+    const [scope, ...rest] = address.slice(FILE_ADDRESS_PREFIX.length, end === -1 ? undefined : end).split('/');
+    if (scope !== 'session') return undefined;
+    const [id, ...segments] = rest;
+    if (id === undefined || id === '' || segments.length === 0) return undefined;
+    const hostId = parseHostQuery(address, end);
+    return {
+      scope: 'session',
+      sessionId: decodeURIComponent(id),
+      path: segments.map(decodeURIComponent).join('/'),
+      ...(hostId === undefined ? {} : { hostId }),
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 // workspace-files caps a single byte window at 2 MiB. Sidecar files must be
 // read in windows because the whole-file path is capped at 32 MiB by DSH.
@@ -95,7 +140,7 @@ function byteView(value) {
  * @param {object | undefined} remote Client Remote face.
  * @param {string} address Original document resource address.
  * @param {string} path Workspace-relative or absolute target path.
- * @param {{ baseFile?: string | null, maxBytes?: number, signal?: AbortSignal }} [options] Base file for relative resolution, byte limit, and cancellation. Pass `baseFile: null` when the target is already resolved relative to the workspace.
+ * @param {{ baseFile?: string | null, maxBytes?: number, signal?: AbortSignal }} [options] Absolute base file for relative resolution, byte limit, and cancellation. Pass `baseFile: null` for an absolute target; relative targets require an absolute base file.
  * @returns {Promise<{ ok: true, value: object } | { ok: false, error: { message: string } }>} Remote result.
  */
 export async function readWorkspaceFile(remote, address, path, options = {}) {
@@ -115,12 +160,16 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
     : typeof options.baseFile === 'string' && options.baseFile !== ''
       ? options.baseFile
       : parsed.path;
-  // DSH requires a relative target when baseFile is present. An absolute
-  // target must be read without a base file, otherwise it is rejected before
-  // the filesystem can resolve it.
-  const requestBase = baseFile !== '' && ABSOLUTE_PATH.test(normalizedPath) === false
-    ? baseFile
-    : '';
+  // DSH 0.4 resolves a relative target only from an absolute base file. An
+  // absolute target must be read without baseFile, otherwise it is rejected.
+  const relativeTarget = ABSOLUTE_PATH.test(normalizedPath) === false;
+  let requestBase = '';
+  if (relativeTarget) {
+    if (baseFile === '' || ABSOLUTE_PATH.test(baseFile.replaceAll('\\', '/')) === false) {
+      return failure(new Error(`A relative workspace asset requires an absolute base file: ${normalizedPath}`));
+    }
+    requestBase = baseFile;
+  }
   const maxBytes = Number.isSafeInteger(options.maxBytes) && options.maxBytes >= 0
     ? options.maxBytes
     : MAX_MODEL_BYTES;
@@ -129,12 +178,15 @@ export async function readWorkspaceFile(remote, address, path, options = {}) {
     if (requestBase !== '') request.baseFile = requestBase;
     return request;
   };
+  const location = parsed.hostId === undefined
+    ? { path: normalizedPath }
+    : { path: normalizedPath, hostId: parsed.hostId };
   const readWindow = async (offset, length) => {
     await acquireWindowSlot();
     try {
       return await workspaceFiles.readBytes(
         parsed.sessionId,
-        normalizedPath,
+        location,
         requestFor(offset, length),
         options.signal,
       );

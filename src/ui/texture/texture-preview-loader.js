@@ -1,5 +1,5 @@
 import { decodeRasterPreview } from '../../core/raster.js';
-import { loadTextureRuntime } from '../viewer-runtime.js';
+import { loadTextureRuntime } from '../lazy.js';
 
 /**
  * Read bytes for a texture document.
@@ -10,6 +10,7 @@ import { loadTextureRuntime } from '../viewer-runtime.js';
  *   loadBytes: ((address: string, signal: AbortSignal, options?: object) => Promise<object>) | null,
  *   address: string | null,
  *   signal: AbortSignal,
+ *   loadOptions?: object,
  * }} options Texture source inputs.
  * @returns {Promise<{ bytes: Uint8Array | ArrayBuffer | string, version: unknown, transferable: boolean }>} Source bytes, version, and safe transfer ownership.
  */
@@ -19,6 +20,7 @@ export async function readTextureSource({
   loadBytes,
   address,
   signal,
+  loadOptions,
 }) {
   let bytes = directData;
   let version;
@@ -27,7 +29,7 @@ export async function readTextureSource({
     if (loadBytes === null) {
       throw new Error('The workspace reader is unavailable.');
     }
-    const result = await loadBytes(address, signal);
+    const result = await loadBytes(address, signal, loadOptions);
     if (result?.ok !== true) {
       throw new Error(result?.error?.message ?? 'The texture file could not be read.');
     }
@@ -50,15 +52,16 @@ export async function readTextureSource({
  *   loadBytes: ((address: string, signal: AbortSignal, options?: object) => Promise<object>) | null,
  *   address: string | null,
  *   signal: AbortSignal,
+ *   loadOptions?: object,
  * }} options Texture source inputs.
  * @returns {Promise<unknown>} Version when the probe is available, otherwise undefined.
  */
-export async function readTextureVersion({ renderer, loadBytes, address, signal }) {
+export async function readTextureVersion({ renderer, loadBytes, address, signal, loadOptions }) {
   if (renderer === null || typeof loadBytes !== 'function' || typeof address !== 'string') {
     return undefined;
   }
   try {
-    const result = await loadBytes(address, signal, { versionOnly: true });
+    const result = await loadBytes(address, signal, { ...loadOptions, versionOnly: true });
     return result?.ok === true ? result.value?.version : undefined;
   } catch (error) {
     if (signal?.aborted === true) throw error;
@@ -72,7 +75,7 @@ export async function readTextureVersion({ renderer, loadBytes, address, signal 
  * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg'} format Texture format.
  * @param {Uint8Array | ArrayBuffer | string} bytes Complete bytes.
  * @param {AbortSignal} signal Cancellation signal.
- * @param {{ transfer?: boolean }} [options] Safe ownership transfer for worker input.
+ * @param {{ transfer?: boolean, workers?: number }} [options] Safe ownership transfer and worker count.
  * @returns {Promise<
  *   { kind: 'raster', preview: { image: ImageBitmap, width: number, height: number } } |
  *   { kind: 'texture', texture: import('three').Texture, runtime: Record<string, any> }
@@ -88,6 +91,7 @@ export async function decodeTexturePreview(format, bytes, signal, options = {}) 
 
   const runtime = await loadTextureRuntime();
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+  runtime.configureTextureWorkerCount?.(options.workers);
   const texture = await runtime.decodeWorkspaceTexture(format, bytes, {
     signal,
     transfer: options.transfer === true,

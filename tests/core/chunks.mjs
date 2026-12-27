@@ -4,13 +4,20 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { disposeObject } from '../../src/core/model.js';
 import * as THREE_BRIDGE from '../../src/loaders/three-bridge.js';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
-import { textureImageData } from '../../src/ui/texture/texture-viewer.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
+import { textureImageData } from '../../src/ui/texture/texture-canvas.js';
+import { makeTga } from '../helpers/fixtures.js';
 
 globalThis.__DSH3DV_THREE__ = { ...THREE_BRIDGE, __esModule: true };
 // ColladaLoader triangulates n-gons through this constructor; it must be in the
 // shared bridge or DAE polygons with more than four vertices fail at parse time.
 assert.equal(typeof THREE_BRIDGE.Triangle, 'function', 'the Three bridge must expose Triangle');
+assert.equal(typeof THREE_BRIDGE.Scene, 'function', 'the DAE chunk needs Scene from the Three bridge');
+assert.equal(
+  typeof THREE_BRIDGE.InterpolateBezier,
+  'number',
+  'the DAE chunk needs InterpolateBezier from the Three bridge',
+);
 globalThis.window = { innerWidth: 1024, innerHeight: 768 };
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) {
@@ -68,22 +75,22 @@ for (const [name, definition] of Object.entries(textureLoaders)) {
   textures[name] = await loadChunk(definition.chunk, definition.export);
 }
 const runtimeExports = await loadChunk('runtime', 'readWorkspaceFile');
-assert.equal(
-  typeof runtimeExports.readWorkspaceFile,
-  'function',
-  'the runtime must expose readWorkspaceFile for client-injected readers',
-);
 assert.equal(typeof runtimeExports.decodeWorkspaceTexture, 'function');
 const textureRuntimeExports = await loadChunk('texture-runtime', 'decodeWorkspaceTexture');
-assert.equal(typeof textureRuntimeExports.decodeWorkspaceTexture, 'function');
 assert.equal(typeof textureRuntimeExports.createWebGlPreview, 'function');
 
-const stlPath = fileURLToPath(new URL('../../samples/TestCube.stl', import.meta.url));
-if (existsSync(stlPath)) {
-  const stl = await loaded.stl.loadStlModel(await readFile(stlPath), {});
-  assert.equal(stl.object.isMesh, true);
-  disposeObject(stl.object);
-}
+const stl = await loaded.stl.loadStlModel(`solid test
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+endsolid test
+`, {});
+assert.equal(stl.object.isMesh, true);
+disposeObject(stl.object);
 
 const obj = await loaded.obj.loadObjModel('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n', {});
 assert.equal(obj.object.children.length, 1);
@@ -105,19 +112,7 @@ if (existsSync(fbxPath)) {
   disposeObject(fbx.object);
 }
 
-// 2x2 uncompressed 24-bit TGA, enough to exercise the real TGALoader parse.
-const tga = new Uint8Array(18 + 2 * 2 * 3);
-tga[2] = 2;
-tga[12] = 2;
-tga[14] = 2;
-tga[16] = 24;
-const pixels = [[0, 0, 255], [0, 255, 0], [255, 0, 0], [255, 255, 255]];
-pixels.forEach(([b, g, r], index) => {
-  const offset = 18 + index * 3;
-  tga[offset] = b;
-  tga[offset + 1] = g;
-  tga[offset + 2] = r;
-});
+const tga = makeTga();
 const tgaTexture = textures['tex-tga'].decodeTga(tga.buffer);
 assert.equal(tgaTexture.image.width, 2);
 assert.equal(tgaTexture.image.height, 2);
@@ -147,25 +142,16 @@ globalThis.__DSH3DV_REQUIRE__ = {
     return textures[`tex-${match[1]}`];
   },
 };
-const tgaReads = [];
 const assets = createWorkspaceAssetLoader({
-  readFile: async (path) => {
-    tgaReads.push(path);
-    return { ok: true, value: { data: tga } };
-  },
+  readFile: async () => ({ ok: true, value: { data: tga } }),
   onWarn: () => {},
 });
 const tgaHandler = assets.manager.getHandler('test.tga');
 const workspaceTga = tgaHandler.load('test.tga');
-const workspaceTgaCopy = tgaHandler.load('test.tga');
 await assets.settle();
-assert.equal(tgaReads.length, 1, 'a repeated raw texture path must be read once');
-assert.notEqual(workspaceTga, workspaceTgaCopy, 'each material gets its own texture');
 assert.equal(workspaceTga.isDataTexture, true);
 assert.equal(workspaceTga.image.width, 2);
-assert.equal(workspaceTgaCopy.isDataTexture, true);
 workspaceTga.dispose();
-workspaceTgaCopy.dispose();
 assets.dispose();
 
 // 4x4 flat Radiance RGBE (width < 8 uses the old non-RLE scanline format).

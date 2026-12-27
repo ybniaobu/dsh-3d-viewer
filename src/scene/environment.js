@@ -5,6 +5,7 @@ import {
   RGBAFormat,
 } from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { ENVIRONMENT_IDS, HDRI_ROUTE as HDRI_ROUTE_BASE } from '../../config/plugin-options.js';
 import { toArrayBuffer } from '../core/bytes.js';
 import { decodeTextureInWorker } from '../core/workers/texture-worker-client.js';
 
@@ -12,7 +13,7 @@ import { decodeTextureInWorker } from '../core/workers/texture-worker-client.js'
 export const DEFAULT_ENVIRONMENT = 'nature';
 
 /** Environment ids in rail order; the packaged files are named `<id>.hdr`. */
-export const ENVIRONMENT_IDS = Object.freeze(['nature', 'city', 'indoor', 'studio']);
+export { ENVIRONMENT_IDS };
 
 /** Per-environment IBL strength. */
 export const ENVIRONMENT_INTENSITIES = Object.freeze({
@@ -35,12 +36,11 @@ export const ENVIRONMENT_ROTATIONS = Object.freeze({
   studio: 0,
 });
 
-/** Host route that serves the packaged `.hdr` files. Mirrors `index.js`. */
-const HDRI_ROUTE = '/dsh-3d-viewer/hdri/';
+const HDRI_URL_PREFIX = `${HDRI_ROUTE_BASE}/`;
 const HDRI_FETCH_TIMEOUT_MS = 30_000;
 
 /**
- * Package version, injected by `build.mjs` so an upgrade changes the URL.
+ * Package version, injected by `scripts/build.mjs` so an upgrade changes the URL.
  * The `typeof` guard keeps an unbuilt Node import (tests) from throwing.
  */
 const VERSION = typeof __DSH3D_VIEWER_VERSION__ === 'string' ? __DSH3D_VIEWER_VERSION__ : 'dev';
@@ -67,9 +67,9 @@ export function normalizeEnvironmentId(id) {
  * @param {string} id Environment id.
  * @returns {string} Absolute or same-origin URL.
  */
-export function hdriUrl(id) {
+function hdriUrl(id) {
   const origin = globalThis.location?.origin ?? 'http://localhost';
-  const url = new URL(`${HDRI_ROUTE}${id}.hdr`, origin);
+  const url = new URL(`${HDRI_URL_PREFIX}${id}.hdr`, origin);
   url.searchParams.set('v', VERSION);
   return url.href;
 }
@@ -180,7 +180,6 @@ async function decodeEnvironmentTexture(buffer) {
   const texture = await decodeTextureInWorker('hdr', buffer, (_format, data) => (
     createEquirectangularTexture(toArrayBuffer(data))
   ));
-  texture.mapping = EquirectangularReflectionMapping;
   return texture;
 }
 
@@ -300,23 +299,14 @@ export function createEnvironment({
       pending.delete(id);
       if (target === null) return null;
 
-      if (shared !== undefined) {
-        if (shared.disposed) {
-          target.dispose();
-          return null;
-        }
-        const existing = targets.get(id);
-        if (existing !== undefined) {
-          target.dispose();
-          return existing;
-        }
-        targets.set(id, target);
-        return target;
-      }
-
-      if (disposed) {
+      if (shared !== undefined ? shared.disposed : disposed) {
         target.dispose();
         return null;
+      }
+      const existing = targets.get(id);
+      if (existing !== undefined) {
+        target.dispose();
+        return existing;
       }
       targets.set(id, target);
       return target;
@@ -364,9 +354,8 @@ export function createEnvironment({
 
       if (target === null) {
         // Allow a later retry instead of treating the failed id as current.
-        const current = requestedId === next;
-        if (current) requestedId = activeId;
-        if (current) {
+        if (requestedId === next) {
+          requestedId = activeId;
           try {
             onError?.(new Error(`Could not apply the "${next}" environment.`), next);
           } catch (callbackError) {

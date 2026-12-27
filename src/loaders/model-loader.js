@@ -1,39 +1,22 @@
 import { stripEmbeddedSceneNodes } from '../core/model.js';
-import { asyncChunk } from '../core/chunk-require.js';
+import { createChunkLoader } from '../core/chunk-require.js';
 
 /**
  * Package-local chunks and the export each one provides.
  *
- * The chunk files are emitted by `build.mjs` beside `client.js`; DSH's module
+ * The chunk files are emitted by `scripts/build.mjs` beside `client.js`; DSH's module
  * system fetches one only when that format is first opened.
  */
 const CHUNKS = Object.freeze({
   fbx: { file: './client.formats.fbx.js', loader: 'loadFbxModel' },
   obj: { file: './client.formats.obj.js', loader: 'loadObjModel' },
   gltf: { file: './client.formats.gltf.js', loader: 'loadGltfModel' },
-  glb: { file: './client.formats.gltf.js', loader: 'loadGltfModel' },
   stl: { file: './client.formats.stl.js', loader: 'loadStlModel' },
   dae: { file: './client.formats.dae.js', loader: 'loadDaeModel' },
 });
 
 /** One in-flight chunk promise per file, so concurrent opens share it. */
-const chunkPromises = new Map();
-
-/**
- * Load and cache one format chunk.
- *
- * @param {string} file Relative chunk spec.
- * @returns {Promise<Record<string, unknown>>} Chunk exports.
- */
-function loadChunk(file) {
-  let promise = chunkPromises.get(file);
-  if (promise === undefined) {
-    promise = asyncChunk(file);
-    chunkPromises.set(file, promise);
-    promise.catch(() => chunkPromises.delete(file));
-  }
-  return promise;
-}
+const loadChunk = createChunkLoader();
 
 /**
  * Start fetching a format chunk while the root file is still being read.
@@ -56,7 +39,7 @@ export function preloadModelFormat(format) {
  * Load one registered model format through its package-local chunk.
  *
  * @param {Uint8Array | ArrayBuffer | string} data Complete file bytes.
- * @param {'fbx' | 'gltf' | 'glb' | 'obj' | 'stl' | 'dae'} format Document format.
+ * @param {'fbx' | 'gltf' | 'obj' | 'stl' | 'dae'} format Document format.
  * @param {{
  *   readWorkspaceFile?: Function,
  *   resourceAddress?: string,

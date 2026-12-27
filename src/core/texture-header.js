@@ -5,6 +5,7 @@ import { assertTextureDimensions } from './limits.js';
 // leaves room for unusually large metadata while preventing a header from
 // bypassing the pre-decode allocation check.
 const MAX_HDR_HEADER_BYTES = 64 * 1024;
+const PNG_SIGNATURE = Object.freeze([137, 80, 78, 71, 13, 10, 26, 10]);
 
 /**
  * Read a little-endian uint16.
@@ -108,9 +109,8 @@ function tgaDimensions(bytes) {
  */
 function pngDimensions(bytes) {
   if (bytes.length < 24) return null;
-  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  for (let index = 0; index < signature.length; index += 1) {
-    if (bytes[index] !== signature[index]) return null;
+  for (let index = 0; index < PNG_SIGNATURE.length; index += 1) {
+    if (bytes[index] !== PNG_SIGNATURE[index]) return null;
   }
   if (u32be(bytes, 12) !== 0x49484452) return null;
   const width = u32be(bytes, 16);
@@ -240,7 +240,8 @@ function exrDimensions(bytes) {
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */
-export function readTextureHeaderDimensions(format, data) {  const bytes = toBytes(data);
+export function readTextureHeaderDimensions(format, data) {
+  const bytes = toBytes(data);
   switch (format) {
     case 'tga': return tgaDimensions(bytes);
     case 'png': return pngDimensions(bytes);

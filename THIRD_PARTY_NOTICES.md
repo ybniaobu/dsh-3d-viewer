@@ -6,12 +6,17 @@ used by this package.
 
 ## Three.js
 
-`client.runtime.js` bundles the following MIT-licensed Three.js code:
+The distributed chunks under `dist/` bundle the following MIT-licensed Three.js code:
 
-- Three.js core (`three`)
-- `FBXLoader`, `OBJLoader`, `MTLLoader`, `GLTFLoader`, `STLLoader`, `OrbitControls`, `HDRLoader`
-- `EffectComposer`, `RenderPass`, `ShaderPass`
-- Three.js addon dependencies used by the loaders (`fflate`, `NURBSCurve`)
+- Three.js core and browser module (`three`)
+- Loaders: `FBXLoader`, `OBJLoader`, `MTLLoader`, `GLTFLoader`, `STLLoader`,
+  `ColladaLoader`, `TGALoader`, `EXRLoader`, `HDRLoader`
+- Controls: `OrbitControls`
+- Post-processing: `EffectComposer`, `RenderPass`, `ShaderPass`, `SSAOPass`
+- Three.js addon dependencies and helpers used by these components (`fflate`,
+  `NURBSCurve`, `NURBSUtils`, `BufferGeometryUtils`, `SkeletonUtils`,
+  `ColladaParser`, `ColladaComposer`, `SimplexNoise`, `Pass`, `MaskPass`,
+  `CopyShader`, `SSAOShader`)
 
 `src/vendor/fbx-loader-pbr.js` is a modified copy of Three.js's `FBXLoader`.
 

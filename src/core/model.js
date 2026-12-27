@@ -1,5 +1,12 @@
-import { Box3, Group, Vector3 } from 'three';
-import { collectMaterials } from './model-textures.js';
+import { Box3, Cache, Group, Vector3 } from 'three';
+import {
+  MAX_TEXTURE_BYTES,
+  MAX_TEXTURE_COUNT,
+  MAX_TEXTURE_DIMENSION,
+  assertTextureDimensions,
+  totalTextureBudget,
+} from './limits.js';
+import { resizeTextureImage } from './texture-image.js';
 
 /** Normalized bits used when a position component is NaN. */
 const NAN_BITS = 0x7fc00000;
@@ -231,9 +238,6 @@ function countUniquePositions(position, scratch) {
  * branch costs one check instead of one ancestor scan per descendant.
  *
  * @param {import('three').Object3D} object Parsed model graph.
- * @param {{ countVertices?: boolean }} [options] Set `countVertices` false for a
- *   fast first pass; unique positions can be filled in later by
- *   `collectModelVertices`.
  * @returns {{
  *   meshes: number,
  *   renderables: number,
@@ -246,7 +250,7 @@ function countUniquePositions(position, scratch) {
  *   maxDimension: number,
  * }} Mesh counts and a world-space bounding volume.
  */
-export function collectModelStats(object, { countVertices = true } = {}) {
+export function collectModelStats(object) {
   object.updateMatrixWorld(true);
   const box = new Box3();
   const size = new Vector3();
@@ -285,9 +289,7 @@ export function collectModelStats(object, { countVertices = true } = {}) {
           meshes += 1;
           const position = geometry.getAttribute('position');
           if (position !== undefined && position.count > 0) {
-            vertices += countVertices
-              ? countUniquePositions(position, vertexScratch)
-              : position.count;
+            vertices += countUniquePositions(position, vertexScratch);
             const index = geometry.getIndex();
             triangles += Math.floor((index === null ? position.count : index.count) / 3);
           }
@@ -315,39 +317,6 @@ export function collectModelStats(object, { countVertices = true } = {}) {
     center,
     maxDimension: Math.max(size.x, size.y, size.z),
   };
-}
-
-/**
- * Count exact distinct positions for the meshes visible in one graph.
- *
- * This is separated from `collectModelStats` so the viewer can paint its first
- * frame with approximate counts and fill in the expensive deduplicated value
- * while the page is idle.
- *
- * @param {import('three').Object3D} object Parsed model graph.
- * @returns {number} Distinct positions across visible meshes.
- */
-export function collectModelVertices(object) {
-  const scratch = { slots: null };
-  let vertices = 0;
-
-  /** @param {import('three').Object3D} node */
-  const visit = (node) => {
-    if (node.visible === false) return;
-
-    if (node.isMesh === true && node.geometry !== undefined && node.geometry !== null) {
-      const position = node.geometry.getAttribute('position');
-      if (position !== undefined && position.count > 0) {
-        vertices += countUniquePositions(position, scratch);
-      }
-    }
-
-    const children = node.children;
-    for (let index = 0; index < children.length; index += 1) visit(children[index]);
-  };
-
-  visit(object);
-  return vertices;
 }
 
 /**
@@ -383,6 +352,9 @@ export function stripEmbeddedSceneNodes(root) {
       // and FBX). Replace the removed node with an empty transform carrier so
       // the children keep both their hierarchy and their world transform.
       const carrier = new Group();
+      // COLLADA animation tracks bind to nodes by UUID. Keeping the removed
+      // node's UUID lets tracks continue to drive the carrier's children.
+      carrier.uuid = node.uuid;
       carrier.name = node.name;
       carrier.position.copy(node.position);
       carrier.quaternion.copy(node.quaternion);
@@ -409,5 +381,220 @@ export function stripEmbeddedSceneNodes(root) {
   return embedded.length;
 }
 
-export { disposeObject } from './model-dispose.js';
-export { validateModelTextures } from './model-textures.js';
+/**
+ * Add every material reachable from one renderable node to the shared set.
+ *
+ * @param {unknown} material Material or material array.
+ * @param {Set<object>} materials Accumulating material set.
+ */
+function collectMaterials(material, materials) {
+  if (Array.isArray(material)) {
+    for (const entry of material) {
+      if (entry !== undefined && entry !== null) materials.add(entry);
+    }
+  } else if (material !== undefined && material !== null) {
+    materials.add(material);
+  }
+}
+
+/**
+ * Add every texture referenced by one material's own properties.
+ *
+ * @param {object} material Material instance.
+ * @param {Set<object>} textures Accumulating texture set.
+ * @returns {void}
+ */
+function collectMaterialTextures(material, textures) {
+  for (const key in material) {
+    if (!Object.prototype.hasOwnProperty.call(material, key)) continue;
+    const value = material[key];
+    if (value?.isTexture === true) {
+      textures.add(value);
+    } else if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (entry?.isTexture === true) textures.add(entry);
+      }
+    }
+  }
+}
+
+/**
+ * Collect every texture referenced by materials in one model graph.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @returns {Set<object>} Unique textures.
+ */
+function collectModelTextures(root) {
+  const materials = new Set();
+  const textures = new Set();
+  root.traverse((node) => {
+    if (node.material !== undefined && node.material !== null) {
+      collectMaterials(node.material, materials);
+    }
+  });
+  for (const material of materials) collectMaterialTextures(material, textures);
+  return textures;
+}
+
+/**
+ * Shrink oversized model textures before GPU upload.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @param {number} maxEdge Maximum edge in pixels. Zero keeps original dimensions.
+ * @returns {void}
+ */
+export function limitModelTextureResolution(root, maxEdge) {
+  if (!(maxEdge > 0)) return;
+  const textures = collectModelTextures(root);
+  const replacedImages = new Set();
+  const replacedBlobUrls = new Set();
+  for (const texture of textures) {
+    if (texture.isCompressedTexture === true) continue;
+    const source = texture.image;
+    const limited = resizeTextureImage(source, maxEdge);
+    if (!limited.resized) continue;
+    replacedImages.add(source);
+    const blobUrl = source?.src;
+    if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
+      replacedBlobUrls.add(blobUrl);
+    }
+    texture.image = limited.image;
+    texture.needsUpdate = true;
+  }
+  if (replacedImages.size === 0) return;
+
+  // Resizing replaces the original image with a canvas or a smaller buffer.
+  // Release the original only once no texture still references that image or
+  // its embedded Blob URL.
+  const remainingImages = new Set();
+  const remainingBlobUrls = new Set();
+  for (const texture of textures) {
+    const image = texture?.image;
+    if (image === null || image === undefined) continue;
+    remainingImages.add(image);
+    const blobUrl = image.src;
+    if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
+      remainingBlobUrls.add(blobUrl);
+    }
+  }
+  const ImageBitmapType = globalThis.ImageBitmap;
+  for (const image of replacedImages) {
+    if (remainingImages.has(image)) continue;
+    if (typeof ImageBitmapType === 'function' && image instanceof ImageBitmapType) {
+      image.close?.();
+    }
+  }
+  if (typeof URL.revokeObjectURL === 'function') {
+    for (const url of replacedBlobUrls) {
+      if (remainingBlobUrls.has(url)) continue;
+      Cache.remove(`image:${url}`);
+      Cache.remove(`image-bitmap:${url}`);
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // A URL already released by the browser is harmless.
+      }
+    }
+  }
+}
+
+/**
+ * Reject textures that exceed the decoded resource ceiling.
+ *
+ * The loaders already wait for every texture, so image dimensions and raw
+ * DataTexture bytes are available here before the first frame.
+ *
+ * @param {import('three').Object3D} root Parsed model graph.
+ * @param {number} [maxTextureDimension] Hardware texture edge limit.
+ * @param {number} [maxTotalTextureBytes] Aggregate decoded texture budget.
+ * @returns {void}
+ */
+export function validateModelTextures(
+  root,
+  maxTextureDimension = MAX_TEXTURE_DIMENSION,
+  maxTotalTextureBytes = totalTextureBudget(),
+) {
+  const textures = collectModelTextures(root);
+
+  if (textures.size > MAX_TEXTURE_COUNT) {
+    throw new Error(
+      `The model has ${textures.size} textures; the preview limit is ${MAX_TEXTURE_COUNT}.`,
+    );
+  }
+
+  const edgeLimit = Number.isFinite(maxTextureDimension) && maxTextureDimension > 0
+    ? Math.min(MAX_TEXTURE_DIMENSION, maxTextureDimension)
+    : MAX_TEXTURE_DIMENSION;
+  let totalBytes = 0;
+  for (const texture of textures) {
+    const image = texture?.image;
+    const width = Number(image?.width ?? image?.naturalWidth ?? 0);
+    const height = Number(image?.height ?? image?.naturalHeight ?? 0);
+    if (width > edgeLimit || height > edgeLimit) {
+      throw new Error(`A texture exceeds the renderer's ${edgeLimit}px edge limit.`);
+    }
+    if (width > 0 && height > 0) assertTextureDimensions(width, height);
+    const bytes = image?.data?.byteLength
+      ?? (width > 0 && height > 0 ? width * height * 4 : 0);
+    if (typeof bytes === 'number') {
+      if (bytes > MAX_TEXTURE_BYTES) {
+        throw new Error('A decoded texture exceeds the preview byte limit.');
+      }
+      totalBytes += bytes;
+      if (totalBytes > maxTotalTextureBytes) {
+        throw new Error('The decoded textures exceed the preview total budget.');
+      }
+    }
+  }
+}
+
+/**
+ * Dispose every geometry, material, texture, skeleton, and embedded Blob URL
+ * reachable from one graph. Shared resources are released once.
+ *
+ * @param {import('three').Object3D} root Parsed graph or whole scene.
+ */
+export function disposeObject(root) {
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+  const skeletons = new Set();
+  const blobUrls = new Set();
+
+  root.traverse((child) => {
+    if (child.geometry !== undefined && child.geometry !== null) {
+      geometries.add(child.geometry);
+    }
+    if (child.isSkinnedMesh === true && child.skeleton !== undefined && child.skeleton !== null) {
+      skeletons.add(child.skeleton);
+    }
+
+    const material = child.material;
+    if (material !== undefined && material !== null) collectMaterials(material, materials);
+  });
+
+  for (const material of materials) collectMaterialTextures(material, textures);
+
+  for (const texture of textures) {
+    const source = texture.image?.src;
+    if (typeof source === 'string' && source.startsWith('blob:')) blobUrls.add(source);
+    if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) {
+      texture.image.close?.();
+    }
+    texture.dispose();
+  }
+
+  if (typeof URL.revokeObjectURL === 'function') {
+    for (const url of blobUrls) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // A URL already released by the browser is harmless.
+      }
+    }
+  }
+
+  for (const skeleton of skeletons) skeleton.dispose();
+  for (const material of materials) material.dispose();
+  for (const geometry of geometries) geometry.dispose();
+}

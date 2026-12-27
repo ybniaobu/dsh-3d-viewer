@@ -21,9 +21,9 @@ export const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\/)/u;
  */
 export function isExternalAssetUrl(value) {
   if (typeof value !== 'string') return false;
+  if (isInlineAssetUrl(value)) return false;
   const normalized = value.trim().replaceAll('\\', '/');
   if (normalized === '') return false;
-  if (/^(?:data:|blob:)/iu.test(normalized)) return false;
   if (/^[A-Za-z]:\//u.test(normalized)) return false;
   return /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/u.test(normalized);
 }
@@ -53,6 +53,7 @@ const MIME_TYPES = new Map([
 ]);
 
 const UTF8 = new TextDecoder('utf-8');
+const UTF8_ENCODER = new TextEncoder();
 
 /**
  * Return the bytes as an ArrayBuffer without copying when the view already
@@ -71,7 +72,7 @@ export function toArrayBuffer(data) {
     }
     return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
   }
-  if (typeof data === 'string') return new TextEncoder().encode(data).buffer;
+  if (typeof data === 'string') return UTF8_ENCODER.encode(data).buffer;
   throw new TypeError('The 3D preview was not given binary data');
 }
 
@@ -86,7 +87,7 @@ export function toBytes(data) {
   if (ArrayBuffer.isView(data)) {
     return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   }
-  if (typeof data === 'string') return new TextEncoder().encode(data);
+  if (typeof data === 'string') return UTF8_ENCODER.encode(data);
   throw new TypeError('The 3D preview was not given model data');
 }
 
@@ -114,7 +115,9 @@ export function decodeText(data) {
  * @returns {string} Normalized forward-slash path.
  */
 export function decodeLocalPath(value) {
-  const withoutSuffix = String(value).split(/[?#]/u, 1)[0];
+  const source = String(value);
+  const suffix = source.search(/[?#]/u);
+  const withoutSuffix = suffix === -1 ? source : source.slice(0, suffix);
   try {
     return decodeURIComponent(withoutSuffix).replaceAll('\\', '/');
   } catch {
@@ -177,6 +180,28 @@ export function abortError(message = 'Model loading was cancelled.') {
   const error = new Error(message);
   error.name = 'AbortError';
   return error;
+}
+
+/**
+ * Wait for a task or the caller's abort signal, removing the listener after.
+ *
+ * @template T
+ * @param {Promise<T>} task Task to wait for.
+ * @param {AbortSignal | undefined} signal Optional cancellation signal.
+ * @returns {Promise<T | void>} Task result, or undefined after abort.
+ */
+export async function raceAbort(task, signal) {
+  let stopWaiting;
+  const aborted = new Promise((resolve) => {
+    stopWaiting = resolve;
+    signal?.addEventListener('abort', resolve, { once: true });
+    if (signal?.aborted === true) resolve();
+  });
+  try {
+    return await Promise.race([task, aborted]);
+  } finally {
+    signal?.removeEventListener('abort', stopWaiting);
+  }
 }
 
 /**

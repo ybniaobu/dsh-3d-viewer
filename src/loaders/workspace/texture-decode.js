@@ -9,25 +9,10 @@ import { toArrayBuffer } from '../../core/bytes.js';
 import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../../core/limits.js';
 import { decodeRasterPreview } from '../../core/raster.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
-import { asyncChunk } from '../../core/chunk-require.js';
+import { createChunkLoader } from '../../core/chunk-require.js';
 
 /** Lazily fetched TGA/EXR decoder chunks. */
-const textureChunkPromises = new Map();
-
-/**
- * @param {string} format Texture format id.
- * @returns {Promise<Record<string, unknown>>} Decoder chunk exports.
- */
-function loadTextureChunk(format) {
-  const file = `./client.textures.${format}.js`;
-  let promise = textureChunkPromises.get(file);
-  if (promise === undefined) {
-    promise = asyncChunk(file);
-    textureChunkPromises.set(file, promise);
-    promise.catch(() => textureChunkPromises.delete(file));
-  }
-  return promise;
-}
+const loadChunk = createChunkLoader();
 
 /**
  * Decode a specialized texture through its lazy chunk on the main thread.
@@ -37,7 +22,7 @@ function loadTextureChunk(format) {
  * @returns {Promise<Texture>} Decoded texture.
  */
 async function decodeWorkspaceTextureOnMainThread(format, data) {
-  const module = await loadTextureChunk(format);
+  const module = await loadChunk(`./client.textures.${format}.js`);
   const decoders = { tga: 'decodeTga', exr: 'decodeExr', hdr: 'decodeHdr' };
   const decode = module[decoders[format]];
   if (typeof decode !== 'function') {

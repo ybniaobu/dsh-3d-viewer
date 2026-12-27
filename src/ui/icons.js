@@ -1,12 +1,19 @@
 import * as React from 'react';
 
 const h = React.createElement;
+const STROKED_SVG = Object.freeze({
+  viewBox: '0 0 16 16',
+  fill: 'none',
+  stroke: 'currentColor',
+});
+const FILLED_SVG = Object.freeze({
+  viewBox: '0 0 16 16',
+  fill: 'currentColor',
+});
 
 export function CubeIcon() {
   return h('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
+    ...STROKED_SVG,
     strokeWidth: 1.3,
     strokeLinejoin: 'round',
     'aria-hidden': true,
@@ -17,9 +24,7 @@ export function CubeIcon() {
 
 export function FrameIcon() {
   return h('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
+    ...STROKED_SVG,
     strokeWidth: 1.4,
     strokeLinecap: 'round',
     'aria-hidden': true,
@@ -30,9 +35,7 @@ export function FrameIcon() {
 
 export function GridIcon() {
   return h('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
+    ...STROKED_SVG,
     strokeWidth: 1.3,
     strokeLinecap: 'round',
     'aria-hidden': true,
@@ -50,9 +53,7 @@ export function OrbitIcon() {
 
 export function WireframeIcon() {
   return h('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
+    ...STROKED_SVG,
     strokeWidth: 1.2,
     strokeLinejoin: 'round',
     'aria-hidden': true,
@@ -63,16 +64,14 @@ export function WireframeIcon() {
 
 export function PlayIcon() {
   return h('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'currentColor',
+    ...FILLED_SVG,
     'aria-hidden': true,
   }, h('path', { d: 'M5.2 3.3v9.4L13.1 8Z' }));
 }
 
 export function PauseIcon() {
   return h('svg', {
-    viewBox: '0 0 16 16',
-    fill: 'currentColor',
+    ...FILLED_SVG,
     'aria-hidden': true,
   },
   h('rect', { x: 4.1, y: 3.2, width: 2.7, height: 9.6, rx: 0.7 }),

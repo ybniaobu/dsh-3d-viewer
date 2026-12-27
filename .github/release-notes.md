@@ -1,10 +1,24 @@
-# DSH 3D Viewer 0.3.2
+# DSH 3D Viewer 0.4.0
 
 Preview FBX, OBJ, glTF, GLB, DAE, and STL models plus PNG, JPEG, TGA, EXR, and HDR textures directly in DSH's right sidebar.
 
-**Requires DSH Desktop 0.3.0-rc.3 or any later 0.3.x release** (built and tested on 0.3.0-rc.3 with React 19).
+**Requires DSH Desktop 0.4.0-rc.1 or any later 0.4.x release** (built and tested with React 19).
 
-## What's new in 0.3.2
+## What's new in 0.4.0
+
+### Settings and rendering
+
+- Moved tone mapping, exposure, and SSAO controls into Advanced rendering quality.
+- Added device-aware automatic MSAA, shadow, SSAO, and texture memory budget options, with concrete device-resolved SSAO display.
+- Unified low, medium, and high memory presets under one shared device-tier configuration.
+- Simplified the settings page with one combined Restore device defaults action and consistent group styling.
+
+### Architecture and bundle size
+
+- Made `locale/*.json` the single translation source for Host metadata and runtime messages, then inlined all eight languages into the client entry.
+- Removed legacy render-mode fields, obsolete locale keys, dead helpers, and duplicated compatibility paths.
+- Reduced the standalone texture runtime by bundling only Three.js core classes.
+- Consolidated tests and build helpers; all 53 test files pass.
 
 ### Resource safety and loading
 
@@ -38,7 +52,6 @@ Preview FBX, OBJ, glTF, GLB, DAE, and STL models plus PNG, JPEG, TGA, EXR, and H
 - Split texture decoding from texture loading/lifecycle and split model texture validation/disposal from `core/model.js`.
 - Renamed the UI texture preview loader to avoid collisions with the workspace texture loader.
 - Made the build clean `dist`, emit esbuild metafiles and a size report, and enforce raw/gzip size budgets.
-- All 48 test files pass, including new coverage for budget tiers, texture concurrency, ImageBitmap decoding, real worker TGA decoding, and the texture runtime chunk.
 
 ## Highlights
 
@@ -55,7 +68,7 @@ Preview FBX, OBJ, glTF, GLB, DAE, and STL models plus PNG, JPEG, TGA, EXR, and H
 ## Install
 
 1. Download the `dsh-3d-viewer-*.tgz` asset from this release.
-2. In DSH Desktop 0.3.0-rc.3 or any later 0.3.x release, open **Plugins** → **Add plugin** → **Install a third-party plugin**.
+2. In DSH Desktop 0.4.0-rc.1 or any later 0.4.x release, open **Plugins** → **Add plugin** → **Install a third-party plugin**.
 3. Select the downloaded tarball, or enter its absolute path, and click **Install**.
 
 The npm package is published as `dsh-3d-viewer`. npm publishing happens separately from this GitHub Release and may lag behind it. When it is available, the plugin can also be installed by name from the official npm registry.

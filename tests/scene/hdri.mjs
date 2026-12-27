@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { HDRI_ROUTE, apply, createHdriRoute } from '../../index.js';
+import { HDRI_ROUTE, apply, createHdriRoute } from '../../config/index.js';
 import {
   ENVIRONMENT_IDS,
   ENVIRONMENT_INTENSITIES,
@@ -10,7 +9,7 @@ import {
   createEquirectangularTexture,
   normalizeEnvironmentId,
 } from '../../src/scene/environment.js';
-import { ENVIRONMENT_OPTIONS } from '../../src/ui/options.js';
+import { ENVIRONMENT_OPTIONS } from '../../src/ui/viewer-preferences.js';
 
 // 1. The rail and the packaged files describe the same environments.
 assert.deepEqual(
@@ -36,22 +35,16 @@ assert.equal(normalizeEnvironmentId(undefined), 'nature');
 
 // 2. Every packaged file is a 1024x512 equirectangular RGBE image, which is the
 //    source resolution the PMREM path expects (256 face, 1:1).
-const loader = new HDRLoader();
 let natureBytes = 0;
 
 for (const id of ENVIRONMENT_IDS) {
   const bytes = await readFile(new URL(`../../assets/hdri/${id}.hdr`, import.meta.url));
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  const parsed = loader.parse(buffer);
 
   assert.ok(bytes.subarray(0, 2).toString() === '#?', `${id} is not a Radiance HDR file`);
-  assert.equal(parsed.width, 1024, `${id} width should be 1024`);
-  assert.equal(parsed.height, 512, `${id} height should be 512`);
-  assert.equal(parsed.height * 2, parsed.width, `${id} is not 2:1 equirectangular`);
-
-  const texture = createEquirectangularTexture(buffer, loader);
-  assert.equal(texture.image.width, 1024);
-  assert.equal(texture.image.height, 512);
+  const texture = createEquirectangularTexture(buffer);
+  assert.equal(texture.image.width, 1024, `${id} width should be 1024`);
+  assert.equal(texture.image.height, 512, `${id} height should be 512`);
   texture.dispose();
 
   if (id === 'nature') natureBytes = bytes.byteLength;
@@ -66,12 +59,6 @@ assert.equal(HDRI_ROUTE, '/dsh-3d-viewer/hdri');
 // The host matcher accepts `pathname === prefix || pathname.startsWith(prefix + '/')`,
 // so a registered trailing slash would never match a file under it.
 assert.equal(HDRI_ROUTE.endsWith('/'), false, 'prefix routes must not end with a slash');
-
-// Mirrors @deepseek-ai/dsh-host-webserver `match()`: a prefix route owns
-// `pathname === prefix` and everything below `${prefix}/`, nothing else.
-const prefixMatches = (prefix, pathname) => pathname === prefix || pathname.startsWith(`${prefix}/`);
-assert.equal(prefixMatches(HDRI_ROUTE, `${HDRI_ROUTE}/nature.hdr`), true);
-assert.equal(prefixMatches(`${HDRI_ROUTE}/`, `${HDRI_ROUTE}/nature.hdr`), false);
 
 const server = createServer((request, response) => {
   void route.handler(request, response);
@@ -138,16 +125,6 @@ apply(ctx);
 assert.equal(routes.length, 1);
 assert.equal(routes[0].path, HDRI_ROUTE);
 assert.deepEqual(labels, ['dsh-3d-viewer: HDRI route']);
-
-// A Host without a web server simply never invokes the injected callback.
-let injected = 0;
-apply({
-  inject(deps) {
-    injected += 1;
-    assert.deepEqual(deps, ['webServer']);
-  },
-});
-assert.equal(injected, 1);
 
 console.log('HDRI route verified:', {
   route: HDRI_ROUTE,

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { loadGltfModel } from '../../src/loaders/formats/gltf.js';
 import { collectDaeImageUrls } from '../../src/loaders/formats/dae.js';
-import { createWorkspaceAssetLoader } from '../../src/loaders/workspace.js';
+import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 import { MAX_MODEL_BYTES, MAX_TEXTURE_BYTES } from '../../src/core/limits.js';
 
-const address = 'dsh-resource://file/session/session-1/models/model.gltf';
+const address = 'dsh-resource://file/session/session-1/C:/workspace/models/model.gltf';
 
 // glTF: one resource pushes the aggregate over its budget while other workers
 // are still active. No worker may continue reading, and every blob created
@@ -58,7 +58,7 @@ await assert.rejects(
       daeBlobs.push(url);
     },
   }, {
-    resourceAddress: 'dsh-resource://file/session/session-1/models/model.dae',
+    resourceAddress: 'dsh-resource://file/session/session-1/C:/workspace/models/model.dae',
     readWorkspaceFile: async () => {
       daeReads += 1;
       return { ok: true, value: { data: { byteLength: MAX_TEXTURE_BYTES } } };

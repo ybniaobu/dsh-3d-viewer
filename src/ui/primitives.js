@@ -1,6 +1,8 @@
 import * as React from 'react';
+import enDocument from '../../locale/en.json' with { type: 'json' };
 
 const h = React.createElement;
+const en = enDocument.messages;
 
 const FORMAT_STATE_KEY = Symbol.for('dsh3d.viewer.format-state.v1');
 const BYTE_UNITS = ['KB', 'MB', 'GB', 'TB'];
@@ -38,7 +40,9 @@ const formatState = getFormatState();
  * @returns {void}
  */
 export function setFormatLocale(locale) {
-  formatState.locale = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  const next = typeof locale === 'string' && locale !== '' ? locale : undefined;
+  if (formatState.locale === next) return;
+  formatState.locale = next;
   formatState.countFormatter = createCountFormatter(formatState.locale);
   formatState.decimalFormatters.clear();
 }
@@ -130,6 +134,19 @@ export function errorText(failure, t) {
   return t('renderFailed');
 }
 
+/**
+ * Translate a key without an active locale subscription.
+ *
+ * @param {string} key Dictionary key.
+ * @param {Record<string, unknown>} [params] Placeholder values.
+ * @returns {string} English fallback text.
+ */
+export function fallbackTranslate(key, params) {
+  const template = en[key] ?? key;
+  if (params === undefined) return template;
+  return template.replace(/\{(\w+)\}/g, (_match, name) => String(params[name] ?? ''));
+}
+
 export function ToolButton({ label, active, onClick, children, ...rest }) {
   const props = {
     type: 'button',
@@ -147,4 +164,25 @@ export function StatRow({ label, value }) {
   return h('div', { className: 'dsh3dv-stat' },
     h('span', { className: 'dsh3dv-stat-label' }, label),
     h('span', { className: 'dsh3dv-stat-value' }, value));
+}
+
+export function LoadingPanel({ label }) {
+  return h('div', {
+    className: 'dsh3dv-panel dsh3dv-panel--loading',
+    role: 'status',
+    'aria-live': 'polite',
+  },
+  h('span', { className: 'dsh3dv-spinner', 'aria-hidden': true },
+    h('svg', { className: 'dsh3dv-spinner-ring', viewBox: '0 0 16 16' },
+      h('circle', {
+        cx: 8,
+        cy: 8,
+        r: 6,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeDasharray: '28 10',
+      }))),
+  h('span', null, label));
 }

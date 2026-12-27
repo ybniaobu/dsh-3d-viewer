@@ -78,7 +78,14 @@ export function followViewportTone(root, host, onTone) {
   let observer = null;
   if (typeof MutationObserver === 'function' && document.documentElement !== null) {
     observer = new MutationObserver(scheduleUpdate);
-    const attributeFilter = ['class', 'style', 'data-theme', 'data-color-scheme', 'data-ds-dark-theme'];
+    const attributeFilter = [
+      'class',
+      'style',
+      'data-theme',
+      'data-color-scheme',
+      'data-ds-dark-theme',
+      'data-dsh3d-appearance',
+    ];
     let node = host;
     while (node !== null) {
       observer.observe(node, { attributes: true, attributeFilter });

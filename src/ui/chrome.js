@@ -7,23 +7,25 @@ import {
   OrbitIcon,
   WireframeIcon,
 } from './icons.js';
-import { ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './options.js';
-import { StatRow, ToolButton, errorText, formatBytes, formatCount } from './primitives.js';
-
-export { AxisGizmo } from './chrome/axis-gizmo.js';
+import { ENVIRONMENT_OPTIONS, MATERIAL_OPTIONS } from './viewer-preferences.js';
+import { useAnchoredPopover } from './popover.js';
+import {
+  LoadingPanel,
+  StatRow,
+  ToolButton,
+  errorText,
+  formatBytes,
+  formatCount,
+} from './primitives.js';
 
 const h = React.createElement;
-
-/** Layout effects are client-only; the server render falls back to a no-op. */
-const useIsomorphicLayoutEffect = typeof window === 'undefined'
-  ? React.useEffect
-  : React.useLayoutEffect;
 
 /** Swatch shape used by the material and environment rails. */
 const PICKER_SWATCH = Object.freeze({
   material: 'dsh3dv-ball',
   environment: 'dsh3dv-env',
 });
+const MENU_KEYS = Object.freeze(['ArrowDown', 'ArrowUp', 'Home', 'End']);
 
 export function Badge({ t, format, glb }) {
   return h('span', { className: 'dsh3dv-badge' },
@@ -56,15 +58,10 @@ export function Toolbar({ view, settings, onChange, t }) {
 }
 
 /**
- * Projected, clickable world-axis gizmo.
+ * HUD statistics for the loaded model.
  *
- * The camera quaternion is read synchronously from the scene view and the SVG
- * attributes are updated directly; no React render is needed while orbiting.
- *
- * @param {{
- *   view: object | null,
- *   t: (key: string) => string,
- * }} props Live view and translator.
+ * @param {{ stats: object, fileSize?: number, t: (key: string) => string }} props Model counts and translator.
+ * @returns {unknown} Stats panel content.
  */
 export function StatsPanel({ stats, fileSize, t }) {
   return h('div', {
@@ -125,7 +122,7 @@ function Picker({
       triggerRef.current?.focus?.();
       return;
     }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (!MENU_KEYS.includes(event.key)) return;
     const items = [...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') ?? [])];
     if (items.length === 0) return;
     event.preventDefault();
@@ -138,70 +135,7 @@ function Picker({
     items[next].focus?.();
   };
 
-  // Render the menu in the browser's top layer (Popover API) so no ancestor
-  // stacking context or overflow can clip it, then pin it beside the trigger,
-  // flipping above it when the viewport bottom would cut the rail off.
-  useIsomorphicLayoutEffect(() => {
-    if (!open) return undefined;
-
-    const trigger = triggerRef.current;
-    const menu = menuRef.current;
-    if (trigger === null || menu === null) return undefined;
-
-    const place = () => {
-      const rect = trigger.getBoundingClientRect();
-      const width = menu.offsetWidth || 128;
-      const margin = 8;
-      const gap = 6;
-      const viewportHeight = window.innerHeight;
-
-      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-      // Nudge the rail 6px left of the trigger's left edge; clamping first keeps
-      // the nudge visible even when the trigger sits against the viewport edge.
-      const aligned = Math.min(Math.max(margin, rect.left), maxLeft);
-      const left = Math.max(margin, aligned - 6);
-
-      // Constrain first, then measure: a short rail has no internal scrollbar, so
-      // it must flip above the trigger instead of leaving options off-screen.
-      menu.style.maxHeight = `${Math.min(260, Math.max(0, viewportHeight - 2 * margin))}px`;
-      const height = menu.offsetHeight;
-      const below = rect.bottom + gap;
-      const above = rect.top - height - gap;
-      const preferredTop = below + height + margin <= viewportHeight ? below : above;
-      const maxTop = Math.max(margin, viewportHeight - height - margin);
-      const top = Math.min(Math.max(margin, preferredTop), maxTop);
-
-      menu.style.top = `${Math.round(top)}px`;
-      menu.style.left = `${Math.round(left)}px`;
-      menu.style.right = 'auto';
-      menu.style.bottom = 'auto';
-    };
-
-    menu.setAttribute('popover', 'manual');
-    if (typeof menu.showPopover === 'function') {
-      try {
-        menu.showPopover();
-      } catch {
-        // Fall back to normal rendering if the top layer refused the element.
-        menu.removeAttribute('popover');
-      }
-    }
-    place();
-
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-      if (typeof menu.hidePopover === 'function' && menu.isConnected) {
-        try {
-          menu.hidePopover();
-        } catch {
-          // Already hidden or removed from the top layer.
-        }
-      }
-    };
-  }, [open]);
+  useAnchoredPopover(open, triggerRef, menuRef, { offset: -6, maxHeight: 260 });
 
   return h('div', { className: 'dsh3dv-picker' },
     h('button', {
@@ -320,24 +254,7 @@ export function StatusOverlay({
 }) {
   if (status === 'loading') {
     return h('div', { className: 'dsh3dv-overlay', 'data-dsh3d-status': 'loading' },
-      h('div', {
-        className: 'dsh3dv-panel dsh3dv-panel--loading',
-        role: 'status',
-        'aria-live': 'polite',
-      },
-      h('span', { className: 'dsh3dv-spinner', 'aria-hidden': true },
-        h('svg', { className: 'dsh3dv-spinner-ring', viewBox: '0 0 16 16' },
-          h('circle', {
-            cx: 8,
-            cy: 8,
-            r: 6,
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: 2,
-            strokeLinecap: 'round',
-            strokeDasharray: '28 10',
-          }))),
-      h('span', null, t(loadingKey))));
+      h(LoadingPanel, { label: t(loadingKey) }));
   }
 
   if (status === 'empty') {
