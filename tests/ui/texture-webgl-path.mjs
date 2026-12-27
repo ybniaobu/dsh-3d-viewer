@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { drawTexture } from '../../src/ui/texture/texture-canvas.js';
+import { drawTexture, zoomAtCenter } from '../../src/ui/texture/texture-canvas.js';
 
 let created = 0;
 const glPreview = { render() {}, dispose() {} };
@@ -24,4 +24,12 @@ assert.equal(created, 1, 'TGA DataTexture previews should take the WebGL path');
 assert.equal(result.glPreview, glPreview);
 assert.equal(result.image, undefined);
 
-console.log('TGA WebGL preview path verified.');
+const view = { scale: 2, x: 10, y: -4 };
+zoomAtCenter(view, 4, 16);
+assert.deepEqual(view, { scale: 4, x: 20, y: -8 });
+zoomAtCenter(view, 100, 16);
+assert.equal(view.scale, 16, 'zoom must stop at the configured maximum');
+zoomAtCenter(view, 0.5, 16);
+assert.deepEqual(view, { scale: 1, x: 0, y: 0 }, 'zooming out to 1x restores the center');
+
+console.log('Texture preview canvas verified.');

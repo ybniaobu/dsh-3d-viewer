@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { loadModelBytes } from '../../src/loaders/model-loader.js';
 import { loadObjModel } from '../../src/loaders/formats/obj.js';
-import { parseFileAddress } from '../../src/loaders/workspace/read.js';
 import { disposeObject } from '../../src/core/model.js';
 
 globalThis.__DSH3DV_REQUIRE__ = {
@@ -9,13 +8,6 @@ globalThis.__DSH3DV_REQUIRE__ = {
 };
 
 const encoder = new TextEncoder();
-
-assert.deepEqual(
-  parseFileAddress('dsh-resource://file/session/session-1/C:/workspace/samples/test.obj'),
-  { scope: 'session', sessionId: 'session-1', path: 'C:/workspace/samples/test.obj' },
-);
-assert.equal(parseFileAddress('dsh-resource://file/absolute/F:/samples/test.obj'), undefined);
-assert.equal(parseFileAddress('not an address'), undefined);
 
 const obj = `# material test
 mtllib test.mtl

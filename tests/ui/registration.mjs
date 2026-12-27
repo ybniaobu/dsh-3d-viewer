@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { normalizePluginSettings } from '../../src/plugin-settings.js';
 
 // The browser module loader supplies React; registration itself never renders.
 const React = new Proxy({ __esModule: true, createElement: () => null }, {
@@ -29,20 +30,14 @@ const registration = {
   effects: [],
   localeListeners: new Set(),
 };
-const pluginSettings = {
+const pluginSettings = normalizePluginSettings({
   renderQuality: 'custom',
   appearanceTheme: 'dark',
-  rememberAppearance: false,
   msaaSamples: 4,
   shadowMapSize: 4096,
-  memoryBudgetMode: 'auto',
-  textureMemoryBudget: 2048,
-  textureResolutionLimit: 0,
-  previewCacheBudget: 'auto',
-  modelFileLimit: 1024,
-  documentCacheBudget: 64,
-  textureWorkerCount: 0,
-};
+  memoryBudgetMode: 'custom',
+  textureWorkerCount: 1,
+});
 const settingsListeners = new Set();
 const pluginConfigForm = {
   getSnapshot: () => ({
@@ -193,91 +188,61 @@ assert.deepEqual(
   ['en', 'zh'],
 );
 
-const fbx = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/fbx');
-const obj = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/obj');
-const gltf = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/gltf');
-const stl = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/stl');
-const tga = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/tga');
-const exr = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/exr');
-const hdr = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/hdr');
-const png = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/png');
-const jpeg = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/jpeg');
-const dae = registration.definitions.find((definition) => definition.id === 'dsh-3d-viewer/dae');
-assert.ok(fbx, 'FBX preview should be registered');
-assert.ok(obj, 'OBJ preview should be registered');
-assert.ok(gltf, 'glTF preview should be registered');
-assert.ok(stl, 'STL preview should be registered');
-assert.ok(dae, 'DAE preview should be registered');
-assert.ok(tga, 'TGA preview should be registered');
-assert.ok(exr, 'EXR preview should be registered');
-assert.ok(hdr, 'HDR preview should be registered');
-assert.ok(png, 'PNG preview should be registered');
-assert.ok(jpeg, 'JPEG preview should be registered');
-
-for (const definition of [fbx, obj, gltf, stl, dae, tga, exr, hdr, png, jpeg]) {
+const formatExpectations = [
+  ['fbx', ['fbx'], 'rendererTitle'],
+  ['obj', ['obj'], 'objRendererTitle'],
+  ['gltf', ['gltf', 'glb'], 'gltfRendererTitle'],
+  ['stl', ['stl'], 'stlRendererTitle'],
+  ['dae', ['dae'], 'daeRendererTitle'],
+  ['tga', ['tga'], 'tgaRendererTitle'],
+  ['exr', ['exr'], 'exrRendererTitle'],
+  ['hdr', ['hdr'], 'hdrRendererTitle'],
+  ['png', ['png'], 'pngRendererTitle'],
+  ['jpeg', ['jpg', 'jpeg'], 'jpegRendererTitle'],
+];
+const definitionsById = new Map(
+  registration.definitions.map((definition) => [definition.id, definition]),
+);
+for (const [format, extensions, title] of formatExpectations) {
+  const definition = definitionsById.get(`dsh-3d-viewer/${format}`);
+  assert.ok(definition, `${format.toUpperCase()} preview should be registered`);
   assert.equal(definition.priority, 'extension');
   assert.equal(definition.loading, 'renderer');
   assert.equal(definition.wrap, false);
+  assert.deepEqual(definition.extensions, extensions);
+  assert.deepEqual(definition.binaryExtensions, extensions);
+  assert.equal(definition.title(), title);
 }
 
-assert.deepEqual(fbx.extensions, ['fbx']);
-assert.deepEqual(fbx.binaryExtensions, ['fbx']);
-assert.equal(fbx.title(), 'rendererTitle');
-assert.deepEqual(obj.extensions, ['obj']);
-assert.deepEqual(obj.binaryExtensions, ['obj']);
-assert.equal(obj.title(), 'objRendererTitle');
-assert.deepEqual(gltf.extensions, ['gltf', 'glb']);
-assert.deepEqual(gltf.binaryExtensions, ['gltf', 'glb']);
-assert.equal(gltf.title(), 'gltfRendererTitle');
-assert.deepEqual(stl.extensions, ['stl']);
-assert.deepEqual(stl.binaryExtensions, ['stl']);
-assert.equal(stl.title(), 'stlRendererTitle');
-assert.deepEqual(dae.extensions, ['dae']);
-assert.deepEqual(dae.binaryExtensions, ['dae']);
-assert.equal(dae.title(), 'daeRendererTitle');
-assert.deepEqual(tga.extensions, ['tga']);
-assert.deepEqual(tga.binaryExtensions, ['tga']);
-assert.equal(tga.title(), 'tgaRendererTitle');
-assert.deepEqual(exr.extensions, ['exr']);
-assert.deepEqual(exr.binaryExtensions, ['exr']);
-assert.equal(exr.title(), 'exrRendererTitle');
-assert.deepEqual(hdr.extensions, ['hdr']);
-assert.deepEqual(hdr.binaryExtensions, ['hdr']);
-assert.equal(hdr.title(), 'hdrRendererTitle');
-assert.deepEqual(png.extensions, ['png']);
-assert.deepEqual(png.binaryExtensions, ['png']);
-assert.equal(png.title(), 'pngRendererTitle');
-assert.deepEqual(jpeg.extensions, ['jpg', 'jpeg']);
-assert.deepEqual(jpeg.binaryExtensions, ['jpg', 'jpeg']);
-assert.equal(jpeg.title(), 'jpegRendererTitle');
-
-for (const definition of [fbx, obj, gltf, stl, dae, tga, exr, hdr, png, jpeg]) {
-  const slot = registration.slots.find((candidate) => candidate.options.key === definition.id);
-  assert.ok(slot, `missing body for ${definition.id}`);
+for (const [format] of formatExpectations) {
+  const key = `dsh-3d-viewer/${format}`;
+  const slot = registration.slots.find((candidate) => candidate.options.key === key);
+  assert.ok(slot, `missing body for ${key}`);
   assert.equal(slot.options.name, 'sidebar.right.tab.document');
   assert.equal(slot.options.locale, 'dsh3dViewer');
   assert.equal(typeof slot.component, 'function');
-  const injected = slot.options.inject();
-  assert.equal(typeof injected.fallbackT, 'function');
-  assert.equal(typeof injected.readWorkspaceFile, 'function');
-  assert.equal(typeof injected.loadBytes, 'function');
-  assert.equal(typeof injected.getPluginSettings, 'function');
-  assert.deepEqual(injected.getPluginSettings(), pluginSettings);
-  assert.equal(typeof injected.subscribePluginSettings, 'function');
-  const listener = () => {};
-  const stopListening = injected.subscribePluginSettings(listener);
-  assert.equal(settingsListeners.has(listener), true);
-  stopListening();
-  assert.equal(settingsListeners.has(listener), false);
-  assert.equal(typeof injected.getLocale, 'function');
-  assert.equal(injected.getLocale(), 'de-DE');
-  assert.equal(typeof injected.subscribeLocale, 'function');
-  const localeListener = () => {};
-  const stopLocaleListening = injected.subscribeLocale(localeListener);
-  assert.equal(registration.localeListeners.has(localeListener), true);
-  stopLocaleListening();
-  assert.equal(registration.localeListeners.has(localeListener), false);
 }
+const fbxSlot = registration.slots.find((slot) => slot.options.key === 'dsh-3d-viewer/fbx');
+const injected = fbxSlot.options.inject();
+assert.equal(typeof injected.fallbackT, 'function');
+assert.equal(typeof injected.readWorkspaceFile, 'function');
+assert.equal(typeof injected.loadBytes, 'function');
+assert.equal(typeof injected.getPluginSettings, 'function');
+assert.deepEqual(injected.getPluginSettings(), pluginSettings);
+assert.equal(typeof injected.subscribePluginSettings, 'function');
+const listener = () => {};
+const stopListening = injected.subscribePluginSettings(listener);
+assert.equal(settingsListeners.has(listener), true);
+stopListening();
+assert.equal(settingsListeners.has(listener), false);
+assert.equal(typeof injected.getLocale, 'function');
+assert.equal(injected.getLocale(), 'de-DE');
+assert.equal(typeof injected.subscribeLocale, 'function');
+const localeListener = () => {};
+const stopLocaleListening = injected.subscribeLocale(localeListener);
+assert.equal(registration.localeListeners.has(localeListener), true);
+stopLocaleListening();
+assert.equal(registration.localeListeners.has(localeListener), false);
 
 const settingsSlot = registration.slots.find((slot) => slot.options.name === 'plugins.bundle.config');
 assert.ok(settingsSlot, 'the plugin settings page must be registered');
@@ -286,8 +251,7 @@ assert.equal(settingsSlot.options.locale, 'dsh3dViewer');
 assert.equal(typeof settingsSlot.component, 'function');
 assert.equal(settingsSlot.options.inject().pluginConfigForm, pluginConfigForm);
 
-const fbxSlot = registration.slots.find((slot) => slot.options.key === 'dsh-3d-viewer/fbx');
-const large = await fbxSlot.options.inject().loadBytes(
+const large = await injected.loadBytes(
   fbxAddress,
   new AbortController().signal,
 );
@@ -299,7 +263,7 @@ assert.equal(large.value.data[largeFile.length - 1], largeFile[largeFile.length 
 assert.ok(maxInFlight > 1, 'large windows should be read concurrently');
 
 const firstRangeCalls = rangeCalls;
-const cached = await fbxSlot.options.inject().loadBytes(
+const cached = await injected.loadBytes(
   fbxAddress,
   new AbortController().signal,
 );
@@ -330,7 +294,7 @@ try {
       bytes: 5,
     },
   });
-  const race = await fbxSlot.options.inject().loadBytes(
+  const race = await injected.loadBytes(
     'dsh-resource://file/session/s1/C:/workspace/samples/source/race.fbx',
     new AbortController().signal,
   );

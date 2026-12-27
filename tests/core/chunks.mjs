@@ -11,6 +11,12 @@ globalThis.__DSH3DV_THREE__ = { ...THREE_BRIDGE, __esModule: true };
 // ColladaLoader triangulates n-gons through this constructor; it must be in the
 // shared bridge or DAE polygons with more than four vertices fail at parse time.
 assert.equal(typeof THREE_BRIDGE.Triangle, 'function', 'the Three bridge must expose Triangle');
+assert.equal(typeof THREE_BRIDGE.Scene, 'function', 'the DAE chunk needs Scene from the Three bridge');
+assert.equal(
+  typeof THREE_BRIDGE.InterpolateBezier,
+  'number',
+  'the DAE chunk needs InterpolateBezier from the Three bridge',
+);
 globalThis.window = { innerWidth: 1024, innerHeight: 768 };
 globalThis.ImageData = class ImageData {
   constructor(data, width, height) {

@@ -1,28 +1,7 @@
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
+import { installDom } from '../helpers/dom.js';
 
-const dom = new JSDOM('<!doctype html><html><body></body></html>', {
-  pretendToBeVisual: true,
-  url: 'http://localhost/',
-});
-const { window } = dom;
-function setGlobal(name, value) {
-  Object.defineProperty(globalThis, name, {
-    configurable: true,
-    writable: true,
-    value,
-  });
-}
-setGlobal('window', window);
-setGlobal('document', window.document);
-setGlobal('navigator', window.navigator);
-setGlobal('HTMLElement', window.HTMLElement);
-setGlobal('Node', window.Node);
-setGlobal('Event', window.Event);
-setGlobal('MouseEvent', window.MouseEvent);
-setGlobal('requestAnimationFrame', window.requestAnimationFrame.bind(window));
-setGlobal('cancelAnimationFrame', window.cancelAnimationFrame.bind(window));
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const window = installDom();
 
 const views = [];
 const fakeRuntime = {

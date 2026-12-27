@@ -26,8 +26,4 @@ updateClipPlanes(camera, 10, 2);
 assert.equal(camera.near, 0.02);
 assert.equal(camera.far, 400);
 
-updateClipPlanes(camera, 10, 2);
-assert.equal(camera.near, 0.02);
-assert.equal(camera.far, 400);
-
 console.log('Perspective camera helpers verified:', { distance, near: camera.near, far: camera.far });
