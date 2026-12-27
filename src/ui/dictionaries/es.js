@@ -88,7 +88,7 @@ export const es = {
   settingsSaved: 'Guardado.',
   settingsSaveFailed: 'No se pudieron guardar los ajustes.',
   settingsQuality: 'Calidad de renderizado',
-  settingsQualityHelp: 'Controla el antialiasing, la resolución de sombras y el posprocesado de las vistas previas de modelos. Los cambios de MSAA y sombras se aplican la próxima vez que se abra una vista previa del modelo; los cambios de posprocesado se aplican de inmediato.',
+  settingsQualityHelp: 'Ajusta los parámetros de calidad de renderizado de las vistas previas de modelos.',
   settingsQualityAuto: 'Automática (según el dispositivo)',
   settingsQualityHigh: 'Alta',
   settingsQualityBalanced: 'Equilibrada',

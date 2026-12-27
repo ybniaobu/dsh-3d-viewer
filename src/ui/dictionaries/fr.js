@@ -88,7 +88,7 @@ export const fr = {
   settingsSaved: 'Enregistré.',
   settingsSaveFailed: 'Impossible d’enregistrer les paramètres.',
   settingsQuality: 'Qualité de rendu',
-  settingsQualityHelp: 'Contrôle l’anticrénelage, la résolution des ombres et le post-traitement des aperçus de modèles. Les modifications MSAA et d’ombre s’appliquent à la prochaine ouverture d’un aperçu de modèle ; celles de post-traitement s’appliquent immédiatement.',
+  settingsQualityHelp: 'Ajuste les paramètres de qualité de rendu des aperçus de modèles.',
   settingsQualityAuto: 'Automatique (selon l’appareil)',
   settingsQualityHigh: 'Élevée',
   settingsQualityBalanced: 'Équilibrée',

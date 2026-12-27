@@ -88,7 +88,7 @@ export const en = {
   settingsSaved: 'Saved.',
   settingsSaveFailed: 'Could not save the settings.',
   settingsQuality: 'Rendering quality',
-  settingsQualityHelp: 'Controls anti-aliasing, shadow resolution, and post-processing for model previews. MSAA and shadow changes apply the next time a model preview opens; post-processing changes apply immediately.',
+  settingsQualityHelp: 'Adjusts rendering quality parameters for model previews.',
   settingsQualityAuto: 'Auto (device-based)',
   settingsQualityHigh: 'High',
   settingsQualityBalanced: 'Balanced',

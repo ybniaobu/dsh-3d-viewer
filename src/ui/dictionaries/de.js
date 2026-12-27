@@ -88,7 +88,7 @@ export const de = {
   settingsSaved: 'Gespeichert.',
   settingsSaveFailed: 'Die Einstellungen konnten nicht gespeichert werden.',
   settingsQuality: 'Renderqualität',
-  settingsQualityHelp: 'Steuert Kantenglättung, Schattenauflösung und Nachbearbeitung für Modellvorschauen. Änderungen an MSAA und Schatten werden beim nächsten Öffnen einer Modellvorschau wirksam; Nachbearbeitungsänderungen wirken sofort.',
+  settingsQualityHelp: 'Passt die Renderingqualitätsparameter für Modellvorschauen an.',
   settingsQualityAuto: 'Automatisch (geräteabhängig)',
   settingsQualityHigh: 'Hoch',
   settingsQualityBalanced: 'Ausgewogen',
