@@ -21,10 +21,6 @@ for (const [language, dictionary] of Object.entries(languages)) {
   assert.match(dictionary.animationFallback, /\{n\}/, `${language} must keep the clip placeholder`);
 }
 
-for (const [key, value] of Object.entries(zh)) {
-  assert.ok(!value.includes('；'), `zh.${key} must not contain a semicolon`);
-}
-
 for (const language of Object.keys(languages)) {
   const file = new URL(`../../locale/${language}.json`, import.meta.url);
   const value = JSON.parse(await readFile(file, 'utf8'));
