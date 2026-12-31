@@ -16,6 +16,8 @@ body[data-ds-dark-theme] .dsh3dv-root[data-dsh3d-appearance="light"]{--dsh3dv-ov
 .dsh3dv-texture-fit:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .dsh3dv-texture-fit[aria-pressed="true"]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-brand-primary)}
 .dsh3dv-texture-fit:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsh3dv-texture-channel{pointer-events:auto;flex:none;margin:0;padding:0 1px;border:0;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh3dv-label-size);font-weight:var(--dsh3dv-label-weight);line-height:1;cursor:pointer;outline:none}
+.dsh3dv-texture-channel:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:4px}
 .dsh3dv-canvas{display:block;width:100%;height:100%;outline:none;touch-action:none;cursor:grab}
 .dsh3dv-canvas:active{cursor:grabbing}
 .dsh3dv-canvas:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
@@ -25,6 +27,7 @@ body[data-ds-dark-theme] .dsh3dv-root[data-dsh3d-appearance="light"]{--dsh3dv-ov
 .dsh3dv-badge,.dsh3dv-stats,.dsh3dv-hint{pointer-events:none}
 .dsh3dv-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsh3dv-overlay-bg);color:var(--dsw-alias-label-secondary);font-size:var(--dsh3dv-label-size);font-weight:var(--dsh3dv-label-weight);letter-spacing:.03em;line-height:1;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .dsh3dv-badge svg{width:13px;height:13px}
+.dsh3dv-badge-meta{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 .dsh3dv-toolbar{pointer-events:auto;display:flex;gap:2px;padding:3px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsh3dv-overlay-bg);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .dsh3dv-toolbar-stack{display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto}
 .dsh3dv-axis{display:block;width:88px;height:88px;overflow:visible;pointer-events:none;user-select:none;-webkit-user-select:none}

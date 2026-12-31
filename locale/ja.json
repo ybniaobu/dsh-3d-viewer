@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "テクスチャプレビュー。+/- でズーム、矢印キーで移動、0 でフィット。",
     "textureCanvasLabel": "{format} テクスチャ",
     "textureBits": "{bits} ビット",
+    "textureChannel": "チャンネル",
     "emptyTitle": "表示できるメッシュがありません",
     "empty": "このファイルには表示可能なメッシュ形状が含まれていません。",
     "errorTitle": "この 3D モデルを表示できません",

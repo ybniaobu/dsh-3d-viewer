@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "纹理预览。加号/减号缩放，方向键平移，0 适应窗口。",
     "textureCanvasLabel": "{format} 纹理",
     "textureBits": "{bits} 位",
+    "textureChannel": "通道",
     "emptyTitle": "没有可显示的网格",
     "empty": "这个文件不包含可见的网格模型。",
     "errorTitle": "无法显示这个三维模型",

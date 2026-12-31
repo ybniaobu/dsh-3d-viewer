@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "Просмотр текстуры. Плюс/минус — масштаб, стрелки — перемещение, 0 — вписать.",
     "textureCanvasLabel": "Текстура {format}",
     "textureBits": "{bits} бит",
+    "textureChannel": "Канал",
     "emptyTitle": "Нет видимых сеток",
     "empty": "Этот файл не содержит видимой геометрии сетки.",
     "errorTitle": "Не удалось показать эту 3D-модель",

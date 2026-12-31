@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "Vista previa de textura. Más y menos para zoom, flechas para desplazar, 0 para ajustar.",
     "textureCanvasLabel": "Textura {format}",
     "textureBits": "{bits} bits",
+    "textureChannel": "Canal",
     "emptyTitle": "No hay mallas visibles",
     "empty": "Este archivo no contiene geometría de malla visible.",
     "errorTitle": "No se puede mostrar este modelo 3D",

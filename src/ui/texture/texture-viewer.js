@@ -4,6 +4,7 @@ import { StatusOverlay } from '../chrome.js';
 import { fallbackTranslate } from '../primitives.js';
 import { resolveMemoryBudgetProfile } from '../../core/limits.js';
 import { resizeTextureImage } from '../../core/texture-image.js';
+import { ALL_TEXTURE_CHANNELS, textureChannels } from '../../core/texture-channels.js';
 import {
   acquireCachedPreview,
   getCachedPreview,
@@ -23,6 +24,7 @@ import {
   readTextureSource,
   readTextureVersion,
 } from './texture-preview-loader.js';
+import { extractChannelImage } from './texture-channel-image.js';
 import { usePluginSettings, useViewerLocale } from '../hooks.js';
 const h = React.createElement;
 const MAX_TEXTURE_ZOOM = 16;
@@ -51,7 +53,14 @@ function scheduleIdle(callback) {
 }
 
 function loadingState() {
-  return { status: 'loading', failure: null, width: 0, height: 0, bits: 0 };
+  return {
+    status: 'loading',
+    failure: null,
+    width: 0,
+    height: 0,
+    bits: 0,
+    channels: ALL_TEXTURE_CHANNELS,
+  };
 }
 
 /**
@@ -91,6 +100,7 @@ function TextureViewer(props) {
   const [attempt, setAttempt] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
   const [flipY, setFlipY] = React.useState(false);
+  const [channel, setChannel] = React.useState('rgba');
   const [dragging, setDragging] = React.useState(false);
   const canvasRef = React.useRef(null);
   const stageRef = React.useRef(null);
@@ -102,6 +112,8 @@ function TextureViewer(props) {
   const sourceCanvasRef = React.useRef(null);
   const sourceImageRef = React.useRef(null);
   const flipYRef = React.useRef(false);
+  const channelRef = React.useRef('rgba');
+  const channelImageRef = React.useRef(null);
   const cacheTokenRef = React.useRef(0);
   const viewRafRef = React.useRef(0);
   const pendingViewRef = React.useRef(null);
@@ -181,6 +193,9 @@ function TextureViewer(props) {
       setState((previous) => (previous.status === 'loading' ? previous : loadingState()));
       resetView();
       setFlipY(false);
+      setChannel('rgba');
+      channelRef.current = 'rgba';
+      channelImageRef.current = null;
       glPreviewRef.current?.dispose();
       glPreviewRef.current = null;
       if (bitmapOwnedRef.current) {
@@ -195,10 +210,13 @@ function TextureViewer(props) {
       sourceImageRef.current = null;
       try {
         const activeRenderer = rendererRef.current;
-        const showReady = (width, height, bits) => {
+        const showReady = (width, height, bits, channels) => {
           resetView();
           setFlipY(false);
-          setState({ status: 'ready', failure: null, width, height, bits });
+          setChannel('rgba');
+          channelRef.current = 'rgba';
+          channelImageRef.current = null;
+          setState({ status: 'ready', failure: null, width, height, bits, channels });
         };
         const displayCached = (cached, cachedVersion) => {
           if (disposed || controller.signal.aborted) {
@@ -213,7 +231,12 @@ function TextureViewer(props) {
             glPreviewRef.current = null;
             sourceImageRef.current = null;
             activeRenderer?.loaded?.(cachedVersion);
-            showReady(cached.width, cached.height, cached.bits);
+            showReady(
+              cached.width,
+              cached.height,
+              cached.bits,
+              cached.channels ?? ALL_TEXTURE_CHANNELS,
+            );
           } catch (error) {
             releaseCachedPreview(cached);
             cachedLeaseRef.current = null;
@@ -278,6 +301,9 @@ function TextureViewer(props) {
           return;
         }
 
+        // Channel availability comes from the source header. Compute it before
+        // decoding because the worker path may transfer and detach the buffer.
+        const channels = textureChannels(format, bytes);
         const decoded = await decodeTexturePreview(
           format,
           bytes,
@@ -306,7 +332,7 @@ function TextureViewer(props) {
             sourceImageRef.current = null;
             drawPreviewImage(canvasRef.current, preview.image);
             activeRenderer?.loaded?.(version);
-            showReady(preview.width, preview.height, 8);
+            showReady(preview.width, preview.height, 8, channels);
 
             if (cacheKey !== null
               && preview.width * preview.height * 4 <= previewBudget) {
@@ -334,6 +360,7 @@ function TextureViewer(props) {
                   width: preview.width,
                   height: preview.height,
                   bits: 8,
+                  channels,
                   bytes: preview.width * preview.height * 4,
                   dispose: () => copy.close?.(),
                 }, previewBudget);
@@ -364,7 +391,7 @@ function TextureViewer(props) {
         glPreviewRef.current = info.glPreview ?? null;
         sourceImageRef.current = null;
         activeRenderer?.loaded?.(version);
-        showReady(info.width, info.height, info.bits);
+        showReady(info.width, info.height, info.bits, channels);
 
         if (cacheKey !== null && info.image !== null && info.image !== undefined) {
           setCachedPreview(cacheKey, {
@@ -372,6 +399,7 @@ function TextureViewer(props) {
             width: info.width,
             height: info.height,
             bits: info.bits,
+            channels,
           }, previewBudget);
         } else if (cacheKey !== null
           && info.image === undefined
@@ -381,7 +409,8 @@ function TextureViewer(props) {
           )) {
           const capture = () => {
             if (disposed || controller.signal.aborted || cacheTokenRef.current !== cacheToken) return;
-            if (flipYRef.current || glPreviewRef.current !== info.glPreview) return;
+            if (flipYRef.current || channelRef.current !== 'rgba'
+              || glPreviewRef.current !== info.glPreview) return;
             if (getCachedPreview(cacheKey) !== null) return;
             try {
               const canvas = canvasRef.current;
@@ -392,6 +421,7 @@ function TextureViewer(props) {
                 width: info.width,
                 height: info.height,
                 bits: info.bits,
+                channels,
               }, previewBudget);
             } catch {
               // Cache capture is best-effort; the preview is already visible.
@@ -412,6 +442,7 @@ function TextureViewer(props) {
           width: 0,
           height: 0,
           bits: 0,
+          channels: ALL_TEXTURE_CHANNELS,
         });
       }
     };
@@ -433,20 +464,33 @@ function TextureViewer(props) {
   ]);
 
   React.useEffect(() => {
+    channelRef.current = channel;
     if (state.status !== 'ready') return;
     if (glPreviewRef.current !== null) {
-      glPreviewRef.current.render(flipY);
+      glPreviewRef.current.render(flipY, channel);
       return;
     }
-    if (imageRef.current === null) return;
-    drawPreviewImage(
-      canvasRef.current,
-      imageRef.current,
-      flipY,
-      sourceCanvasRef,
-      sourceImageRef,
-    );
-  }, [flipY, state.status]);
+    const base = imageRef.current;
+    if (base === null) return;
+    if (channel === 'rgba') {
+      channelImageRef.current = null;
+      drawPreviewImage(canvasRef.current, base, flipY, sourceCanvasRef, sourceImageRef);
+      return;
+    }
+    const cached = channelImageRef.current;
+    let image;
+    if (cached !== null && cached.source === base && cached.channel === channel) {
+      image = cached.image;
+    } else {
+      try {
+        image = extractChannelImage(base, channel);
+        channelImageRef.current = { source: base, channel, image };
+      } catch {
+        image = base;
+      }
+    }
+    drawPreviewImage(canvasRef.current, image, flipY, sourceCanvasRef, sourceImageRef);
+  }, [channel, flipY, state.status]);
 
   React.useEffect(() => () => {
     glPreviewRef.current?.dispose();
@@ -459,6 +503,7 @@ function TextureViewer(props) {
       imageRef.current?.close?.();
       bitmapOwnedRef.current = false;
     }
+    channelImageRef.current = null;
     if (viewRafRef.current !== 0) {
       cancelAnimationFrame(viewRafRef.current);
       viewRafRef.current = 0;
@@ -511,6 +556,7 @@ function TextureViewer(props) {
   }, [state.status]);
 
   const ready = state.status === 'ready';
+  const channels = state.channels ?? ALL_TEXTURE_CHANNELS;
 
   const endDrag = (event) => {
     if (dragRef.current === null) return;
@@ -623,7 +669,11 @@ function TextureViewer(props) {
     style: ready ? CANVAS_STYLE.visible : CANVAS_STYLE.hidden,
   })),
   h('div', { className: 'dsh3dv-top' },
-    h('span', { className: 'dsh3dv-badge' }, t(TEXTURE_FORMATS[format].badgeKey)),
+    h('span', { className: 'dsh3dv-badge' },
+      t(TEXTURE_FORMATS[format].badgeKey),
+      ready
+        ? h('span', { className: 'dsh3dv-badge-meta' }, `${state.width} × ${state.height}`)
+        : null),
     h('div', { className: 'dsh3dv-texture-actions' },
       ready
         ? h('div', { className: 'dsh3dv-texture-controls' },
@@ -648,8 +698,24 @@ function TextureViewer(props) {
           }, t('textureFlipY')))
         : null,
       ready
-        ? h('span', { className: 'dsh3dv-badge' },
-          `${state.width} × ${state.height} · ${t('textureBits', { bits: state.bits })} · `,
+        ? h('span', { className: 'dsh3dv-badge dsh3dv-texture-status' },
+          h('select', {
+            className: 'dsh3dv-texture-channel',
+            value: channel,
+            'aria-label': t('textureChannel'),
+            title: t('textureChannel'),
+            onChange: (event) => {
+              const next = event.target.value;
+              channelRef.current = next;
+              setChannel(next);
+            },
+          },
+          h('option', { value: 'rgba' }, 'RGBA'),
+          h('option', { value: 'r', disabled: !channels.r }, 'R'),
+          h('option', { value: 'g', disabled: !channels.g }, 'G'),
+          h('option', { value: 'b', disabled: !channels.b }, 'B'),
+          h('option', { value: 'a', disabled: !channels.a }, 'A')),
+          `${t('textureBits', { bits: state.bits })} · `,
           h('span', { ref: zoomLabelRef }, '100%'))
         : null)),
   h(StatusOverlay, {

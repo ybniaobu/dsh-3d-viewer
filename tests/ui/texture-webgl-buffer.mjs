@@ -24,7 +24,7 @@ const texture = {
   userData: {},
 };
 
-const glCalls = { viewports: [], uploads: [] };
+const glCalls = { viewports: [], uploads: [], uniforms: [] };
 let glInstance = null;
 function createGl() {
   const gl = {
@@ -73,7 +73,7 @@ function createGl() {
     texParameteri() {},
     useProgram() {},
     uniform1i() {},
-    uniform1f() {},
+    uniform1f: (location, value) => glCalls.uniforms.push([location?.name, value]),
     pixelStorei() {},
     texImage2D: (...args) => glCalls.uploads.push(args),
     getError: () => 0,
@@ -120,6 +120,14 @@ try {
   );
   assert.equal(visibleCanvas.width, requestedWidth);
   assert.equal(visibleCanvas.height, requestedHeight);
+  for (const [channel, code] of [['r', 1], ['g', 2], ['b', 3], ['a', 4], ['rgba', 0]]) {
+    preview.render(false, channel);
+    assert.deepEqual(
+      glCalls.uniforms.at(-1),
+      ['u_channel', code],
+      `${channel} views must select the matching shader channel`,
+    );
+  }
 } finally {
   preview.dispose();
 }

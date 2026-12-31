@@ -1,5 +1,7 @@
 import { FloatType, UnsignedByteType } from 'three';
 
+const CHANNEL_CODES = Object.freeze({ rgba: 0, r: 1, g: 2, b: 3, a: 4 });
+
 const VERTEX_SHADER = `#version 300 es
 in vec2 a_position;
 out vec2 v_uv;
@@ -14,6 +16,7 @@ precision highp float;
 uniform sampler2D u_texture;
 uniform float u_flip;
 uniform float u_hdr;
+uniform float u_channel;
 in vec2 v_uv;
 out vec4 out_color;
 
@@ -26,6 +29,23 @@ vec3 toSrgb(vec3 color) {
 void main() {
   vec2 uv = vec2(v_uv.x, mix(v_uv.y, 1.0 - v_uv.y, u_flip));
   vec4 texel = texture(u_texture, uv);
+  if (u_channel > 0.5) {
+    float value;
+    if (u_channel < 1.5) value = texel.r;
+    else if (u_channel < 2.5) value = texel.g;
+    else if (u_channel < 3.5) value = texel.b;
+    else value = texel.a;
+    if (value != value) value = 0.0;
+    if (u_hdr > 0.5 && u_channel < 3.5) {
+      value = min(max(value, 0.0), 1.0e30);
+      value = value / (1.0 + value);
+      value = toSrgb(vec3(value)).r;
+    } else {
+      value = clamp(value, 0.0, 1.0);
+    }
+    out_color = vec4(vec3(clamp(value, 0.0, 1.0)), 1.0);
+    return;
+  }
   if (u_hdr < 0.5) {
     out_color = vec4(clamp(texel.rgb, 0.0, 1.0), clamp(texel.a, 0.0, 1.0));
     return;
@@ -167,6 +187,7 @@ function createState() {
     const uniformTexture = gl.getUniformLocation(program, 'u_texture');
     const uniformFlip = gl.getUniformLocation(program, 'u_flip');
     const uniformHdr = gl.getUniformLocation(program, 'u_hdr');
+    const uniformChannel = gl.getUniformLocation(program, 'u_channel');
 
     buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -192,6 +213,7 @@ function createState() {
       textureObject,
       uniformFlip,
       uniformHdr,
+      uniformChannel,
       owner: null,
     };
   } catch (error) {
@@ -253,7 +275,9 @@ function configurePreview(state, canvas, target, texture, shared) {
     throw new Error('The preview texture is not RGBA.');
   }
 
-  const { source, gl, program, buffer, uniformFlip, uniformHdr } = state;
+  const {
+    source, gl, program, buffer, uniformFlip, uniformHdr, uniformChannel,
+  } = state;
   const sourceFlipY = texture.flipY === true;
   const hdr = texture.userData?.dsh3dHdr === true;
   const textureObject = ensureTexture(state);
@@ -292,7 +316,7 @@ function configurePreview(state, canvas, target, texture, shared) {
   canvas.height = height;
   let disposed = false;
   const controller = {
-    render(flipY) {
+    render(flipY, channel = 'rgba') {
       if (disposed) return;
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.clearColor(0, 0, 0, 0);
@@ -300,6 +324,7 @@ function configurePreview(state, canvas, target, texture, shared) {
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.uniform1f(uniformFlip, sourceFlipY !== flipY ? 1 : 0);
+      gl.uniform1f(uniformChannel, CHANNEL_CODES[channel] ?? 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       target.clearRect(0, 0, canvas.width, canvas.height);
       target.drawImage(source, 0, 0, canvas.width, canvas.height);

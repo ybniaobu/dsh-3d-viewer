@@ -249,7 +249,7 @@ const SIZE_BUDGETS = Object.freeze({
   'client.texture-runtime.js': { raw: 128 * 1024, gzip: 40 * 1024 },
   'client.textures.worker.js': { raw: 160 * 1024, gzip: 50 * 1024 },
   'client.ui.model.js': { raw: 45 * 1024, gzip: 15 * 1024 },
-  'client.ui.texture.js': { raw: 44 * 1024, gzip: 16 * 1024 },
+  'client.ui.texture.js': { raw: 52 * 1024, gzip: 19 * 1024 },
   'client.ui.settings.js': { raw: 40 * 1024, gzip: 12 * 1024 },
   'client.ui.styles.js': { raw: 28 * 1024, gzip: 7 * 1024 },
   'client.formats.dae.js': { raw: 96 * 1024, gzip: 28 * 1024 },

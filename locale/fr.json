@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "Aperçu de texture. Plus/moins pour zoomer, flèches pour déplacer, 0 pour ajuster.",
     "textureCanvasLabel": "Texture {format}",
     "textureBits": "{bits} bits",
+    "textureChannel": "Canal",
     "emptyTitle": "Aucun maillage visible",
     "empty": "Ce fichier ne contient aucune géométrie de maillage visible.",
     "errorTitle": "Impossible d’afficher ce modèle 3D",

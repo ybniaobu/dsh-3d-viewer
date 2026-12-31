@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "Prévia de textura. Mais/menos para zoom, setas para deslocar, 0 para ajustar.",
     "textureCanvasLabel": "Textura {format}",
     "textureBits": "{bits} bits",
+    "textureChannel": "Canal",
     "emptyTitle": "Nenhuma malha visível",
     "empty": "Este arquivo não contém geometria de malha visível.",
     "errorTitle": "Não foi possível exibir este modelo 3D",

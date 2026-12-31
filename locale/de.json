@@ -38,6 +38,7 @@
     "textureKeyboardHelp": "Texturvorschau. Plus/Minus zoomen, Pfeiltasten verschieben, 0 passt ein.",
     "textureCanvasLabel": "{format}-Textur",
     "textureBits": "{bits} Bit",
+    "textureChannel": "Kanal",
     "emptyTitle": "Keine sichtbaren Meshes",
     "empty": "Diese Datei enthält keine sichtbare Mesh-Geometrie.",
     "errorTitle": "Dieses 3D-Modell kann nicht angezeigt werden",
