@@ -151,6 +151,8 @@ function createState() {
   const gl = source.getContext('webgl2', {
     alpha: true,
     antialias: false,
+    depth: false,
+    stencil: false,
     premultipliedAlpha: false,
     preserveDrawingBuffer: true,
   });
@@ -257,6 +259,16 @@ function configurePreview(state, canvas, target, texture, shared) {
   const textureObject = ensureTexture(state);
   source.width = width;
   source.height = height;
+  // Large canvases can be allocated with a smaller drawing buffer than their
+  // requested width/height. Keep the source canvas and its eventual viewport
+  // in that buffer's coordinate space instead of assuming the requested size.
+  const bufferWidth = gl.drawingBufferWidth;
+  const bufferHeight = gl.drawingBufferHeight;
+  if (bufferWidth > 0 && bufferHeight > 0
+    && (bufferWidth !== width || bufferHeight !== height)) {
+    source.width = bufferWidth;
+    source.height = bufferHeight;
+  }
   gl.bindTexture(gl.TEXTURE_2D, textureObject);
   const format = textureFormat(texture);
   gl.useProgram(program);
@@ -282,15 +294,15 @@ function configurePreview(state, canvas, target, texture, shared) {
   const controller = {
     render(flipY) {
       if (disposed) return;
-      gl.viewport(0, 0, width, height);
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.uniform1f(uniformFlip, sourceFlipY !== flipY ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      target.clearRect(0, 0, width, height);
-      target.drawImage(source, 0, 0);
+      target.clearRect(0, 0, canvas.width, canvas.height);
+      target.drawImage(source, 0, 0, canvas.width, canvas.height);
     },
     dispose() {
       if (disposed) return;
