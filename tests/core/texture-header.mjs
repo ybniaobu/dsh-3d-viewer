@@ -70,6 +70,34 @@ function webpExtended(width, height) {
   return webpChunk('VP8X', data);
 }
 
+function bmp(width, height, topDown = false) {
+  const bytes = new Uint8Array(54);
+  const view = new DataView(bytes.buffer);
+  bytes[0] = 0x42;
+  bytes[1] = 0x4d;
+  view.setUint32(2, bytes.length, true);
+  view.setUint32(10, bytes.length, true);
+  view.setUint32(14, 40, true);
+  view.setInt32(18, width, true);
+  view.setInt32(22, topDown ? -height : height, true);
+  view.setUint16(26, 1, true);
+  view.setUint16(28, 24, true);
+  return bytes;
+}
+
+function bmpCore(width, height) {
+  const bytes = new Uint8Array(26);
+  const view = new DataView(bytes.buffer);
+  bytes[0] = 0x42;
+  bytes[1] = 0x4d;
+  view.setUint32(2, bytes.length, true);
+  view.setUint32(10, bytes.length, true);
+  view.setUint32(14, 12, true);
+  view.setUint16(18, width, true);
+  view.setUint16(20, height, true);
+  return bytes;
+}
+
 function hdr(width, height) {
   return new TextEncoder().encode(
     `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`,
@@ -122,6 +150,14 @@ assert.deepEqual(readTextureHeaderDimensions('webp', webpLossy(1024, 512)), { wi
 assert.deepEqual(readTextureHeaderDimensions('webp', webpLossless(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('webp', webpExtended(1024, 512)), { width: 1024, height: 512 });
 assert.equal(readTextureHeaderDimensions('webp', new Uint8Array(20)), null, 'invalid WebP headers must be ignored');
+assert.deepEqual(readTextureHeaderDimensions('bmp', bmp(1024, 512)), { width: 1024, height: 512 });
+assert.deepEqual(
+  readTextureHeaderDimensions('bmp', bmp(1024, 512, true)),
+  { width: 1024, height: 512 },
+  'top-down BMP heights must be normalized',
+);
+assert.deepEqual(readTextureHeaderDimensions('bmp', bmpCore(1024, 512)), { width: 1024, height: 512 });
+assert.equal(readTextureHeaderDimensions('bmp', new Uint8Array(54)), null, 'invalid BMP headers must be ignored');
 assert.deepEqual(readTextureHeaderDimensions('hdr', hdr(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('exr', exr(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('hdr', hdrWithComment()), {
@@ -144,6 +180,11 @@ assert.throws(
   'WebP dimensions must be checked before decoding',
 );
 assert.throws(
+  () => assertTextureHeaderDimensions('bmp', bmp(MAX_TEXTURE_DIMENSION + 1, 1)),
+  /edge limit/,
+  'BMP dimensions must be checked before decoding',
+);
+assert.throws(
   () => assertTextureHeaderDimensions('hdr', hdrWithComment()),
   /edge limit/,
   'comments must not spoof a smaller HDR resolution',
@@ -163,6 +204,7 @@ console.log('Texture header limits verified:', {
   tga: readTextureHeaderDimensions('tga', tga(1024, 512)),
   png: readTextureHeaderDimensions('png', png(1024, 512)),
   webp: readTextureHeaderDimensions('webp', webpLossy(1024, 512)),
+  bmp: readTextureHeaderDimensions('bmp', bmp(1024, 512)),
   hdr: readTextureHeaderDimensions('hdr', hdr(1024, 512)),
   exr: readTextureHeaderDimensions('exr', exr(1024, 512)),
 });

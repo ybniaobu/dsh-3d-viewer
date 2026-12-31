@@ -217,6 +217,27 @@ function webpDimensions(bytes) {
 }
 
 /**
+ * Read BMP dimensions from the DIB header.
+ *
+ * @param {Uint8Array} bytes BMP bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function bmpDimensions(bytes) {
+  if (bytes.length < 26 || bytes[0] !== 0x42 || bytes[1] !== 0x4d) return null;
+  const headerSize = u32le(bytes, 14);
+  if (headerSize === 12) {
+    const width = u16le(bytes, 18);
+    const height = u16le(bytes, 20);
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+  if (headerSize < 40 || bytes.length < 14 + headerSize) return null;
+  const width = i32le(bytes, 18);
+  const height = i32le(bytes, 22);
+  if (width <= 0 || height === 0) return null;
+  return { width, height: Math.abs(height) };
+}
+
+/**
  * Read Radiance HDR dimensions from its resolution line.
  *
  * @param {Uint8Array} bytes HDR bytes.
@@ -294,7 +315,7 @@ function exrDimensions(bytes) {
 /**
  * Read dimensions from a known texture header when possible.
  *
- * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */
@@ -305,6 +326,7 @@ export function readTextureHeaderDimensions(format, data) {
     case 'png': return pngDimensions(bytes);
     case 'jpeg': return jpegDimensions(bytes);
     case 'webp': return webpDimensions(bytes);
+    case 'bmp': return bmpDimensions(bytes);
     case 'exr': return exrDimensions(bytes);
     case 'hdr': return hdrDimensions(bytes);
     default: return null;
@@ -314,7 +336,7 @@ export function readTextureHeaderDimensions(format, data) {
 /**
  * Reject an obviously oversized texture before invoking its decoder.
  *
- * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */

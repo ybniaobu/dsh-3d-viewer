@@ -58,7 +58,7 @@ function loadingState() {
  * Standalone TGA/EXR/HDR preview body.
  *
  * @param {{
- *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp',
+ *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp',
  *   content?: { kind?: string, data?: Uint8Array | ArrayBuffer | string },
  *   renderer?: { revision?: number, loaded?: (version?: unknown) => void, failed?: () => void },
  *   loadBytes?: (address: string, signal: AbortSignal) => Promise<object>,
@@ -665,7 +665,7 @@ function TextureViewer(props) {
 /**
  * Build a texture preview bound to one format.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp'} format Texture format.
+ * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @returns {(props: object) => unknown} Slot body component.
  */
 function createTextureViewer(format) {
@@ -693,6 +693,9 @@ const JpegViewer = createTextureViewer('jpeg');
 /** WebP document body. */
 const WebpViewer = createTextureViewer('webp');
 
+/** BMP document body. */
+const BmpViewer = createTextureViewer('bmp');
+
 /** Texture slot bodies keyed by the texture format registry id. */
 export const TEXTURE_VIEWER_COMPONENTS = Object.freeze({
   tga: TgaViewer,
@@ -701,4 +704,5 @@ export const TEXTURE_VIEWER_COMPONENTS = Object.freeze({
   png: PngViewer,
   jpeg: JpegViewer,
   webp: WebpViewer,
+  bmp: BmpViewer,
 });

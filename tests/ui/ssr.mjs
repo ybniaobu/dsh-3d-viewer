@@ -63,8 +63,8 @@ const moduleExports = entry.factory((name) => {
   throw new Error(`unexpected runtime import: ${name}`);
 });
 await moduleExports.apply(ctx);
-assert.equal(components.length, 12);
-assert.equal(definitions.length, 11);
+assert.equal(components.length, 13);
+assert.equal(definitions.length, 12);
 assert.ok(definitions.every((definition) => definition.loading === 'renderer'));
 const component = components.find(({ key }) => key === 'dsh-3d-viewer/obj')?.body;
 assert.equal(typeof component, 'function');

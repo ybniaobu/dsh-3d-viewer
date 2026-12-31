@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Visualizador 3D",
-    "description": "Visualize modelos 3D e texturas do workspace da sessão na barra lateral direita do DSH. Formatos compatíveis: FBX, OBJ, glTF/GLB, DAE e STL, além de texturas PNG, JPEG, WebP, TGA, EXR e HDR."
+    "description": "Visualize modelos 3D e texturas do workspace da sessão na barra lateral direita do DSH. Formatos compatíveis: FBX, OBJ, glTF/GLB, DAE e STL, além de texturas PNG, JPEG, WebP, BMP, TGA, EXR e HDR."
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -15,6 +15,7 @@
     "pngRendererTitle": "Textura PNG",
     "jpegRendererTitle": "Textura JPEG",
     "webpRendererTitle": "Textura WebP",
+    "bmpRendererTitle": "Textura BMP",
     "badge": "FBX",
     "objBadge": "OBJ",
     "gltfBadge": "glTF",
@@ -27,6 +28,7 @@
     "pngBadge": "PNG",
     "jpegBadge": "JPEG",
     "webpBadge": "WebP",
+    "bmpBadge": "BMP",
     "loading": "Criando a cena 3D…",
     "textureLoading": "Decodificando a textura…",
     "textureFit": "Ajustar",

@@ -10,7 +10,7 @@ import { rasterMimeType } from './texture-formats.js';
  * does not need to load the full 3D runtime. Keeping the bitmap avoids a full
  * `getImageData()` readback; `drawImage()` can display it directly.
  *
- * @param {'png' | 'jpeg' | 'webp'} format Raster format.
+ * @param {'png' | 'jpeg' | 'webp' | 'bmp'} format Raster format.
  * @param {Uint8Array | ArrayBuffer | string} data Complete image bytes.
  * @param {{
  *   signal?: AbortSignal,
@@ -23,7 +23,7 @@ import { rasterMimeType } from './texture-formats.js';
 export async function decodeRasterPreview(format, data, options = {}) {
   if (options.signal?.aborted === true) throw abortError();
   if (typeof createImageBitmap !== 'function') {
-    throw new Error('This browser cannot decode PNG, JPEG, or WebP textures.');
+    throw new Error('This browser cannot decode PNG, JPEG, WebP, or BMP textures.');
   }
 
   const bytes = toBytes(data);

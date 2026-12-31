@@ -237,7 +237,7 @@ export class WorkspaceTextureLoader extends Loader {
    * @returns {Promise<
    *   { kind: 'data', texture: Texture } |
    *   { kind: 'image', image: HTMLImageElement } |
-   *   { kind: 'bitmap', image: ImageBitmap, unflipped: Promise<ImageBitmap> | null, localPath: string, rasterFormat: 'png' | 'jpeg' | 'webp' }
+   *   { kind: 'bitmap', image: ImageBitmap, unflipped: Promise<ImageBitmap> | null, localPath: string, rasterFormat: 'png' | 'jpeg' | 'webp' | 'bmp' }
    * >} Shared image source.
    */
   async prepare(url, localPath, localFormat) {

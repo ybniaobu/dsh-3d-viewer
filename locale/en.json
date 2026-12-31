@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "3D Viewer",
-    "description": "Preview 3D models and textures from the session workspace in DSH's right sidebar. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, WebP, TGA, EXR, and HDR textures."
+    "description": "Preview 3D models and textures from the session workspace in DSH's right sidebar. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, WebP, BMP, TGA, EXR, and HDR textures."
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -15,6 +15,7 @@
     "pngRendererTitle": "PNG texture",
     "jpegRendererTitle": "JPEG texture",
     "webpRendererTitle": "WebP texture",
+    "bmpRendererTitle": "BMP texture",
     "badge": "FBX",
     "objBadge": "OBJ",
     "gltfBadge": "glTF",
@@ -27,6 +28,7 @@
     "pngBadge": "PNG",
     "jpegBadge": "JPEG",
     "webpBadge": "WebP",
+    "bmpBadge": "BMP",
     "loading": "Building 3D scene…",
     "textureLoading": "Decoding texture…",
     "textureFit": "Fit",

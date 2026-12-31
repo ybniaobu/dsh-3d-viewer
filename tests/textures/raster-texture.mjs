@@ -104,6 +104,29 @@ try {
   ]);
   assert.equal(closed, 6, 'decoded WebP bitmaps must be closed');
 
+  const bmp = await decodeWorkspaceTexture('bmp', new Uint8Array([13]));
+  assert.equal(bmp.image.width, 2);
+  assert.equal(bmp.image.height, 1);
+  assert.equal(bmp.flipY, false);
+  bmp.dispose();
+
+  const bmpPreview = await decodeRasterPreview('bmp', new Uint8Array([14]));
+  assert.equal(bmpPreview.width, 2);
+  assert.equal(bmpPreview.height, 1);
+  bmpPreview.image.close?.();
+
+  const standaloneBmp = await decodeTexturePreview(
+    'bmp',
+    new Uint8Array([15]),
+    new AbortController().signal,
+  );
+  assert.equal(standaloneBmp.kind, 'raster');
+  assert.equal(standaloneBmp.preview.width, 2);
+  standaloneBmp.preview.image.close();
+
+  assert.deepEqual(bitmapTypes.slice(6), ['image/bmp', 'image/bmp', 'image/bmp']);
+  assert.equal(closed, 9, 'decoded BMP bitmaps must be closed');
+
   const versionCalls = [];
   const version = await readTextureVersion({
     renderer: {},
@@ -130,4 +153,4 @@ try {
   if (originalWorker !== undefined) globalThis.__DSH3DV_TEXTURE_WORKER__ = originalWorker;
 }
 
-console.log('PNG/JPEG/WebP texture decode verified:', { bitmapTypes, closed });
+console.log('PNG/JPEG/WebP/BMP texture decode verified:', { bitmapTypes, closed });

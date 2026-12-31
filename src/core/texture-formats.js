@@ -8,7 +8,7 @@
 /**
  * @typedef {{
  *   id: string,
- *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp',
+ *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp',
  *   extensions: readonly string[],
  *   titleKey: string,
  *   badgeKey: string,
@@ -41,6 +41,14 @@ export const TEXTURE_FORMATS = Object.freeze({
     titleKey: 'webpRendererTitle',
     badgeKey: 'webpBadge',
     label: 'WebP',
+  }),
+  bmp: Object.freeze({
+    id: 'dsh-3d-viewer/bmp',
+    format: 'bmp',
+    extensions: Object.freeze(['bmp']),
+    titleKey: 'bmpRendererTitle',
+    badgeKey: 'bmpBadge',
+    label: 'BMP',
   }),
   tga: Object.freeze({
     id: 'dsh-3d-viewer/tga',
@@ -83,7 +91,7 @@ for (const entry of Object.values(TEXTURE_FORMATS)) {
  * Resolve a known texture format from a file name, path, or URL.
  *
  * @param {unknown} value Path-like value.
- * @returns {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | null} Texture format.
+ * @returns {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp' | null} Texture format.
  */
 export function textureFormatFromPath(value) {
   if (typeof value !== 'string') return null;
@@ -103,13 +111,14 @@ const RASTER_MIME_TYPES = Object.freeze({
   png: 'image/png',
   jpeg: 'image/jpeg',
   webp: 'image/webp',
+  bmp: 'image/bmp',
 });
 
 /**
  * Whether a texture format is decoded natively by the browser.
  *
  * @param {unknown} format Texture format.
- * @returns {boolean} True for PNG, JPEG, and WebP.
+ * @returns {boolean} True for PNG, JPEG, WebP, and BMP.
  */
 export function isRasterTextureFormat(format) {
   return typeof format === 'string' && Object.hasOwn(RASTER_MIME_TYPES, format);
@@ -118,7 +127,7 @@ export function isRasterTextureFormat(format) {
 /**
  * Resolve the MIME type of a browser-decoded raster format.
  *
- * @param {'png' | 'jpeg' | 'webp'} format Raster format.
+ * @param {'png' | 'jpeg' | 'webp' | 'bmp'} format Raster format.
  * @returns {string} Image MIME type.
  */
 export function rasterMimeType(format) {

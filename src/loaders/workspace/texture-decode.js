@@ -52,9 +52,9 @@ export function validateDecodedTexture(texture) {
 
 /**
  * Decode a browser-supported raster image into a top-down RGBA DataTexture.
- * PNG, JPEG, and WebP already have native decoders, so they do not need a format chunk.
+ * PNG, JPEG, WebP, and BMP already have native decoders, so they do not need a format chunk.
  *
- * @param {'png' | 'jpeg' | 'webp'} format Raster format.
+ * @param {'png' | 'jpeg' | 'webp' | 'bmp'} format Raster format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @param {{ signal?: AbortSignal }} [options] Cancellation.
  * @returns {Promise<Texture>} Decoded texture.
@@ -96,7 +96,7 @@ async function decodeRasterTexture(format, data, options = {}) {
  * Decode a specialized texture. EXR/HDR use the shared worker so large
  * sidecars do not block the model view; TGA and worker fallbacks stay local.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp'} format Texture format.
+ * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete bytes.
  * @param {{ signal?: AbortSignal, transfer?: boolean }} [options] Cancellation and buffer ownership.
  * @returns {Promise<Texture>} Decoded texture.

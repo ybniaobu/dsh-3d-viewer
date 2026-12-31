@@ -73,7 +73,7 @@ export async function readTextureVersion({ renderer, loadBytes, address, signal,
 /**
  * Decode a texture document into either a raster preview or a Three texture.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp'} format Texture format.
+ * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @param {Uint8Array | ArrayBuffer | string} bytes Complete bytes.
  * @param {AbortSignal} signal Cancellation signal.
  * @param {{ transfer?: boolean, workers?: number }} [options] Safe ownership transfer and worker count.
