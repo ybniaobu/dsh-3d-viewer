@@ -276,9 +276,9 @@ const floatPixels = [
   ],
 ];
 const floatExpected = [
-  [[0, 64, 128, 255], [255, 0, 0, 191], [255, 32, 223, 0]],
-  [[0, 255, 96, 159], [128, 191, 64, 255], [0, 64, 255, 128]],
-  [[32, 223, 128, 255], [255, 0, 128, 0], [0, 64, 191, 255]],
+  [[0, 137, 188, 255], [255, 0, 3, 191], [255, 99, 240, 0]],
+  [[0, 255, 165, 159], [188, 225, 137, 255], [0, 137, 255, 128]],
+  [[99, 240, 188, 255], [255, 0, 188, 0], [3, 137, 225, 255]],
 ];
 const floatValues = floatPixels.flat(2);
 const floatSegments = [];
@@ -335,8 +335,8 @@ const halfFloat = await decodeTiff(makeTiff({
   segments: [encodeFloatPredictor3(halfFloatValues, 2, 1, 3, 16, true)],
 }));
 assertPixels(halfFloat, 2, 1, (x) => (x === 0
-  ? [255, 128, 0, 255]
-  : [255, 0, 85, 255]));
+  ? [255, 188, 0, 255]
+  : [255, 0, 156, 255]));
 halfFloat.dispose();
 
 const planarFloatSegments = [[0.25, 0.5], [0.5, 0.75], [0.75, 1]].map((values) => {
@@ -354,8 +354,8 @@ const planarFloat = await decodeTiff(makeTiff({
   segments: planarFloatSegments,
 }));
 assertPixels(planarFloat, 2, 1, (x) => (x === 0
-  ? [64, 128, 191, 255]
-  : [128, 191, 255, 255]));
+  ? [137, 188, 225, 255]
+  : [188, 225, 255, 255]));
 planarFloat.dispose();
 
 const oriented = await decodeTiff(makeTiff({
@@ -454,4 +454,4 @@ try {
   else Object.defineProperty(globalThis, '__DSH3DV_TEXTURE_WORKER__', originalWorker);
 }
 
-console.log('TIFF texture decode verified: LZW, PackBits, Deflate, integer and floating-point predictors, tiles, planar, palette, 16/32-bit floats, orientation, workspace.');
+console.log('TIFF texture decode verified: LZW, PackBits, Deflate, integer and floating-point predictors, tiles, planar, palette, linear-to-sRGB 16/32-bit floats, orientation, workspace.');

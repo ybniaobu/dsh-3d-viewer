@@ -41,16 +41,38 @@ function toByte(value, bits) {
   return Math.round((value * 255) / ((1 << bits) - 1));
 }
 
+const LINEAR_TO_SRGB = new Uint8Array(65536);
+for (let index = 0; index < LINEAR_TO_SRGB.length; index += 1) {
+  const value = index / (LINEAR_TO_SRGB.length - 1);
+  const encoded = value <= 0.0031308
+    ? value * 12.92
+    : 1.055 * (value ** (1 / 2.4)) - 0.055;
+  LINEAR_TO_SRGB[index] = Math.round(Math.min(1, Math.max(0, encoded)) * 255);
+}
+
 /**
- * Convert an IEEE floating-point sample to an eight-bit preview value.
- *
- * @param {number} value Floating-point sample.
- * @returns {number} Eight-bit value clamped to the displayable range.
+ * @param {number} value Linear sample.
+ * @returns {number} Linear sample clamped to the displayable range.
  */
-function floatToByte(value) {
+function clampUnit(value) {
   if (!(value > 0)) return 0;
-  if (value >= 1) return 255;
-  return Math.round(value * 255);
+  return value >= 1 ? 1 : value;
+}
+
+/**
+ * @param {number} value Linear RGB sample.
+ * @returns {number} Eight-bit sRGB value.
+ */
+function linearToSrgbByte(value) {
+  return LINEAR_TO_SRGB[Math.round(clampUnit(value) * 65535)];
+}
+
+/**
+ * @param {number} value Linear sample such as alpha.
+ * @returns {number} Eight-bit linear value.
+ */
+function unitToByte(value) {
+  return Math.round(clampUnit(value) * 255);
 }
 
 /**
@@ -472,6 +494,65 @@ function writePixel(output, target, values, samples, photometric, palette, assoc
 }
 
 /**
+ * Write one linear floating-point pixel as display-ready RGBA.
+ *
+ * @param {Uint8Array} output RGBA output.
+ * @param {number} target Output offset.
+ * @param {Float32Array} values Linear samples.
+ * @param {number} samples Total samples per pixel.
+ * @param {number} photometric Photometric interpretation.
+ * @param {boolean} associatedAlpha Whether the alpha sample is associated.
+ * @returns {void}
+ */
+function writeFloatPixel(output, target, values, samples, photometric, associatedAlpha) {
+  let red;
+  let green;
+  let blue;
+  let alpha = 1;
+  if (photometric === 0 || photometric === 1 || photometric === 4) {
+    let gray = clampUnit(values[0]);
+    if (photometric === 0) gray = 1 - gray;
+    red = gray;
+    green = gray;
+    blue = gray;
+    if (samples >= 2) alpha = clampUnit(values[1]);
+  } else if (photometric === 2) {
+    red = clampUnit(values[0]);
+    green = clampUnit(values[1]);
+    blue = clampUnit(values[2]);
+    if (samples >= 4) alpha = clampUnit(values[3]);
+  } else if (photometric === 5) {
+    const cyan = clampUnit(values[0]);
+    const magenta = clampUnit(values[1]);
+    const yellow = clampUnit(values[2]);
+    const black = clampUnit(values[3]);
+    red = (1 - cyan) * (1 - black);
+    green = (1 - magenta) * (1 - black);
+    blue = (1 - yellow) * (1 - black);
+    if (samples >= 5) alpha = clampUnit(values[4]);
+  } else {
+    red = clampUnit(values[0] ?? 0);
+    green = clampUnit(values[1] ?? 0);
+    blue = clampUnit(values[2] ?? 0);
+  }
+  if (associatedAlpha && alpha < 1) {
+    if (alpha === 0) {
+      red = 0;
+      green = 0;
+      blue = 0;
+    } else {
+      red = Math.min(1, red / alpha);
+      green = Math.min(1, green / alpha);
+      blue = Math.min(1, blue / alpha);
+    }
+  }
+  output[target] = linearToSrgbByte(red);
+  output[target + 1] = linearToSrgbByte(green);
+  output[target + 2] = linearToSrgbByte(blue);
+  output[target + 3] = unitToByte(alpha);
+}
+
+/**
  * Apply the TIFF orientation tag to RGBA pixels.
  *
  * @param {Uint8Array} data RGBA pixels.
@@ -667,7 +748,9 @@ export async function decodeTiff(buffer) {
   let pixels;
   if (planar === 1) {
     pixels = new Uint8Array(width * height * 4);
-    const values = new Uint8Array(neededSamples);
+    const values = floatingPoint
+      ? new Float32Array(neededSamples)
+      : new Uint8Array(neededSamples);
     for (let segment = 0; segment < segmentsPerImage; segment += 1) {
       const geometry = segmentGeometry(segment);
       const bytesPerRow = Math.ceil((geometry.width * samples * bits) / 8);
@@ -687,14 +770,14 @@ export async function decodeTiff(buffer) {
         for (let column = 0; column < limit; column += 1) {
           for (let sample = 0; sample < neededSamples; sample += 1) {
             if (floatingPoint) {
-              values[sample] = floatToByte(readFloatSample(
+              values[sample] = readFloatSample(
                 data,
                 view,
                 rowOffset,
                 column * samples + sample,
                 bits,
                 littleEndian,
-              ));
+              );
             } else {
               const raw = readSample(
                 data,
@@ -707,22 +790,34 @@ export async function decodeTiff(buffer) {
               values[sample] = palette !== null && sample === 0 ? raw : toByte(raw, bits);
             }
           }
-          writePixel(
-            pixels,
-            (y * width + geometry.x + column) * 4,
-            values,
-            samples,
-            photometric,
-            palette,
-            associatedAlpha,
-          );
+          const target = (y * width + geometry.x + column) * 4;
+          if (floatingPoint) {
+            writeFloatPixel(
+              pixels,
+              target,
+              values,
+              samples,
+              photometric,
+              associatedAlpha,
+            );
+          } else {
+            writePixel(
+              pixels,
+              target,
+              values,
+              samples,
+              photometric,
+              palette,
+              associatedAlpha,
+            );
+          }
         }
       }
     }
   } else {
     const planes = Array.from(
       { length: neededSamples },
-      () => new Uint8Array(width * height),
+      () => (floatingPoint ? new Float32Array(width * height) : new Uint8Array(width * height)),
     );
     for (let plane = 0; plane < neededSamples; plane += 1) {
       const target = planes[plane];
@@ -746,14 +841,14 @@ export async function decodeTiff(buffer) {
           for (let column = 0; column < limit; column += 1) {
             const targetOffset = y * width + geometry.x + column;
             if (floatingPoint) {
-              target[targetOffset] = floatToByte(readFloatSample(
+              target[targetOffset] = readFloatSample(
                 data,
                 view,
                 rowOffset,
                 column,
                 bits,
                 littleEndian,
-              ));
+              );
             } else {
               const raw = readSample(data, view, rowOffset, column, bits, littleEndian);
               target[targetOffset] = palette !== null && plane === 0 ? raw : toByte(raw, bits);
@@ -763,20 +858,33 @@ export async function decodeTiff(buffer) {
       }
     }
     pixels = new Uint8Array(width * height * 4);
-    const values = new Uint8Array(neededSamples);
+    const values = floatingPoint
+      ? new Float32Array(neededSamples)
+      : new Uint8Array(neededSamples);
     for (let index = 0; index < width * height; index += 1) {
       for (let sample = 0; sample < neededSamples; sample += 1) {
         values[sample] = planes[sample][index];
       }
-      writePixel(
-        pixels,
-        index * 4,
-        values,
-        samples,
-        photometric,
-        palette,
-        associatedAlpha,
-      );
+      if (floatingPoint) {
+        writeFloatPixel(
+          pixels,
+          index * 4,
+          values,
+          samples,
+          photometric,
+          associatedAlpha,
+        );
+      } else {
+        writePixel(
+          pixels,
+          index * 4,
+          values,
+          samples,
+          photometric,
+          palette,
+          associatedAlpha,
+        );
+      }
     }
   }
 
