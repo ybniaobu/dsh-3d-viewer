@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "3D-Viewer",
-    "description": "3D-Modelle und Texturen aus dem Sitzungsarbeitsbereich in der rechten DSH-Seitenleiste anzeigen. Unterstützte Formate: FBX, OBJ, glTF/GLB, DAE und STL sowie PNG-, JPEG-, TGA-, EXR- und HDR-Texturen."
+    "description": "3D-Modelle und Texturen aus dem Sitzungsarbeitsbereich in der rechten DSH-Seitenleiste anzeigen. Unterstützte Formate: FBX, OBJ, glTF/GLB, DAE und STL sowie PNG-, JPEG-, WebP-, TGA-, EXR- und HDR-Texturen."
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -14,6 +14,7 @@
     "hdrRendererTitle": "HDR-Textur",
     "pngRendererTitle": "PNG-Textur",
     "jpegRendererTitle": "JPEG-Textur",
+    "webpRendererTitle": "WebP-Textur",
     "badge": "FBX",
     "objBadge": "OBJ",
     "gltfBadge": "glTF",
@@ -25,6 +26,7 @@
     "hdrBadge": "HDR",
     "pngBadge": "PNG",
     "jpegBadge": "JPEG",
+    "webpBadge": "WebP",
     "loading": "3D-Szene wird aufgebaut…",
     "textureLoading": "Textur wird dekodiert…",
     "textureFit": "Einpassen",

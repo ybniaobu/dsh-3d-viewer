@@ -22,7 +22,7 @@ import {
 import { decodeRasterPreview } from '../../core/raster.js';
 import { resizeTextureImage } from '../../core/texture-image.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
-import { textureFormatFromPath } from '../../core/texture-formats.js';
+import { isRasterTextureFormat, textureFormatFromPath } from '../../core/texture-formats.js';
 import { readWithBasenameFallback, WHITE_PIXEL } from './read.js';
 import { decodeWorkspaceTexture, validateDecodedTexture } from './texture-decode.js';
 
@@ -237,7 +237,7 @@ export class WorkspaceTextureLoader extends Loader {
    * @returns {Promise<
    *   { kind: 'data', texture: Texture } |
    *   { kind: 'image', image: HTMLImageElement } |
-   *   { kind: 'bitmap', image: ImageBitmap, unflipped: Promise<ImageBitmap> | null, localPath: string, rasterFormat: 'png' | 'jpeg' }
+   *   { kind: 'bitmap', image: ImageBitmap, unflipped: Promise<ImageBitmap> | null, localPath: string, rasterFormat: 'png' | 'jpeg' | 'webp' }
    * >} Shared image source.
    */
   async prepare(url, localPath, localFormat) {
@@ -290,7 +290,7 @@ export class WorkspaceTextureLoader extends Loader {
         }
 
         const rasterFormat = headerFormat;
-        if ((rasterFormat === 'png' || rasterFormat === 'jpeg')
+        if (isRasterTextureFormat(rasterFormat)
           && typeof createImageBitmap === 'function') {
           const preview = await decodeRasterPreview(rasterFormat, result.value.data, {
             signal: this.signal,

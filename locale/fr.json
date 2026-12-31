@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Visionneuse 3D",
-    "description": "Affichez des modèles 3D et des textures de l’espace de travail de la session dans la barre latérale droite de DSH. Formats pris en charge : FBX, OBJ, glTF/GLB, DAE et STL, ainsi que les textures PNG, JPEG, TGA, EXR et HDR."
+    "description": "Affichez des modèles 3D et des textures de l’espace de travail de la session dans la barre latérale droite de DSH. Formats pris en charge : FBX, OBJ, glTF/GLB, DAE et STL, ainsi que les textures PNG, JPEG, WebP, TGA, EXR et HDR."
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -14,6 +14,7 @@
     "hdrRendererTitle": "Texture HDR",
     "pngRendererTitle": "Texture PNG",
     "jpegRendererTitle": "Texture JPEG",
+    "webpRendererTitle": "Texture WebP",
     "badge": "FBX",
     "objBadge": "OBJ",
     "gltfBadge": "glTF",
@@ -25,6 +26,7 @@
     "hdrBadge": "HDR",
     "pngBadge": "PNG",
     "jpegBadge": "JPEG",
+    "webpBadge": "WebP",
     "loading": "Construction de la scène 3D…",
     "textureLoading": "Décodage de la texture…",
     "textureFit": "Ajuster",

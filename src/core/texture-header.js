@@ -70,6 +70,22 @@ function u32be(bytes, offset) {
 }
 
 /**
+ * Check an ASCII tag at an offset.
+ *
+ * @param {Uint8Array} bytes Source bytes.
+ * @param {number} offset Offset.
+ * @param {string} text Expected ASCII text.
+ * @returns {boolean} Whether the bytes match.
+ */
+function matchesAscii(bytes, offset, text) {
+  if (offset + text.length > bytes.length) return false;
+  for (let index = 0; index < text.length; index += 1) {
+    if (bytes[offset + index] !== text.charCodeAt(index)) return false;
+  }
+  return true;
+}
+
+/**
  * Read a null-terminated ASCII string with bounds.
  *
  * @param {Uint8Array} bytes Source bytes.
@@ -159,6 +175,48 @@ function jpegDimensions(bytes) {
 }
 
 /**
+ * Read WebP dimensions from its RIFF container.
+ *
+ * @param {Uint8Array} bytes WebP bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function webpDimensions(bytes) {
+  if (bytes.length < 20 || !matchesAscii(bytes, 0, 'RIFF') || !matchesAscii(bytes, 8, 'WEBP')) {
+    return null;
+  }
+  let offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const size = u32le(bytes, offset + 4);
+    const data = offset + 8;
+    if (matchesAscii(bytes, offset, 'VP8X')) {
+      if (size < 10 || data + size > bytes.length) return null;
+      const width = 1 + (bytes[data + 4] | (bytes[data + 5] << 8) | (bytes[data + 6] << 16));
+      const height = 1 + (bytes[data + 7] | (bytes[data + 8] << 8) | (bytes[data + 9] << 16));
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (matchesAscii(bytes, offset, 'VP8L')) {
+      if (size < 5 || data + size > bytes.length || bytes[data] !== 0x2f) return null;
+      const bits = u32le(bytes, data + 1);
+      const width = (bits & 0x3fff) + 1;
+      const height = ((bits >>> 14) & 0x3fff) + 1;
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (matchesAscii(bytes, offset, 'VP8 ')) {
+      if (size < 10 || data + size > bytes.length) return null;
+      if (bytes[data + 3] !== 0x9d || bytes[data + 4] !== 0x01 || bytes[data + 5] !== 0x2a) {
+        return null;
+      }
+      const width = u16le(bytes, data + 6) & 0x3fff;
+      const height = u16le(bytes, data + 8) & 0x3fff;
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (data + size > bytes.length) return null;
+    offset = data + size + (size & 1);
+  }
+  return null;
+}
+
+/**
  * Read Radiance HDR dimensions from its resolution line.
  *
  * @param {Uint8Array} bytes HDR bytes.
@@ -236,7 +294,7 @@ function exrDimensions(bytes) {
 /**
  * Read dimensions from a known texture header when possible.
  *
- * @param {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */
@@ -246,6 +304,7 @@ export function readTextureHeaderDimensions(format, data) {
     case 'tga': return tgaDimensions(bytes);
     case 'png': return pngDimensions(bytes);
     case 'jpeg': return jpegDimensions(bytes);
+    case 'webp': return webpDimensions(bytes);
     case 'exr': return exrDimensions(bytes);
     case 'hdr': return hdrDimensions(bytes);
     default: return null;
@@ -255,7 +314,7 @@ export function readTextureHeaderDimensions(format, data) {
 /**
  * Reject an obviously oversized texture before invoking its decoder.
  *
- * @param {'tga' | 'png' | 'jpeg' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */

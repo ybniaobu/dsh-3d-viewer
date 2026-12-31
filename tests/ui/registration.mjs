@@ -173,9 +173,10 @@ assert.deepEqual(moduleExports.inject, [
   'configForms',
 ]);
 assert.equal(registration.configEntryId, 'dsh-3d-viewer');
-assert.equal(registration.definitions.length, 10);
-assert.equal(registration.slots.length, 11);
+assert.equal(registration.definitions.length, 11);
+assert.equal(registration.slots.length, 12);
 assert.deepEqual(registration.injectKeys, [
+  'sidebar.right.tab.document',
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
@@ -188,7 +189,7 @@ assert.deepEqual(registration.injectKeys, [
   'sidebar.right.tab.document',
   'plugins.bundle.config',
 ]);
-assert.equal(registration.effects.length, 24);
+assert.equal(registration.effects.length, 26);
 assert.deepEqual(
   Object.keys(registration.dictionaries.dictionaries),
   SUPPORTED_LOCALES,
@@ -211,6 +212,7 @@ const formatExpectations = [
   ['hdr', ['hdr'], 'hdrRendererTitle'],
   ['png', ['png'], 'pngRendererTitle'],
   ['jpeg', ['jpg', 'jpeg'], 'jpegRendererTitle'],
+  ['webp', ['webp'], 'webpRendererTitle'],
 ];
 const definitionsById = new Map(
   registration.definitions.map((definition) => [definition.id, definition]),

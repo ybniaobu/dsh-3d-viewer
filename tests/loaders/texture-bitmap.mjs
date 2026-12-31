@@ -9,6 +9,16 @@ const view = new DataView(png.buffer);
 view.setUint32(16, 1);
 view.setUint32(20, 1);
 
+const webp = new Uint8Array(26);
+webp.set([0x52, 0x49, 0x46, 0x46], 0);
+webp.set([0x57, 0x45, 0x42, 0x50], 8);
+webp.set([0x56, 0x50, 0x38, 0x4c], 12);
+const webpView = new DataView(webp.buffer);
+webpView.setUint32(4, webp.length - 8, true);
+webpView.setUint32(16, 5, true);
+webp[20] = 0x2f;
+webpView.setUint32(21, 0, true);
+
 const calls = [];
 let closed = 0;
 globalThis.createImageBitmap = async (blob, options) => {
@@ -29,7 +39,10 @@ globalThis.createImageBitmap = async (blob, options) => {
 
 try {
   const assets = createWorkspaceAssetLoader({
-    readFile: async () => ({ ok: true, value: { data: png } }),
+    readFile: async (path) => ({
+      ok: true,
+      value: { data: path.endsWith('.webp') ? webp : png },
+    }),
     onWarn: () => {},
   });
   const handler = assets.manager.getHandler('texture.png');
@@ -62,9 +75,20 @@ try {
     },
   ], 'an unflipped target gets a lazily decoded unflipped variant');
 
+  const webpTarget = handler.load('texture.webp');
+  await assets.settle();
+  assert.equal(calls.length, 4, 'a WebP texture should decode through createImageBitmap');
+  assert.deepEqual(calls[3], {
+    type: 'image/webp',
+    orientation: 'flipY',
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+  assert.ok(webpTarget.image, 'the WebP model texture must receive the decoded bitmap');
+
   assets.dispose();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.ok(closed >= 3, 'cache disposal must close both bitmap variants');
+  assert.ok(closed >= 4, 'cache disposal must close all bitmap variants');
   await assets.settle();
 } finally {
   if (originalCreateImageBitmap === undefined) delete globalThis.createImageBitmap;

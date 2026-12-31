@@ -1,6 +1,7 @@
 import { abortError, toBytes } from './bytes.js';
 import { assertTextureDimensions } from './limits.js';
 import { assertTextureHeaderDimensions } from './texture-header.js';
+import { rasterMimeType } from './texture-formats.js';
 
 /**
  * Decode a browser-supported raster image into a standalone ImageBitmap.
@@ -9,7 +10,7 @@ import { assertTextureHeaderDimensions } from './texture-header.js';
  * does not need to load the full 3D runtime. Keeping the bitmap avoids a full
  * `getImageData()` readback; `drawImage()` can display it directly.
  *
- * @param {'png' | 'jpeg'} format Raster format.
+ * @param {'png' | 'jpeg' | 'webp'} format Raster format.
  * @param {Uint8Array | ArrayBuffer | string} data Complete image bytes.
  * @param {{
  *   signal?: AbortSignal,
@@ -22,14 +23,18 @@ import { assertTextureHeaderDimensions } from './texture-header.js';
 export async function decodeRasterPreview(format, data, options = {}) {
   if (options.signal?.aborted === true) throw abortError();
   if (typeof createImageBitmap !== 'function') {
-    throw new Error('This browser cannot decode PNG or JPEG textures.');
+    throw new Error('This browser cannot decode PNG, JPEG, or WebP textures.');
   }
 
   const bytes = toBytes(data);
   assertTextureHeaderDimensions(format, bytes);
+  const mime = rasterMimeType(format);
+  if (typeof mime !== 'string') {
+    throw new Error(`Unsupported raster texture format: ${String(format)}.`);
+  }
   const blob = new Blob(
     [bytes],
-    { type: format === 'png' ? 'image/png' : 'image/jpeg' },
+    { type: mime },
   );
   const bitmapOptions = {};
   let hasBitmapOptions = false;

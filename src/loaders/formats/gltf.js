@@ -522,7 +522,7 @@ export async function loadGltfModel(data, options = {}) {
     });
     if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
       const fallbackLoader = new ImageBitmapLoader(manager);
-      manager.addHandler(/\.(?:png|jpe?g)(?:[?#]|$)/iu, {
+      manager.addHandler(/\.(?:png|jpe?g|webp)(?:[?#]|$)/iu, {
         isImageBitmapLoader: true,
         load(url, onLoad, onProgress, onError) {
           const resolved = manager.resolveURL(url);

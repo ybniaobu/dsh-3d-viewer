@@ -9,6 +9,7 @@ import { toArrayBuffer } from '../../core/bytes.js';
 import { MAX_TEXTURE_BYTES, assertTextureDimensions } from '../../core/limits.js';
 import { decodeRasterPreview } from '../../core/raster.js';
 import { assertTextureHeaderDimensions } from '../../core/texture-header.js';
+import { isRasterTextureFormat } from '../../core/texture-formats.js';
 import { createChunkLoader } from '../../core/chunk-require.js';
 
 /** Lazily fetched TGA/EXR decoder chunks. */
@@ -51,9 +52,9 @@ export function validateDecodedTexture(texture) {
 
 /**
  * Decode a browser-supported raster image into a top-down RGBA DataTexture.
- * PNG and JPEG already have native decoders, so they do not need a format chunk.
+ * PNG, JPEG, and WebP already have native decoders, so they do not need a format chunk.
  *
- * @param {'png' | 'jpeg'} format Raster format.
+ * @param {'png' | 'jpeg' | 'webp'} format Raster format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @param {{ signal?: AbortSignal }} [options] Cancellation.
  * @returns {Promise<Texture>} Decoded texture.
@@ -95,13 +96,13 @@ async function decodeRasterTexture(format, data, options = {}) {
  * Decode a specialized texture. EXR/HDR use the shared worker so large
  * sidecars do not block the model view; TGA and worker fallbacks stay local.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg'} format Texture format.
+ * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete bytes.
  * @param {{ signal?: AbortSignal, transfer?: boolean }} [options] Cancellation and buffer ownership.
  * @returns {Promise<Texture>} Decoded texture.
  */
 export async function decodeWorkspaceTexture(format, data, options = {}) {
-  if (format === 'png' || format === 'jpeg') {
+  if (isRasterTextureFormat(format)) {
     return decodeRasterTexture(format, data, options);
   }
 

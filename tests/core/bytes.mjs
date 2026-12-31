@@ -16,6 +16,7 @@ assert.equal(decodeLocalPath('C:\\models\\wood.png'), 'C:/models/wood.png');
 assert.equal(decodeLocalPath('bad%E0%A4%A'), 'bad%E0%A4%A', 'invalid escapes should be kept as-is');
 
 assert.equal(mimeOf('a/b/c.PNG'), 'image/png');
+assert.equal(mimeOf('a/b/c.WEBP'), 'image/webp');
 assert.equal(mimeOf('model.bin'), 'application/octet-stream');
 assert.equal(mimeOf('no-extension'), 'application/octet-stream');
 

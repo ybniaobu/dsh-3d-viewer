@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { decodeRasterPreview } from '../../src/core/raster.js';
 import { decodeWorkspaceTexture } from '../../src/loaders/workspace/texture-decode.js';
-import { readTextureVersion } from '../../src/ui/texture/texture-preview-loader.js';
+import {
+  decodeTexturePreview,
+  readTextureVersion,
+} from '../../src/ui/texture/texture-preview-loader.js';
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const originalOffscreenCanvas = globalThis.OffscreenCanvas;
@@ -71,6 +74,36 @@ try {
   assert.deepEqual(bitmapTypes, ['image/png', 'image/jpeg', 'image/png']);
   assert.equal(closed, 3, 'decoded bitmaps must be closed');
 
+  const webp = await decodeWorkspaceTexture('webp', new Uint8Array([9, 10]));
+  assert.equal(webp.image.width, 2);
+  assert.equal(webp.image.height, 1);
+  assert.equal(webp.flipY, false);
+  webp.dispose();
+
+  const webpPreview = await decodeRasterPreview('webp', new Uint8Array([11]));
+  assert.equal(webpPreview.width, 2);
+  assert.equal(webpPreview.height, 1);
+  webpPreview.image.close?.();
+
+  const standaloneWebp = await decodeTexturePreview(
+    'webp',
+    new Uint8Array([12]),
+    new AbortController().signal,
+  );
+  assert.equal(standaloneWebp.kind, 'raster');
+  assert.equal(standaloneWebp.preview.width, 2);
+  standaloneWebp.preview.image.close();
+
+  assert.deepEqual(bitmapTypes, [
+    'image/png',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/webp',
+    'image/webp',
+  ]);
+  assert.equal(closed, 6, 'decoded WebP bitmaps must be closed');
+
   const versionCalls = [];
   const version = await readTextureVersion({
     renderer: {},
@@ -97,4 +130,4 @@ try {
   if (originalWorker !== undefined) globalThis.__DSH3DV_TEXTURE_WORKER__ = originalWorker;
 }
 
-console.log('PNG/JPEG texture decode verified:', { bitmapTypes, closed });
+console.log('PNG/JPEG/WebP texture decode verified:', { bitmapTypes, closed });

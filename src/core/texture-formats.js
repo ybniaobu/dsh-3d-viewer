@@ -8,7 +8,7 @@
 /**
  * @typedef {{
  *   id: string,
- *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg',
+ *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp',
  *   extensions: readonly string[],
  *   titleKey: string,
  *   badgeKey: string,
@@ -33,6 +33,14 @@ export const TEXTURE_FORMATS = Object.freeze({
     titleKey: 'jpegRendererTitle',
     badgeKey: 'jpegBadge',
     label: 'JPEG',
+  }),
+  webp: Object.freeze({
+    id: 'dsh-3d-viewer/webp',
+    format: 'webp',
+    extensions: Object.freeze(['webp']),
+    titleKey: 'webpRendererTitle',
+    badgeKey: 'webpBadge',
+    label: 'WebP',
   }),
   tga: Object.freeze({
     id: 'dsh-3d-viewer/tga',
@@ -75,7 +83,7 @@ for (const entry of Object.values(TEXTURE_FORMATS)) {
  * Resolve a known texture format from a file name, path, or URL.
  *
  * @param {unknown} value Path-like value.
- * @returns {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | null} Texture format.
+ * @returns {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | null} Texture format.
  */
 export function textureFormatFromPath(value) {
   if (typeof value !== 'string') return null;
@@ -89,3 +97,30 @@ export function textureFormatFromPath(value) {
 export const TEXTURE_FORMAT_ENTRIES = Object.freeze(
   TEXTURE_FORMAT_IDS.map((id) => TEXTURE_FORMATS[id]),
 );
+
+/** MIME types for formats the browser decodes into an ImageBitmap. */
+const RASTER_MIME_TYPES = Object.freeze({
+  png: 'image/png',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+});
+
+/**
+ * Whether a texture format is decoded natively by the browser.
+ *
+ * @param {unknown} format Texture format.
+ * @returns {boolean} True for PNG, JPEG, and WebP.
+ */
+export function isRasterTextureFormat(format) {
+  return typeof format === 'string' && Object.hasOwn(RASTER_MIME_TYPES, format);
+}
+
+/**
+ * Resolve the MIME type of a browser-decoded raster format.
+ *
+ * @param {'png' | 'jpeg' | 'webp'} format Raster format.
+ * @returns {string} Image MIME type.
+ */
+export function rasterMimeType(format) {
+  return RASTER_MIME_TYPES[format];
+}

@@ -1,4 +1,5 @@
 import { decodeRasterPreview } from '../../core/raster.js';
+import { isRasterTextureFormat } from '../../core/texture-formats.js';
 import { loadTextureRuntime } from '../lazy.js';
 
 /**
@@ -72,7 +73,7 @@ export async function readTextureVersion({ renderer, loadBytes, address, signal,
 /**
  * Decode a texture document into either a raster preview or a Three texture.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg'} format Texture format.
+ * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp'} format Texture format.
  * @param {Uint8Array | ArrayBuffer | string} bytes Complete bytes.
  * @param {AbortSignal} signal Cancellation signal.
  * @param {{ transfer?: boolean, workers?: number }} [options] Safe ownership transfer and worker count.
@@ -82,7 +83,7 @@ export async function readTextureVersion({ renderer, loadBytes, address, signal,
  * >} Decoded result.
  */
 export async function decodeTexturePreview(format, bytes, signal, options = {}) {
-  if (format === 'png' || format === 'jpeg') {
+  if (isRasterTextureFormat(format)) {
     return {
       kind: 'raster',
       preview: await decodeRasterPreview(format, bytes, { signal }),
