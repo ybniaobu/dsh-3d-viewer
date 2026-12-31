@@ -1,7 +1,7 @@
 {
   "name": "dsh-3d-viewer",
   "version": "0.4.0",
-  "description": "Preview 3D models and textures from the session workspace in DSH's right sidebar. Supported formats include FBX, OBJ, glTF/GLB (including Draco and Meshopt compression), DAE, and STL models, plus PNG, JPEG, TGA, EXR, and HDR textures.",
+  "description": "Preview 3D models and textures from the session workspace in DSH's right sidebar. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, TGA, EXR, and HDR textures.",
   "keywords": [
     "dsh",
     "dsh-plugin",
