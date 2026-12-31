@@ -81,13 +81,13 @@ Large files and the first environment switch may take a few seconds. If no previ
 | **WebP** | 8-bit RGBA | Direct pixels, alpha preserved |
 | **BMP** | 8-bit RGBA | Direct pixels, alpha preserved |
 | **TGA** | 8-bit RGBA | Direct pixels, alpha preserved |
-| **DDS** | 8-bit RGBA from DXT1/DXT3/DXT5 or uncompressed RGB/RGBA | Direct pixels, alpha preserved |
+| **DDS** | 8-bit RGBA from BC1–BC5/BC7 or uncompressed RGB/RGBA | Direct pixels, alpha preserved |
 | **EXR** | 16-bit half or 32-bit float, 1–4 channels | Tone-mapped to SDR |
 | **HDR** | Radiance RGBE, 16-bit half by default | Tone-mapped to SDR |
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
-- DDS supports DXT1/DXT3/DXT5 (BC1/BC2/BC3) and uncompressed RGB/RGBA; cubemaps and other compressed variants are not supported.
+- DDS supports BC1–BC5 (DXT1/DXT3/DXT5, ATI1/ATI2) and BC7, plus uncompressed RGB/RGBA; BC4 is expanded to grayscale and BC5 reconstructs the normal-map blue channel. Cubemaps, BC6H, and signed BC4/BC5 variants are not supported.
 
 ## Development
 

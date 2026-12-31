@@ -6,6 +6,7 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from 'three';
+import { decodeBc7Block } from './bc7.js';
 
 const DDS_MAGIC = 0x20534444;
 const DDS_HEADER_BYTES = 124;
@@ -23,6 +24,10 @@ const DX10_FORMATS = new Map([
   [75, 'bc2'],
   [77, 'bc3'],
   [78, 'bc3'],
+  [80, 'bc4'],
+  [83, 'bc5'],
+  [98, 'bc7'],
+  [99, 'bc7'],
 ]);
 
 /**
@@ -93,6 +98,12 @@ function parseHeader(bytes) {
   if (formatTag === 'DXT1') return { kind: 'block', format: 'bc1', width, height, dataOffset };
   if (formatTag === 'DXT3') return { kind: 'block', format: 'bc2', width, height, dataOffset };
   if (formatTag === 'DXT5') return { kind: 'block', format: 'bc3', width, height, dataOffset };
+  if (formatTag === 'ATI1' || formatTag === 'BC4U') {
+    return { kind: 'block', format: 'bc4', width, height, dataOffset };
+  }
+  if (formatTag === 'ATI2' || formatTag === 'BC5U') {
+    return { kind: 'block', format: 'bc5', width, height, dataOffset };
+  }
 
   if ((pixelFormatFlags & DDPF_RGB) !== 0) {
     const bitCount = view.getUint32(88, true);
@@ -302,11 +313,61 @@ function decodeAlphaBlock(bytes, offset) {
 }
 
 /**
+ * Decode one BC4 block into grayscale RGBA.
+ *
+ * @param {Uint8Array} bytes DDS bytes.
+ * @param {number} offset Block offset.
+ * @param {Uint8Array} out RGBA output.
+ * @param {number} width Output width.
+ * @param {number} height Output height.
+ * @param {number} blockX Block column.
+ * @param {number} blockY Block row.
+ * @returns {void}
+ */
+function decodeBc4Block(bytes, offset, out, width, height, blockX, blockY) {
+  const values = decodeAlphaBlock(bytes, offset);
+  for (let index = 0; index < 16; index += 1) {
+    const x = blockX * 4 + (index & 3);
+    const y = blockY * 4 + (index >> 2);
+    const value = values[index];
+    writePixel(out, width, height, x, y, value, value, value, 255);
+  }
+}
+
+/**
+ * Decode one BC5 block as a tangent-space normal map.
+ *
+ * @param {Uint8Array} bytes DDS bytes.
+ * @param {number} offset Block offset.
+ * @param {Uint8Array} out RGBA output.
+ * @param {number} width Output width.
+ * @param {number} height Output height.
+ * @param {number} blockX Block column.
+ * @param {number} blockY Block row.
+ * @returns {void}
+ */
+function decodeBc5Block(bytes, offset, out, width, height, blockX, blockY) {
+  const red = decodeAlphaBlock(bytes, offset);
+  const green = decodeAlphaBlock(bytes, offset + 8);
+  for (let index = 0; index < 16; index += 1) {
+    const x = blockX * 4 + (index & 3);
+    const y = blockY * 4 + (index >> 2);
+    const nx = (red[index] / 255) * 2 - 1;
+    const ny = (green[index] / 255) * 2 - 1;
+    const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+    const blue = Math.round((nz * 0.5 + 0.5) * 255);
+    writePixel(out, width, height, x, y, red[index], green[index], blue, 255);
+  }
+}
+
+/**
  * Decode one DXT/BC texture into a top-down RGBA DataTexture.
  *
- * Supported formats: DXT1/DXT3/DXT5 (and DX10 BC1/BC2/BC3 UNORM/SRGB) plus
- * uncompressed 8/16/24/32-bit RGB/RGBA DDS files with bit masks. Only the
- * first mip level is used; mipmaps are generated from the decoded pixels.
+ * Supported formats: BC1/BC2/BC3 (DXT1/DXT3/DXT5), BC4/BC5, BC7 (DX10 or
+ * legacy ATI1/ATI2 tags), and uncompressed 8/16/24/32-bit RGB/RGBA DDS files
+ * with bit masks. BC4 is expanded to grayscale; BC5 is expanded to a
+ * tangent-space normal map with a reconstructed blue channel. Only the first
+ * mip level is used; mipmaps are generated from the decoded pixels.
  *
  * @param {ArrayBuffer | Uint8Array} buffer Complete DDS bytes.
  * @returns {import('three').DataTexture} Decoded texture.
@@ -318,7 +379,7 @@ export function decodeDds(buffer) {
   if (header.kind === 'rgb') {
     decodeUncompressed(bytes, header, out);
   } else {
-    const blockBytes = header.format === 'bc1' ? 8 : 16;
+    const blockBytes = header.format === 'bc1' || header.format === 'bc4' ? 8 : 16;
     const blocksX = Math.ceil(header.width / 4);
     const blocksY = Math.ceil(header.height / 4);
     if (bytes.byteLength < header.dataOffset + blocksX * blocksY * blockBytes) {
@@ -339,7 +400,7 @@ export function decodeDds(buffer) {
               out[(y * header.width + x) * 4 + 3] = nibble * 17;
             }
           }
-        } else {
+        } else if (header.format === 'bc3') {
           const alpha = decodeAlphaBlock(bytes, offset);
           decodeColourBlock(bytes, offset + 8, out, header.width, header.height, blockX, blockY, true);
           for (let index = 0; index < 16; index += 1) {
@@ -349,6 +410,12 @@ export function decodeDds(buffer) {
               out[(y * header.width + x) * 4 + 3] = alpha[index];
             }
           }
+        } else if (header.format === 'bc4') {
+          decodeBc4Block(bytes, offset, out, header.width, header.height, blockX, blockY);
+        } else if (header.format === 'bc5') {
+          decodeBc5Block(bytes, offset, out, header.width, header.height, blockX, blockY);
+        } else {
+          decodeBc7Block(bytes, offset, out, header.width, header.height, blockX, blockY);
         }
         offset += blockBytes;
       }

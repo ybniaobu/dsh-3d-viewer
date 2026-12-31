@@ -81,13 +81,13 @@
 | **WebP** | 8-bit RGBA | 直接显示，保留 alpha |
 | **BMP** | 8-bit RGBA | 直接显示，保留 alpha |
 | **TGA** | 8-bit RGBA | 直接显示，保留 alpha |
-| **DDS** | 8-bit RGBA（DXT1/DXT3/DXT5 或未压缩 RGB/RGBA） | 直接显示，保留 alpha |
+| **DDS** | 8-bit RGBA（BC1–BC5/BC7 或未压缩 RGB/RGBA） | 直接显示，保留 alpha |
 | **EXR** | 16-bit half 或 32-bit float，1–4 通道 | 色调映射到 SDR |
 | **HDR** | Radiance RGBE，默认 16-bit half | 色调映射到 SDR |
 
 - EXR、HDR 使用曝光 1 和 Reinhard 色调映射后输出 sRGB。
 - EXR 和 HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
-- DDS 支持 DXT1/DXT3/DXT5（BC1/BC2/BC3）和未压缩 RGB/RGBA；不支持立方体贴图和其他压缩变体。
+- DDS 支持 BC1–BC5（DXT1/DXT3/DXT5、ATI1/ATI2）、BC7 和未压缩 RGB/RGBA；BC4 展开为灰度，BC5 按法线贴图重建蓝色通道；不支持立方体贴图、BC6H 和有符号 BC4/BC5。
 
 ## 开发
 
