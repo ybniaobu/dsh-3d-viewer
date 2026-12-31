@@ -69,7 +69,7 @@
 - OBJ 缺少 MTL 时使用默认材质，贴图缺失时使用白色占位。
 - glTF/GLB 的外部 `.bin` 和贴图必须存在于工作区，缺失会导致资源加载失败。
 - glTF 的 KTX2 贴图扩展尚不支持。
-- DDS、KTX2、PVR 等无内置解码器的格式不支持。
+- KTX2、PVR 等无内置解码器的格式不支持。
 - MTL 的 `map_Ks` / `map_Ns` 尚未完整映射到 PBR。
 
 ### 纹理预览
@@ -81,13 +81,13 @@
 | **WebP** | 8-bit RGBA | 直接显示，保留 alpha |
 | **BMP** | 8-bit RGBA | 直接显示，保留 alpha |
 | **TGA** | 8-bit RGBA | 直接显示，保留 alpha |
-| **DDS** | 8-bit RGBA（BC1–BC5/BC7 或未压缩 RGB/RGBA） | 直接显示，保留 alpha |
+| **DDS** | BC1–BC5/BC7 为 8-bit RGBA；BC6H 为 half-float HDR；未压缩 RGB/RGBA | LDR 直接显示；HDR 色调映射到 SDR |
 | **EXR** | 16-bit half 或 32-bit float，1–4 通道 | 色调映射到 SDR |
 | **HDR** | Radiance RGBE，默认 16-bit half | 色调映射到 SDR |
 
 - EXR、HDR 使用曝光 1 和 Reinhard 色调映射后输出 sRGB。
 - EXR 和 HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
-- DDS 支持 BC1–BC5（DXT1/DXT3/DXT5、ATI1/ATI2）、BC7 和未压缩 RGB/RGBA；BC4 展开为灰度，BC5 按法线贴图重建蓝色通道；不支持立方体贴图、BC6H 和有符号 BC4/BC5。
+- DDS 支持 BC1–BC5（DXT1/DXT3/DXT5、ATI1/ATI2）、BC6H HDR（UF16/SF16）、BC7 和未压缩 RGB/RGBA；BC4 展开为灰度，BC5 按法线贴图重建蓝色通道。BC6H 没有 alpha 通道；不支持立方体贴图和有符号 BC4/BC5。
 
 ## 开发
 

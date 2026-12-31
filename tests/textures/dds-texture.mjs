@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { RGBAFormat, UnsignedByteType } from 'three';
+import { HalfFloatType, RGBAFormat, UnsignedByteType } from 'three';
 import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
+import { BC6H_ANCHOR_2, BC6H_MODES } from '../../src/loaders/chunks/bc6h-tables.js';
 import { decodeDds } from '../../src/loaders/chunks/tex-dds.js';
 import { decodeWorkspaceTexture } from '../../src/loaders/workspace/texture-decode.js';
 import { makeDds } from '../helpers/fixtures.js';
@@ -216,6 +217,42 @@ function bc7Mode3Block(endpoints) {
   return writer.bytes;
 }
 
+const BC6H_MODE_VALUES = [0, 1, 2, 3, 6, 7, 10, 11, 14, 15, 18, 22, 26, 30];
+
+function bc6hUniformBlock(blockIndex, maximum = true) {
+  const mode = BC6H_MODES[blockIndex];
+  const writer = bitWriter();
+  writer.write(BC6H_MODE_VALUES[blockIndex], blockIndex < 2 ? 2 : 5);
+  for (const [endpointIndex, channel, msb, lsb] of mode.fields) {
+    const count = Math.abs(msb - lsb) + 1;
+    if (endpointIndex === -1) {
+      writer.write(0, count);
+    } else {
+      const ones = maximum && (!mode.hasDelta || endpointIndex === 0);
+      writer.write(ones ? (1 << count) - 1 : 0, count);
+    }
+  }
+  const indexBits = mode.partitionCount === 1 ? 4 : 3;
+  for (let pixel = 0; pixel < 16; pixel += 1) {
+    const anchor = mode.partitionCount === 1
+      ? pixel === 0
+      : pixel === 0 || pixel === BC6H_ANCHOR_2[0];
+    writer.write(0, indexBits - (anchor ? 1 : 0));
+  }
+  assert.equal(writer.position, 128);
+  return writer.bytes;
+}
+
+function bc6hMode3Block(endpointValue) {
+  const writer = bitWriter();
+  writer.write(3, 5);
+  for (let component = 0; component < 6; component += 1) writer.write(endpointValue, 10);
+  writer.write(0, 3);
+  for (let pixel = 1; pixel < 16; pixel += 1) writer.write(0, 4);
+  assert.equal(writer.position, 128);
+  return writer.bytes;
+}
+
 // DXT1 / BC1: opaque red and one-bit transparency.
 const dxt1 = decodeDds(makeDds({ fourCC: 'DXT1', data: colourBlock(RED, GREEN) }));
 assert.equal(dxt1.image.width, 4);
@@ -406,6 +443,57 @@ assert.deepEqual([...bc7Mode3.image.data.slice(8, 12)], [255, 255, 255, 255]);
 assert.deepEqual([...bc7Mode3.image.data.slice(60, 64)], [255, 255, 255, 255]);
 bc7Mode3.dispose();
 
+// BC6H: all 14 modes decode the uniform maximum endpoint to max half-float.
+for (let blockIndex = 0; blockIndex < BC6H_MODES.length; blockIndex += 1) {
+  const texture = decodeDds(makeDds({
+    fourCC: 'DX10',
+    dx10Format: 95,
+    data: bc6hUniformBlock(blockIndex),
+  }));
+  assert.equal(texture.type, HalfFloatType);
+  assert.equal(texture.userData.dsh3dHdr, true);
+  const data = texture.image.data;
+  assert.deepEqual([...data.slice(0, 4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
+  assert.deepEqual([...data.slice(-4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
+  texture.dispose();
+}
+
+for (const blockIndex of [0, 3, 6, 13]) {
+  const texture = decodeDds(makeDds({
+    fourCC: 'DX10',
+    dx10Format: 95,
+    data: bc6hUniformBlock(blockIndex, false),
+  }));
+  assert.deepEqual([...texture.image.data.slice(0, 4)], [0, 0, 0, 0x3c00]);
+  texture.dispose();
+}
+
+const bc6hPositive = decodeDds(makeDds({
+  fourCC: 'DX10',
+  dx10Format: 96,
+  data: bc6hMode3Block(0x1ff),
+}));
+assert.deepEqual([...bc6hPositive.image.data.slice(0, 4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
+bc6hPositive.dispose();
+
+const bc6hNegative = decodeDds(makeDds({
+  fourCC: 'DX10',
+  dx10Format: 96,
+  data: bc6hMode3Block(0x200),
+}));
+assert.deepEqual([...bc6hNegative.image.data.slice(0, 4)], [0xfbff, 0xfbff, 0xfbff, 0x3c00]);
+bc6hNegative.dispose();
+
+const bc6hInvalidWriter = bitWriter();
+bc6hInvalidWriter.write(31, 5);
+const bc6hInvalid = decodeDds(makeDds({
+  fourCC: 'DX10',
+  dx10Format: 95,
+  data: bc6hInvalidWriter.bytes,
+}));
+assert.deepEqual([...bc6hInvalid.image.data.slice(0, 4)], [0, 0, 0, 0x3c00]);
+bc6hInvalid.dispose();
+
 // DX10 BC1 uses the same colour block after its extended header.
 const dx10 = decodeDds(makeDds({
   fourCC: 'DX10',
@@ -451,7 +539,7 @@ assert.throws(
   /Unsupported DDS format/,
 );
 assert.throws(
-  () => decodeDds(makeDds({ fourCC: 'DX10', dx10Format: 95, data: new Uint8Array(16) })),
+  () => decodeDds(makeDds({ fourCC: 'DX10', dx10Format: 94, data: new Uint8Array(16) })),
   /Unsupported DDS DXGI format/,
 );
 assert.throws(
@@ -481,6 +569,16 @@ try {
   assert.deepEqual([...workspace.image.data.slice(0, 4)], [255, 0, 0, 255]);
   workspace.dispose();
 
+  const bc6hDds = makeDds({
+    fourCC: 'DX10',
+    dx10Format: 95,
+    data: bc6hUniformBlock(3),
+  });
+  const hdrTexture = await decodeWorkspaceTexture('dds', bc6hDds);
+  assert.equal(hdrTexture.type, HalfFloatType);
+  assert.deepEqual([...hdrTexture.image.data.slice(0, 4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
+  hdrTexture.dispose();
+
   const warnings = [];
   const assets = createWorkspaceAssetLoader({
     readFile: async () => ({ ok: true, value: { data: dds } }),
@@ -492,11 +590,25 @@ try {
   assert.equal(warnings.length, 0);
   assets.dispose();
 
+  const hdrAssets = createWorkspaceAssetLoader({
+    readFile: async () => ({ ok: true, value: { data: bc6hDds } }),
+    onWarn: (message) => warnings.push(message),
+  });
+  const hdrModelTexture = hdrAssets.manager.getHandler('hdr.dds').load('hdr.dds');
+  await hdrAssets.settle();
+  assert.equal(hdrModelTexture.type, HalfFloatType);
+  assert.equal(hdrModelTexture.userData.dsh3dHdr, true);
+  assert.deepEqual(
+    [...hdrModelTexture.image.data.slice(0, 4)],
+    [0x7bff, 0x7bff, 0x7bff, 0x3c00],
+  );
+  hdrAssets.dispose();
+
   const badWarnings = [];
   const badAssets = createWorkspaceAssetLoader({
     readFile: async () => ({
       ok: true,
-      value: { data: makeDds({ fourCC: 'DX10', dx10Format: 95, data: new Uint8Array(16) }) },
+      value: { data: makeDds({ fourCC: 'DX10', dx10Format: 94, data: new Uint8Array(16) }) },
     }),
     onWarn: (message) => badWarnings.push(message),
   });
@@ -512,4 +624,4 @@ try {
   else Object.defineProperty(globalThis, '__DSH3DV_TEXTURE_WORKER__', originalWorker);
 }
 
-console.log('DDS texture decode verified: BC1–BC5, BC7 modes 0–7, uncompressed RGB/RGBA, fallback.');
+console.log('DDS texture decode verified: BC1–BC7 (including BC6H HDR), uncompressed RGB/RGBA, fallback.');

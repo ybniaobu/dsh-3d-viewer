@@ -1,5 +1,6 @@
 import {
   DataTexture,
+  HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
   NoColorSpace,
@@ -7,6 +8,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { decodeBc7Block } from './bc7.js';
+import { decodeBc6hBlock } from './bc6h.js';
 
 const DDS_MAGIC = 0x20534444;
 const DDS_HEADER_BYTES = 124;
@@ -26,6 +28,8 @@ const DX10_FORMATS = new Map([
   [78, 'bc3'],
   [80, 'bc4'],
   [83, 'bc5'],
+  [95, 'bc6h'],
+  [96, 'bc6h'],
   [98, 'bc7'],
   [99, 'bc7'],
 ]);
@@ -93,7 +97,14 @@ function parseHeader(bytes) {
     if (format === undefined) {
       throw new Error(`Unsupported DDS DXGI format: ${dxgiFormat}.`);
     }
-    return { kind: 'block', format, width, height, dataOffset: dataOffset + DX10_HEADER_BYTES };
+    return {
+      kind: 'block',
+      format,
+      width,
+      height,
+      dataOffset: dataOffset + DX10_HEADER_BYTES,
+      signed: format === 'bc6h' && dxgiFormat === 96,
+    };
   }
   if (formatTag === 'DXT1') return { kind: 'block', format: 'bc1', width, height, dataOffset };
   if (formatTag === 'DXT3') return { kind: 'block', format: 'bc2', width, height, dataOffset };
@@ -363,11 +374,12 @@ function decodeBc5Block(bytes, offset, out, width, height, blockX, blockY) {
 /**
  * Decode one DXT/BC texture into a top-down RGBA DataTexture.
  *
- * Supported formats: BC1/BC2/BC3 (DXT1/DXT3/DXT5), BC4/BC5, BC7 (DX10 or
- * legacy ATI1/ATI2 tags), and uncompressed 8/16/24/32-bit RGB/RGBA DDS files
+ * Supported formats: BC1/BC2/BC3 (DXT1/DXT3/DXT5), BC4/BC5, BC6H HDR
+ * (DX10 UF16/SF16), BC7, and uncompressed 8/16/24/32-bit RGB/RGBA DDS files
  * with bit masks. BC4 is expanded to grayscale; BC5 is expanded to a
- * tangent-space normal map with a reconstructed blue channel. Only the first
- * mip level is used; mipmaps are generated from the decoded pixels.
+ * tangent-space normal map with a reconstructed blue channel. BC6H returns a
+ * half-float HDR texture without alpha. Only the first mip level is used;
+ * mipmaps are generated from the decoded pixels.
  *
  * @param {ArrayBuffer | Uint8Array} buffer Complete DDS bytes.
  * @returns {import('three').DataTexture} Decoded texture.
@@ -375,6 +387,40 @@ function decodeBc5Block(bytes, offset, out, width, height, blockX, blockY) {
 export function decodeDds(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const header = parseHeader(bytes);
+  if (header.format === 'bc6h') {
+    const out = new Uint16Array(header.width * header.height * 4);
+    const blocksX = Math.ceil(header.width / 4);
+    const blocksY = Math.ceil(header.height / 4);
+    if (bytes.byteLength < header.dataOffset + blocksX * blocksY * 16) {
+      throw new Error('The DDS texture is truncated.');
+    }
+    let offset = header.dataOffset;
+    for (let blockY = 0; blockY < blocksY; blockY += 1) {
+      for (let blockX = 0; blockX < blocksX; blockX += 1) {
+        decodeBc6hBlock(
+          bytes,
+          offset,
+          out,
+          header.width,
+          header.height,
+          blockX,
+          blockY,
+          header.signed === true,
+        );
+        offset += 16;
+      }
+    }
+    const texture = new DataTexture(out, header.width, header.height, RGBAFormat, HalfFloatType);
+    texture.colorSpace = NoColorSpace;
+    texture.flipY = false;
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.unpackAlignment = 1;
+    texture.userData.dsh3dHdr = true;
+    texture.needsUpdate = true;
+    return texture;
+  }
   const out = new Uint8Array(header.width * header.height * 4);
   if (header.kind === 'rgb') {
     decodeUncompressed(bytes, header, out);
