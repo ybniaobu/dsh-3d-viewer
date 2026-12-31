@@ -84,12 +84,12 @@
 | **DDS** | BC1–BC5/BC7 为 8-bit RGBA；BC6H 为 half-float HDR；未压缩 RGB/RGBA | LDR 直接显示；HDR 色调映射到 SDR |
 | **EXR** | 16-bit half 或 32-bit float，1–4 通道 | 色调映射到 SDR |
 | **HDR** | Radiance RGBE，默认 16-bit half | 色调映射到 SDR |
-| **TIFF** | 基线 1–32 位无符号或 16/32 位 IEEE 浮点采样解码为 8-bit RGBA；灰度、RGB/RGBA、调色板或 CMYK | 整数直接显示；线性浮点转换为 sRGB，保留 alpha |
+| **TIFF** | 基线 1–32 位无符号或 16/32 位 IEEE 浮点采样解码为 8-bit RGBA；灰度、RGB/RGBA、调色板或 CMYK | 整数直接显示；线性浮点转换为 sRGB；HDR 浮点色调映射；保留 alpha |
 
 - EXR、HDR 使用曝光 1 和 Reinhard 色调映射后输出 sRGB。
 - EXR 和 HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
 - DDS 支持 BC1–BC5（DXT1/DXT3/DXT5、ATI1/ATI2）、BC6H HDR（UF16/SF16）、BC7 和未压缩 RGB/RGBA；BC4 展开为灰度，BC5 按法线贴图重建蓝色通道。BC6H 没有 alpha 通道；不支持立方体贴图和有符号 BC4/BC5。
-- TIFF 支持小端和大端基线文件，条带或瓦片、分块或平面采样，1/2/4/8/16/32 位无符号整数或 16/32 位 IEEE 浮点采样，灰度（可带 alpha）、RGB/RGBA、调色板和 CMYK，无压缩、LZW、Deflate 或 PackBits 压缩，整数使用预测器 2、浮点使用预测器 3，以及方向 1–8；浮点按线性光处理，RGB 在预览前从线性转换为 sRGB，alpha 保持线性，数值钳制到 0–1。不支持 BigTIFF、JPEG/CCITT 压缩、有符号整数或 64 位浮点采样。
+- TIFF 支持小端和大端基线文件，条带或瓦片、分块或平面采样，1/2/4/8/16/32 位无符号整数或 16/32 位 IEEE 浮点采样，灰度（可带 alpha）、RGB/RGBA、调色板和 CMYK，无压缩、LZW、Deflate 或 PackBits 压缩，整数使用预测器 2、浮点使用预测器 3，以及方向 1–8；浮点按线性光处理，RGB 在预览前从线性转换为 sRGB，alpha 保持线性，数值钳制到 0–1。线性 RGB 超过 1 的浮点图按 HDR 处理，在 sRGB 转换前执行 Reinhard 色调映射。不支持 BigTIFF、JPEG/CCITT 压缩、有符号整数或 64 位浮点采样。
 
 ## 开发
 

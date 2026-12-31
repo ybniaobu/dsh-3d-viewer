@@ -261,11 +261,11 @@ const floatWidth = 3;
 const floatPixels = [
   [
     [-0.25, 0.25, 0.5, 1],
-    [1.5, NaN, 0.001, 0.75],
+    [1, NaN, 0.001, 0.75],
     [0.999, 0.125, 0.875, 0],
   ],
   [
-    [-Infinity, Infinity, 0.375, 0.625],
+    [0, 1, 0.375, 0.625],
     [0.5, 0.75, 0.25, 1],
     [0, 0.25, 1, 0.5],
   ],
@@ -307,8 +307,8 @@ float32.dispose();
 
 const beFloatValues = [
   -0.25, 0.25, 0.5, 1,
-  1.5, NaN, 0.001, 0.75,
-  -Infinity, Infinity, 0.375, 0.625,
+  1, NaN, 0.001, 0.75,
+  0, 1, 0.375, 0.625,
   0.5, 0.75, 0.25, 1,
 ];
 const beFloat = await decodeTiff(makeTiff({
@@ -325,7 +325,26 @@ const beFloat = await decodeTiff(makeTiff({
 assertPixels(beFloat, 2, 2, (x, y) => floatExpected[y][x]);
 beFloat.dispose();
 
-const halfFloatValues = [0x3c00, 0x3800, 0xbc00, 0x7c00, 0x7e00, 0x3555];
+const hdrFloat = await decodeTiff(makeTiff({
+  width: 2,
+  height: 1,
+  bitsPerSample: 32,
+  samplesPerPixel: 4,
+  sampleFormat: 3,
+  compression: 8,
+  predictor: 3,
+  extraSamples: [2],
+  segments: [deflateSync(encodeFloatPredictor3([
+    2, 4, 0.5, 1,
+    0.25, 10, 0, 0.5,
+  ], 2, 1, 4, 32, true))],
+}));
+assertPixels(hdrFloat, 2, 1, (x) => (x === 0
+  ? [213, 231, 156, 255]
+  : [124, 245, 0, 128]));
+hdrFloat.dispose();
+
+const halfFloatValues = [0x3c00, 0x3800, 0xbc00, 0x0000, 0x7e00, 0x3555];
 const halfFloat = await decodeTiff(makeTiff({
   width: 2,
   height: 1,
@@ -336,7 +355,7 @@ const halfFloat = await decodeTiff(makeTiff({
 }));
 assertPixels(halfFloat, 2, 1, (x) => (x === 0
   ? [255, 188, 0, 255]
-  : [255, 0, 156, 255]));
+  : [0, 0, 156, 255]));
 halfFloat.dispose();
 
 const planarFloatSegments = [[0.25, 0.5], [0.5, 0.75], [0.75, 1]].map((values) => {
@@ -454,4 +473,4 @@ try {
   else Object.defineProperty(globalThis, '__DSH3DV_TEXTURE_WORKER__', originalWorker);
 }
 
-console.log('TIFF texture decode verified: LZW, PackBits, Deflate, integer and floating-point predictors, tiles, planar, palette, linear-to-sRGB 16/32-bit floats, orientation, workspace.');
+console.log('TIFF texture decode verified: LZW, PackBits, Deflate, integer and floating-point predictors, tiles, planar, palette, linear-to-sRGB and HDR-tone-mapped 16/32-bit floats, orientation, workspace.');

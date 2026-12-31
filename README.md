@@ -84,12 +84,12 @@ Large files and the first environment switch may take a few seconds. If no previ
 | **DDS** | BC1–BC5/BC7 as 8-bit RGBA; BC6H as half-float HDR; uncompressed RGB/RGBA | Direct pixels for LDR; HDR tone-mapped to SDR |
 | **EXR** | 16-bit half or 32-bit float, 1–4 channels | Tone-mapped to SDR |
 | **HDR** | Radiance RGBE, 16-bit half by default | Tone-mapped to SDR |
-| **TIFF** | Baseline 1–32-bit unsigned or 16/32-bit IEEE floating-point samples as 8-bit RGBA; grayscale, RGB/RGBA, palette, or CMYK | Direct pixels for integers; linear floats converted to sRGB, alpha preserved |
+| **TIFF** | Baseline 1–32-bit unsigned or 16/32-bit IEEE floating-point samples as 8-bit RGBA; grayscale, RGB/RGBA, palette, or CMYK | Integers displayed directly; linear floats converted to sRGB; HDR floats tone-mapped; alpha preserved |
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
 - DDS supports BC1–BC5 (DXT1/DXT3/DXT5, ATI1/ATI2), BC6H HDR (UF16/SF16), BC7, and uncompressed RGB/RGBA; BC4 is expanded to grayscale and BC5 reconstructs the normal-map blue channel. BC6H has no alpha channel. Cubemaps and signed BC4/BC5 variants are not supported.
-- TIFF supports little- and big-endian baseline files with strips or tiles, chunky or planar samples, 1/2/4/8/16/32-bit unsigned integers or 16/32-bit IEEE floating-point samples, grayscale (with optional alpha), RGB/RGBA, palette, and CMYK, uncompressed, LZW, Deflate, or PackBits compression, predictor 2 for integers or predictor 3 for floating point, and orientations 1–8. Floating-point samples are treated as linear light: RGB is converted from linear to sRGB for preview, alpha remains linear, and values are clamped to 0–1. BigTIFF, JPEG/CCITT compression, signed integers, and 64-bit floating-point samples are not supported.
+- TIFF supports little- and big-endian baseline files with strips or tiles, chunky or planar samples, 1/2/4/8/16/32-bit unsigned integers or 16/32-bit IEEE floating-point samples, grayscale (with optional alpha), RGB/RGBA, palette, and CMYK, uncompressed, LZW, Deflate, or PackBits compression, predictor 2 for integers or predictor 3 for floating point, and orientations 1–8. Floating-point samples are treated as linear light: RGB is converted from linear to sRGB for preview, alpha remains linear, and values are clamped to 0–1. Floating-point images whose linear RGB exceeds 1 are treated as HDR and Reinhard tone-mapped before the sRGB transfer function. BigTIFF, JPEG/CCITT compression, signed integers, and 64-bit floating-point samples are not supported.
 
 ## Development
 

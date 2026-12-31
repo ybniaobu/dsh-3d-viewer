@@ -68,6 +68,18 @@ function linearToSrgbByte(value) {
 }
 
 /**
+ * Apply Reinhard tone mapping to a linear HDR color and encode it as sRGB.
+ *
+ * @param {number} value Linear HDR sample.
+ * @returns {number} Eight-bit sRGB value.
+ */
+function toneMappedToSrgbByte(value) {
+  if (!Number.isFinite(value)) return value > 0 ? 255 : 0;
+  if (!(value > 0)) return 0;
+  return LINEAR_TO_SRGB[Math.round((value / (1 + value)) * 65535)];
+}
+
+/**
  * @param {number} value Linear sample such as alpha.
  * @returns {number} Eight-bit linear value.
  */
@@ -502,38 +514,47 @@ function writePixel(output, target, values, samples, photometric, palette, assoc
  * @param {number} samples Total samples per pixel.
  * @param {number} photometric Photometric interpretation.
  * @param {boolean} associatedAlpha Whether the alpha sample is associated.
- * @returns {void}
+ * @param {boolean} toneMapped Whether color uses HDR tone mapping.
+ * @returns {number} Largest linear color sample before mapping.
  */
-function writeFloatPixel(output, target, values, samples, photometric, associatedAlpha) {
+function writeFloatPixel(
+  output,
+  target,
+  values,
+  samples,
+  photometric,
+  associatedAlpha,
+  toneMapped,
+) {
   let red;
   let green;
   let blue;
   let alpha = 1;
   if (photometric === 0 || photometric === 1 || photometric === 4) {
-    let gray = clampUnit(values[0]);
+    let gray = values[0];
     if (photometric === 0) gray = 1 - gray;
     red = gray;
     green = gray;
     blue = gray;
     if (samples >= 2) alpha = clampUnit(values[1]);
   } else if (photometric === 2) {
-    red = clampUnit(values[0]);
-    green = clampUnit(values[1]);
-    blue = clampUnit(values[2]);
+    red = values[0];
+    green = values[1];
+    blue = values[2];
     if (samples >= 4) alpha = clampUnit(values[3]);
   } else if (photometric === 5) {
-    const cyan = clampUnit(values[0]);
-    const magenta = clampUnit(values[1]);
-    const yellow = clampUnit(values[2]);
-    const black = clampUnit(values[3]);
+    const cyan = values[0];
+    const magenta = values[1];
+    const yellow = values[2];
+    const black = values[3];
     red = (1 - cyan) * (1 - black);
     green = (1 - magenta) * (1 - black);
     blue = (1 - yellow) * (1 - black);
     if (samples >= 5) alpha = clampUnit(values[4]);
   } else {
-    red = clampUnit(values[0] ?? 0);
-    green = clampUnit(values[1] ?? 0);
-    blue = clampUnit(values[2] ?? 0);
+    red = values[0] ?? 0;
+    green = values[1] ?? 0;
+    blue = values[2] ?? 0;
   }
   if (associatedAlpha && alpha < 1) {
     if (alpha === 0) {
@@ -541,15 +562,21 @@ function writeFloatPixel(output, target, values, samples, photometric, associate
       green = 0;
       blue = 0;
     } else {
-      red = Math.min(1, red / alpha);
-      green = Math.min(1, green / alpha);
-      blue = Math.min(1, blue / alpha);
+      red /= alpha;
+      green /= alpha;
+      blue /= alpha;
     }
   }
-  output[target] = linearToSrgbByte(red);
-  output[target + 1] = linearToSrgbByte(green);
-  output[target + 2] = linearToSrgbByte(blue);
+  let maxColor = 0;
+  if (red > maxColor) maxColor = red;
+  if (green > maxColor) maxColor = green;
+  if (blue > maxColor) maxColor = blue;
+  const encode = toneMapped ? toneMappedToSrgbByte : linearToSrgbByte;
+  output[target] = encode(red);
+  output[target + 1] = encode(green);
+  output[target + 2] = encode(blue);
   output[target + 3] = unitToByte(alpha);
+  return maxColor;
 }
 
 /**
@@ -593,12 +620,13 @@ function orientPixels(data, width, height, orientation) {
 }
 
 /**
- * Decode a baseline TIFF image into an eight-bit RGBA DataTexture.
+ * Decode a baseline TIFF image with the selected floating-point color mapping.
  *
  * @param {ArrayBuffer | Uint8Array} buffer Complete TIFF bytes.
- * @returns {Promise<DataTexture>} Decoded texture.
+ * @param {boolean} toneMapped Whether floating-point colors use HDR tone mapping.
+ * @returns {Promise<{ texture: DataTexture, maxColor: number }>} Decoded texture and peak linear color.
  */
-export async function decodeTiff(buffer) {
+async function decodeTiffImage(buffer, toneMapped) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const metadata = readTiffTags(bytes);
   const { tags, littleEndian } = metadata;
@@ -745,6 +773,7 @@ export async function decodeTiff(buffer) {
     return data;
   };
 
+  let maxColor = 0;
   let pixels;
   if (planar === 1) {
     pixels = new Uint8Array(width * height * 4);
@@ -792,14 +821,16 @@ export async function decodeTiff(buffer) {
           }
           const target = (y * width + geometry.x + column) * 4;
           if (floatingPoint) {
-            writeFloatPixel(
+            const pixelMax = writeFloatPixel(
               pixels,
               target,
               values,
               samples,
               photometric,
               associatedAlpha,
+              toneMapped,
             );
+            if (pixelMax > maxColor) maxColor = pixelMax;
           } else {
             writePixel(
               pixels,
@@ -866,14 +897,16 @@ export async function decodeTiff(buffer) {
         values[sample] = planes[sample][index];
       }
       if (floatingPoint) {
-        writeFloatPixel(
+        const pixelMax = writeFloatPixel(
           pixels,
           index * 4,
           values,
           samples,
           photometric,
           associatedAlpha,
+          toneMapped,
         );
+        if (pixelMax > maxColor) maxColor = pixelMax;
       } else {
         writePixel(
           pixels,
@@ -903,5 +936,24 @@ export async function decodeTiff(buffer) {
   texture.magFilter = LinearFilter;
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
-  return texture;
+  return { texture, maxColor };
+}
+
+/**
+ * Decode a baseline TIFF image into an eight-bit RGBA DataTexture.
+ *
+ * Linear floating-point images receive an sRGB transfer function. If their
+ * linear color range exceeds 1, the image is treated as HDR and decoded again
+ * with Reinhard tone mapping before the sRGB transfer function.
+ *
+ * @param {ArrayBuffer | Uint8Array} buffer Complete TIFF bytes.
+ * @returns {Promise<DataTexture>} Decoded texture.
+ */
+export async function decodeTiff(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const first = await decodeTiffImage(bytes, false);
+  if (!(first.maxColor > 1)) return first.texture;
+  first.texture.dispose();
+  first.texture.image.data = null;
+  return (await decodeTiffImage(bytes, true)).texture;
 }
