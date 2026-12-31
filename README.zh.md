@@ -7,7 +7,7 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-ybniaobu-181717?logo=github&logoColor=white&style=flat-square)](https://github.com/ybniaobu/dsh-3d-viewer) [![npm](https://img.shields.io/badge/npm-dsh--3d--viewer-CB3837?logo=npm&logoColor=white&style=flat-square)](https://www.npmjs.com/package/dsh-3d-viewer?activeTab=readme)
 
-在 DSH 右侧边栏预览会话工作区中的 3D 模型和纹理。可旋转，缩放，切换视角、材质与环境，并播放内嵌动画。支持 FBX、OBJ、glTF/GLB、DAE、STL 模型，以及 PNG、JPEG、WebP、BMP、TGA、DDS、EXR、HDR 纹理。
+在 DSH 右侧边栏预览会话工作区中的 3D 模型和纹理。可旋转，缩放，切换视角、材质与环境，并播放内嵌动画。支持 FBX、OBJ、glTF/GLB、DAE、STL 模型，以及 PNG、JPEG、WebP、BMP、TGA、DDS、EXR、HDR、TIFF 纹理。
 
 ![3D Viewer 预览](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
@@ -84,10 +84,12 @@
 | **DDS** | BC1–BC5/BC7 为 8-bit RGBA；BC6H 为 half-float HDR；未压缩 RGB/RGBA | LDR 直接显示；HDR 色调映射到 SDR |
 | **EXR** | 16-bit half 或 32-bit float，1–4 通道 | 色调映射到 SDR |
 | **HDR** | Radiance RGBE，默认 16-bit half | 色调映射到 SDR |
+| **TIFF** | 基线 1–32 位无符号采样解码为 8-bit RGBA；灰度、RGB/RGBA、调色板或 CMYK | 直接显示，保留 alpha |
 
 - EXR、HDR 使用曝光 1 和 Reinhard 色调映射后输出 sRGB。
 - EXR 和 HDR 预览在支持 WebGL2 时使用 GPU 色调映射，否则回退到 half-float CPU 路径。
 - DDS 支持 BC1–BC5（DXT1/DXT3/DXT5、ATI1/ATI2）、BC6H HDR（UF16/SF16）、BC7 和未压缩 RGB/RGBA；BC4 展开为灰度，BC5 按法线贴图重建蓝色通道。BC6H 没有 alpha 通道；不支持立方体贴图和有符号 BC4/BC5。
+- TIFF 支持小端和大端基线文件，条带或瓦片、分块或平面采样，1/2/4/8/16/32 位无符号整数，灰度（可带 alpha）、RGB/RGBA、调色板和 CMYK，无压缩、LZW、Deflate 或 PackBits 压缩，预测器 2，以及方向 1–8。不支持 BigTIFF、JPEG/CCITT 压缩、浮点或有符号采样。
 
 ## 开发
 

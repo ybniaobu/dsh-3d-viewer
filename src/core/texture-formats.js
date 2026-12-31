@@ -8,7 +8,7 @@
 /**
  * @typedef {{
  *   id: string,
- *   format: 'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp',
+ *   format: 'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'tiff',
  *   extensions: readonly string[],
  *   titleKey: string,
  *   badgeKey: string,
@@ -82,6 +82,14 @@ export const TEXTURE_FORMATS = Object.freeze({
     badgeKey: 'hdrBadge',
     label: 'HDR',
   }),
+  tiff: Object.freeze({
+    id: 'dsh-3d-viewer/tiff',
+    format: 'tiff',
+    extensions: Object.freeze(['tif', 'tiff']),
+    titleKey: 'tiffRendererTitle',
+    badgeKey: 'tiffBadge',
+    label: 'TIFF',
+  }),
 });
 
 /** Registration order in the sidebar preview list. */
@@ -99,7 +107,7 @@ for (const entry of Object.values(TEXTURE_FORMATS)) {
  * Resolve a known texture format from a file name, path, or URL.
  *
  * @param {unknown} value Path-like value.
- * @returns {'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp' | null} Texture format.
+ * @returns {'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'tiff' | null} Texture format.
  */
 export function textureFormatFromPath(value) {
   if (typeof value !== 'string') return null;

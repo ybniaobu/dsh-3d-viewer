@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "3D ビューアー",
-    "description": "DSH の右サイドバーでセッション ワークスペースの 3D モデルとテクスチャをプレビューします。対応形式は FBX、OBJ、glTF/GLB、DAE、STL モデルと、PNG、JPEG、WebP、BMP、TGA、DDS、EXR、HDR テクスチャです。"
+    "description": "DSH の右サイドバーでセッション ワークスペースの 3D モデルとテクスチャをプレビューします。対応形式は FBX、OBJ、glTF/GLB、DAE、STL モデルと、PNG、JPEG、WebP、BMP、TGA、DDS、EXR、HDR、TIFF テクスチャです。"
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -13,6 +13,7 @@
     "ddsRendererTitle": "DDS テクスチャ",
     "exrRendererTitle": "EXR テクスチャ",
     "hdrRendererTitle": "HDR テクスチャ",
+    "tiffRendererTitle": "TIFF テクスチャ",
     "pngRendererTitle": "PNG テクスチャ",
     "jpegRendererTitle": "JPEG テクスチャ",
     "webpRendererTitle": "WebP テクスチャ",
@@ -27,6 +28,7 @@
     "ddsBadge": "DDS",
     "exrBadge": "EXR",
     "hdrBadge": "HDR",
+    "tiffBadge": "TIFF",
     "pngBadge": "PNG",
     "jpegBadge": "JPEG",
     "webpBadge": "WebP",

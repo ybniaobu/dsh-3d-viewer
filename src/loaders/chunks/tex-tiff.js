@@ -1,0 +1,661 @@
+import {
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  NoColorSpace,
+  RGBAFormat,
+  UnsignedByteType,
+} from 'three';
+import { readTiffTags } from '../../core/tiff-info.js';
+
+const REVERSE_BITS = new Uint8Array(256);
+for (let value = 0; value < 256; value += 1) {
+  let source = value;
+  let reversed = 0;
+  for (let bit = 0; bit < 8; bit += 1) {
+    reversed = (reversed << 1) | (source & 1);
+    source >>= 1;
+  }
+  REVERSE_BITS[value] = reversed;
+}
+
+/**
+ * @param {Uint8Array} data Segment bytes.
+ * @returns {void}
+ */
+function reverseBits(data) {
+  for (let index = 0; index < data.length; index += 1) {
+    data[index] = REVERSE_BITS[data[index]];
+  }
+}
+
+/**
+ * @param {number} value Raw sample.
+ * @param {number} bits Bits per sample.
+ * @returns {number} Eight-bit value.
+ */
+function toByte(value, bits) {
+  if (bits === 8) return value;
+  if (bits === 16) return value >>> 8;
+  if (bits === 32) return value >>> 24;
+  return Math.round((value * 255) / ((1 << bits) - 1));
+}
+
+/**
+ * @param {Uint8Array} data Segment bytes.
+ * @param {DataView} view DataView over the segment.
+ * @param {number} rowOffset Start of the row.
+ * @param {number} sampleIndex Sample position in the row.
+ * @param {number} bits Bits per sample.
+ * @param {boolean} littleEndian Byte order.
+ * @returns {number} Raw sample.
+ */
+function readSample(data, view, rowOffset, sampleIndex, bits, littleEndian) {
+  if (bits === 8) return data[rowOffset + sampleIndex];
+  if (bits === 16) return view.getUint16(rowOffset + sampleIndex * 2, littleEndian);
+  if (bits === 32) return view.getUint32(rowOffset + sampleIndex * 4, littleEndian);
+  const bitPosition = sampleIndex * bits;
+  const byte = data[rowOffset + (bitPosition >> 3)];
+  const shift = 8 - bits - (bitPosition & 7);
+  return (byte >> shift) & ((1 << bits) - 1);
+}
+
+/**
+ * Undo horizontal differencing after decompression.
+ *
+ * @param {Uint8Array} data Segment bytes.
+ * @param {number} rows Rows in the segment.
+ * @param {number} bytesPerRow Bytes per segment row.
+ * @param {number} samplesPerUnit Samples per pixel in the segment.
+ * @param {number} bits Bits per sample.
+ * @param {boolean} littleEndian Byte order.
+ * @param {number} predictor TIFF predictor tag.
+ * @returns {void}
+ */
+function applyPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian, predictor) {
+  if (predictor === 1) return;
+  if (predictor !== 2) throw new Error(`Unsupported TIFF predictor: ${predictor}.`);
+  if (bits !== 8 && bits !== 16 && bits !== 32) {
+    throw new Error(`Unsupported TIFF predictor depth: ${bits}.`);
+  }
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const step = samplesPerUnit * (bits >> 3);
+  for (let row = 0; row < rows; row += 1) {
+    const start = row * bytesPerRow;
+    if (bits === 8) {
+      for (let index = step; index < bytesPerRow; index += 1) {
+        data[start + index] = (data[start + index] + data[start + index - step]) & 0xff;
+      }
+    } else if (bits === 16) {
+      for (let index = step; index < bytesPerRow; index += 2) {
+        const value = view.getUint16(start + index, littleEndian);
+        const previous = view.getUint16(start + index - step, littleEndian);
+        view.setUint16(start + index, (value + previous) & 0xffff, littleEndian);
+      }
+    } else {
+      for (let index = step; index < bytesPerRow; index += 4) {
+        const value = view.getUint32(start + index, littleEndian);
+        const previous = view.getUint32(start + index - step, littleEndian);
+        view.setUint32(start + index, (value + previous) >>> 0, littleEndian);
+      }
+    }
+  }
+}
+
+/**
+ * @param {Uint8Array} input PackBits stream.
+ * @param {number} expected Expected decoded bytes.
+ * @returns {Uint8Array} Decoded bytes.
+ */
+function decodePackBits(input, expected) {
+  const output = new Uint8Array(expected);
+  let source = 0;
+  let target = 0;
+  while (source < input.length && target < expected) {
+    const header = input[source];
+    source += 1;
+    if (header <= 127) {
+      const count = Math.min(header + 1, input.length - source, expected - target);
+      output.set(input.subarray(source, source + count), target);
+      source += count;
+      target += count;
+    } else if (header >= 129) {
+      const count = Math.min(257 - header, expected - target);
+      if (source >= input.length) break;
+      output.fill(input[source], target, target + count);
+      source += 1;
+      target += count;
+    }
+  }
+  if (target < expected) throw new Error('The TIFF PackBits data is truncated.');
+  return output;
+}
+
+/**
+ * Decode a TIFF LZW stream.
+ *
+ * @param {Uint8Array} input LZW stream.
+ * @param {number} expected Expected decoded bytes.
+ * @returns {Uint8Array} Decoded bytes.
+ */
+function decodeLzw(input, expected) {
+  const output = new Uint8Array(expected);
+  const prefix = new Int16Array(4096).fill(-1);
+  const suffix = new Uint8Array(4096);
+  const first = new Uint8Array(4096);
+  for (let code = 0; code < 256; code += 1) {
+    suffix[code] = code;
+    first[code] = code;
+  }
+  const stack = new Uint8Array(4096);
+  let codeSize = 9;
+  let nextCode = 258;
+  let previous = -1;
+  let bitBuffer = 0;
+  let bitCount = 0;
+  let position = 0;
+  let target = 0;
+
+  const readCode = () => {
+    while (bitCount < codeSize) {
+      if (position >= input.length) return -1;
+      bitBuffer = ((bitBuffer << 8) | input[position]) >>> 0;
+      position += 1;
+      bitCount += 8;
+    }
+    bitCount -= codeSize;
+    const code = (bitBuffer >>> bitCount) & ((1 << codeSize) - 1);
+    bitBuffer = bitCount === 0 ? 0 : bitBuffer & ((1 << bitCount) - 1);
+    return code;
+  };
+
+  const writeCode = (code) => {
+    let length = 0;
+    let current = code;
+    while (current >= 0) {
+      stack[length] = suffix[current];
+      length += 1;
+      current = prefix[current];
+    }
+    for (let index = length - 1; index >= 0 && target < expected; index -= 1) {
+      output[target] = stack[index];
+      target += 1;
+    }
+  };
+
+  while (target < expected) {
+    const code = readCode();
+    if (code < 0) break;
+    if (code === 256) {
+      codeSize = 9;
+      nextCode = 258;
+      previous = -1;
+      continue;
+    }
+    if (code === 257) break;
+    if (previous === -1) {
+      if (code >= 256) throw new Error('Invalid TIFF LZW data.');
+      writeCode(code);
+      previous = code;
+      continue;
+    }
+    let currentFirst;
+    if (code < nextCode) {
+      writeCode(code);
+      currentFirst = first[code];
+    } else if (code === nextCode) {
+      writeCode(previous);
+      if (target < expected) {
+        output[target] = first[previous];
+        target += 1;
+      }
+      currentFirst = first[previous];
+    } else {
+      throw new Error('Invalid TIFF LZW code table.');
+    }
+    if (nextCode < 4096) {
+      prefix[nextCode] = previous;
+      suffix[nextCode] = currentFirst;
+      first[nextCode] = first[previous];
+      nextCode += 1;
+      // TIFF LZW switches code width one code early.
+      if (nextCode === (1 << codeSize) - 1 && codeSize < 12) codeSize += 1;
+    }
+    previous = code;
+  }
+  if (target < expected) throw new Error('The TIFF LZW data is truncated.');
+  return output;
+}
+
+/**
+ * @param {Uint8Array} input Deflate stream.
+ * @param {number} expected Expected decoded bytes.
+ * @returns {Promise<Uint8Array>} Decoded bytes.
+ */
+async function inflateDeflate(input, expected) {
+  if (typeof DecompressionStream !== 'function') {
+    throw new Error('This browser cannot decode Deflate-compressed TIFF files.');
+  }
+  let lastError = null;
+  for (const format of ['deflate', 'deflate-raw']) {
+    try {
+      const stream = new Blob([input.slice()]).stream()
+        .pipeThrough(new DecompressionStream(format));
+      const output = new Uint8Array(await new Response(stream).arrayBuffer());
+      if (output.length >= expected) return output.subarray(0, expected);
+      lastError = new Error('The TIFF Deflate data is truncated.');
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Could not decode the TIFF Deflate data.');
+}
+
+/**
+ * @param {Uint8Array} bytes Complete TIFF bytes.
+ * @param {number} offset Segment offset.
+ * @param {number} count Segment byte count.
+ * @param {number} compression TIFF compression tag.
+ * @param {number} expected Expected decoded bytes.
+ * @returns {Promise<Uint8Array>} Decompressed segment.
+ */
+async function decompressSegment(bytes, offset, count, compression, expected) {
+  if (offset < 0 || count < 0 || offset > bytes.length || count > bytes.length - offset) {
+    throw new Error('The TIFF image data is truncated.');
+  }
+  const input = bytes.subarray(offset, offset + count);
+  if (compression === 1) {
+    if (input.length < expected) throw new Error('The TIFF image data is truncated.');
+    return input.slice(0, expected);
+  }
+  if (compression === 5) return decodeLzw(input, expected);
+  if (compression === 8 || compression === 32946) {
+    return inflateDeflate(input, expected);
+  }
+  if (compression === 32773) return decodePackBits(input, expected);
+  throw new Error(`Unsupported TIFF compression: ${compression}.`);
+}
+
+/**
+ * @param {Map<number, number[]>} tags TIFF tags.
+ * @param {number} bits Bits per palette index.
+ * @returns {{ count: number, red: Uint8Array, green: Uint8Array, blue: Uint8Array } | null} Palette.
+ */
+function buildPalette(tags, bits) {
+  if (bits > 8) throw new Error(`Unsupported TIFF palette depth: ${bits}.`);
+  const entries = 1 << bits;
+  const colorMap = tags.get(320);
+  if (colorMap === undefined || colorMap.length < entries * 3) {
+    throw new Error('The TIFF palette is missing or truncated.');
+  }
+  const palette = {
+    count: entries,
+    red: new Uint8Array(entries),
+    green: new Uint8Array(entries),
+    blue: new Uint8Array(entries),
+  };
+  for (let index = 0; index < entries; index += 1) {
+    palette.red[index] = colorMap[index] >> 8;
+    palette.green[index] = colorMap[index + entries] >> 8;
+    palette.blue[index] = colorMap[index + entries * 2] >> 8;
+  }
+  return palette;
+}
+
+/**
+ * @param {Uint8Array} output RGBA output.
+ * @param {number} target Output offset.
+ * @param {Uint8Array} values Normalized samples.
+ * @param {number} samples Total samples per pixel.
+ * @param {number} photometric Photometric interpretation.
+ * @param {{ count: number, red: Uint8Array, green: Uint8Array, blue: Uint8Array } | null} palette Palette.
+ * @param {boolean} associatedAlpha Whether the alpha sample is associated.
+ * @returns {void}
+ */
+function writePixel(output, target, values, samples, photometric, palette, associatedAlpha) {
+  let red;
+  let green;
+  let blue;
+  let alpha = 255;
+  if (photometric === 0 || photometric === 1 || photometric === 4) {
+    let gray = values[0];
+    if (photometric === 0) gray = 255 - gray;
+    red = gray;
+    green = gray;
+    blue = gray;
+    if (samples >= 2) alpha = values[1];
+  } else if (photometric === 2) {
+    red = values[0];
+    green = values[1];
+    blue = values[2];
+    if (samples >= 4) alpha = values[3];
+  } else if (photometric === 3 && palette !== null) {
+    const index = values[0];
+    if (index < palette.count) {
+      red = palette.red[index];
+      green = palette.green[index];
+      blue = palette.blue[index];
+    } else {
+      red = 0;
+      green = 0;
+      blue = 0;
+    }
+    if (samples >= 2) alpha = values[1];
+  } else if (photometric === 5) {
+    const cyan = values[0];
+    const magenta = values[1];
+    const yellow = values[2];
+    const black = values[3];
+    red = Math.round(((255 - cyan) * (255 - black)) / 255);
+    green = Math.round(((255 - magenta) * (255 - black)) / 255);
+    blue = Math.round(((255 - yellow) * (255 - black)) / 255);
+    if (samples >= 5) alpha = values[4];
+  } else {
+    red = values[0] ?? 0;
+    green = values[1] ?? 0;
+    blue = values[2] ?? 0;
+  }
+  if (associatedAlpha && alpha < 255) {
+    if (alpha === 0) {
+      red = 0;
+      green = 0;
+      blue = 0;
+    } else {
+      red = Math.min(255, Math.round((red * 255) / alpha));
+      green = Math.min(255, Math.round((green * 255) / alpha));
+      blue = Math.min(255, Math.round((blue * 255) / alpha));
+    }
+  }
+  output[target] = red;
+  output[target + 1] = green;
+  output[target + 2] = blue;
+  output[target + 3] = alpha;
+}
+
+/**
+ * Apply the TIFF orientation tag to RGBA pixels.
+ *
+ * @param {Uint8Array} data RGBA pixels.
+ * @param {number} width Source width.
+ * @param {number} height Source height.
+ * @param {number} orientation TIFF orientation tag.
+ * @returns {{ data: Uint8Array, width: number, height: number }} Oriented pixels.
+ */
+function orientPixels(data, width, height, orientation) {
+  if (orientation <= 1 || orientation > 8) return { data, width, height };
+  const swap = orientation >= 5;
+  const outputWidth = swap ? height : width;
+  const outputHeight = swap ? width : height;
+  const output = new Uint8Array(outputWidth * outputHeight * 4);
+  for (let y = 0; y < outputHeight; y += 1) {
+    for (let x = 0; x < outputWidth; x += 1) {
+      let sourceX;
+      let sourceY;
+      switch (orientation) {
+        case 2: sourceX = width - 1 - x; sourceY = y; break;
+        case 3: sourceX = width - 1 - x; sourceY = height - 1 - y; break;
+        case 4: sourceX = x; sourceY = height - 1 - y; break;
+        case 5: sourceX = y; sourceY = x; break;
+        case 6: sourceX = y; sourceY = height - 1 - x; break;
+        case 7: sourceX = width - 1 - y; sourceY = height - 1 - x; break;
+        case 8: sourceX = width - 1 - y; sourceY = x; break;
+        default: sourceX = x; sourceY = y; break;
+      }
+      const source = (sourceY * width + sourceX) * 4;
+      const target = (y * outputWidth + x) * 4;
+      output[target] = data[source];
+      output[target + 1] = data[source + 1];
+      output[target + 2] = data[source + 2];
+      output[target + 3] = data[source + 3];
+    }
+  }
+  return { data: output, width: outputWidth, height: outputHeight };
+}
+
+/**
+ * Decode a baseline TIFF image into an eight-bit RGBA DataTexture.
+ *
+ * @param {ArrayBuffer | Uint8Array} buffer Complete TIFF bytes.
+ * @returns {Promise<DataTexture>} Decoded texture.
+ */
+export async function decodeTiff(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const metadata = readTiffTags(bytes);
+  const { tags, littleEndian } = metadata;
+  const width = metadata.width;
+  const height = metadata.height;
+  if (!(width > 0) || !(height > 0)) {
+    throw new Error('The TIFF image has no dimensions.');
+  }
+
+  const compression = tags.get(259)?.[0] ?? 1;
+  const bitsValues = tags.get(258) ?? [1];
+  const bits = bitsValues[0];
+  if (![1, 2, 4, 8, 16, 32].includes(bits)) {
+    throw new Error(`Unsupported TIFF bits per sample: ${bits}.`);
+  }
+  for (const value of bitsValues) {
+    if (value !== bits) throw new Error('Unsupported TIFF with varying bits per sample.');
+  }
+  const sampleFormats = tags.get(339);
+  if (sampleFormats !== undefined && sampleFormats.some((value) => value !== 1)) {
+    throw new Error('Only unsigned integer TIFF samples are supported.');
+  }
+
+  const rawPhotometric = tags.get(262)?.[0];
+  const samples = tags.get(277)?.[0]
+    ?? (rawPhotometric === 2 ? 3 : rawPhotometric === 5 ? 4
+      : bitsValues.length > 1 ? bitsValues.length : 1);
+  const photometric = rawPhotometric ?? (samples >= 3 ? 2 : 1);
+  const extraSamples = tags.get(338) ?? [];
+  const baseSamples = photometric === 2 ? 3 : photometric === 5 ? 4 : 1;
+  if (samples < baseSamples) throw new Error('The TIFF image has too few samples.');
+  if (![0, 1, 2, 3, 4, 5].includes(photometric)) {
+    throw new Error(`Unsupported TIFF photometric interpretation: ${photometric}.`);
+  }
+  const palette = photometric === 3 ? buildPalette(tags, bits) : null;
+  const neededSamples = Math.min(samples, baseSamples + 1);
+  const associatedAlpha = samples > baseSamples && extraSamples[0] === 1;
+  const predictor = tags.get(317)?.[0] ?? 1;
+  const planar = tags.get(284)?.[0] ?? 1;
+  const fillOrder = tags.get(266)?.[0] ?? 1;
+  const orientation = tags.get(274)?.[0] ?? 1;
+  if (planar !== 1 && planar !== 2) {
+    throw new Error(`Unsupported TIFF planar configuration: ${planar}.`);
+  }
+  if (fillOrder !== 1 && fillOrder !== 2) {
+    throw new Error(`Unsupported TIFF fill order: ${fillOrder}.`);
+  }
+
+  const tiled = tags.has(324);
+  let segmentsPerImage;
+  let across = 0;
+  let tileWidth = 0;
+  let tileLength = 0;
+  let offsets;
+  let byteCounts;
+  if (tiled) {
+    tileWidth = tags.get(322)?.[0] ?? 0;
+    tileLength = tags.get(323)?.[0] ?? 0;
+    if (!(tileWidth > 0) || !(tileLength > 0)) {
+      throw new Error('The TIFF tile dimensions are invalid.');
+    }
+    across = Math.ceil(width / tileWidth);
+    segmentsPerImage = across * Math.ceil(height / tileLength);
+    offsets = tags.get(324);
+    byteCounts = tags.get(325);
+  } else {
+    const rowsPerStrip = Math.max(1, tags.get(278)?.[0] ?? height);
+    segmentsPerImage = Math.ceil(height / rowsPerStrip);
+    offsets = tags.get(273);
+    byteCounts = tags.get(279);
+    if (offsets === undefined) throw new Error('The TIFF strip offsets are missing.');
+    if (byteCounts === undefined && compression === 1) {
+      byteCounts = [];
+      const planes = planar === 2 ? neededSamples : 1;
+      for (let plane = 0; plane < planes; plane += 1) {
+        for (let segment = 0; segment < segmentsPerImage; segment += 1) {
+          const rows = Math.min(rowsPerStrip, height - segment * rowsPerStrip);
+          const segmentSamples = planar === 2 ? 1 : samples;
+          byteCounts.push(Math.ceil((width * segmentSamples * bits) / 8) * rows);
+        }
+      }
+    }
+  }
+  const planesToDecode = planar === 2 ? neededSamples : 1;
+  const requiredSegments = segmentsPerImage * planesToDecode;
+  if (tiled && byteCounts === undefined && compression === 1) {
+    byteCounts = [];
+    for (let plane = 0; plane < planesToDecode; plane += 1) {
+      for (let segment = 0; segment < segmentsPerImage; segment += 1) {
+        const segmentSamples = planar === 2 ? 1 : samples;
+        byteCounts.push(Math.ceil((tileWidth * segmentSamples * bits) / 8) * tileLength);
+      }
+    }
+  }
+  if (offsets === undefined) throw new Error('The TIFF tile offsets are missing.');
+  if (byteCounts === undefined) throw new Error('The TIFF segment byte counts are missing.');
+  if (offsets.length < requiredSegments || byteCounts.length < requiredSegments) {
+    throw new Error('The TIFF segment tables are incomplete.');
+  }
+
+  const rowsPerStrip = Math.max(1, tags.get(278)?.[0] ?? height);
+  const segmentGeometry = (segment) => {
+    if (tiled) {
+      return {
+        x: (segment % across) * tileWidth,
+        y: Math.floor(segment / across) * tileLength,
+        width: tileWidth,
+        height: tileLength,
+      };
+    }
+    const y = segment * rowsPerStrip;
+    return {
+      x: 0,
+      y,
+      width,
+      height: Math.min(rowsPerStrip, height - y),
+    };
+  };
+
+  const preparedSegment = async (offset, count, expected, segmentSamples, rows) => {
+    const data = await decompressSegment(bytes, offset, count, compression, expected);
+    if (fillOrder === 2) reverseBits(data);
+    applyPredictor(data, rows, expected / rows, segmentSamples, bits, littleEndian, predictor);
+    return data;
+  };
+
+  let pixels;
+  if (planar === 1) {
+    pixels = new Uint8Array(width * height * 4);
+    const values = new Uint8Array(neededSamples);
+    for (let segment = 0; segment < segmentsPerImage; segment += 1) {
+      const geometry = segmentGeometry(segment);
+      const bytesPerRow = Math.ceil((geometry.width * samples * bits) / 8);
+      const data = await preparedSegment(
+        offsets[segment],
+        byteCounts[segment],
+        bytesPerRow * geometry.height,
+        samples,
+        geometry.height,
+      );
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      for (let row = 0; row < geometry.height; row += 1) {
+        const y = geometry.y + row;
+        if (y >= height) break;
+        const rowOffset = row * bytesPerRow;
+        const limit = Math.min(geometry.width, width - geometry.x);
+        for (let column = 0; column < limit; column += 1) {
+          for (let sample = 0; sample < neededSamples; sample += 1) {
+            const raw = readSample(
+              data,
+              view,
+              rowOffset,
+              column * samples + sample,
+              bits,
+              littleEndian,
+            );
+            values[sample] = palette !== null && sample === 0 ? raw : toByte(raw, bits);
+          }
+          writePixel(
+            pixels,
+            (y * width + geometry.x + column) * 4,
+            values,
+            samples,
+            photometric,
+            palette,
+            associatedAlpha,
+          );
+        }
+      }
+    }
+  } else {
+    const planes = Array.from(
+      { length: neededSamples },
+      () => new Uint8Array(width * height),
+    );
+    for (let plane = 0; plane < neededSamples; plane += 1) {
+      const target = planes[plane];
+      for (let segment = 0; segment < segmentsPerImage; segment += 1) {
+        const geometry = segmentGeometry(segment);
+        const offsetIndex = plane * segmentsPerImage + segment;
+        const bytesPerRow = Math.ceil((geometry.width * bits) / 8);
+        const data = await preparedSegment(
+          offsets[offsetIndex],
+          byteCounts[offsetIndex],
+          bytesPerRow * geometry.height,
+          1,
+          geometry.height,
+        );
+        const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        for (let row = 0; row < geometry.height; row += 1) {
+          const y = geometry.y + row;
+          if (y >= height) break;
+          const rowOffset = row * bytesPerRow;
+          const limit = Math.min(geometry.width, width - geometry.x);
+          for (let column = 0; column < limit; column += 1) {
+            const raw = readSample(data, view, rowOffset, column, bits, littleEndian);
+            target[y * width + geometry.x + column] = palette !== null && plane === 0
+              ? raw
+              : toByte(raw, bits);
+          }
+        }
+      }
+    }
+    pixels = new Uint8Array(width * height * 4);
+    const values = new Uint8Array(neededSamples);
+    for (let index = 0; index < width * height; index += 1) {
+      for (let sample = 0; sample < neededSamples; sample += 1) {
+        values[sample] = planes[sample][index];
+      }
+      writePixel(
+        pixels,
+        index * 4,
+        values,
+        samples,
+        photometric,
+        palette,
+        associatedAlpha,
+      );
+    }
+  }
+
+  const oriented = orientPixels(pixels, width, height, orientation);
+  const texture = new DataTexture(
+    oriented.data,
+    oriented.width,
+    oriented.height,
+    RGBAFormat,
+    UnsignedByteType,
+  );
+  texture.colorSpace = NoColorSpace;
+  texture.flipY = true;
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
+}

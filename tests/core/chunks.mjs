@@ -39,6 +39,7 @@ const textureLoaders = {
   'tex-dds': { chunk: 'textures.dds', export: 'decodeDds' },
   'tex-exr': { chunk: 'textures.exr', export: 'decodeExr' },
   'tex-hdr': { chunk: 'textures.hdr', export: 'decodeHdr' },
+  'tex-tiff': { chunk: 'textures.tiff', export: 'decodeTiff' },
 };
 const loaded = {};
 const textures = {};

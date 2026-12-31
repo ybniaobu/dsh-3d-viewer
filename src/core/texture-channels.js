@@ -9,6 +9,7 @@
  * @typedef {{ r: boolean, g: boolean, b: boolean, a: boolean }} TextureChannelAvailability
  */
 import { toBytes } from './bytes.js';
+import { readTiffTags } from './tiff-info.js';
 
 /** All channels are usable; also the fallback for unrecognized headers. */
 export const ALL_TEXTURE_CHANNELS = Object.freeze({
@@ -311,6 +312,34 @@ function exrChannels(bytes) {
 }
 
 /**
+ * @param {Uint8Array} bytes TIFF bytes.
+ * @returns {TextureChannelAvailability} Channel availability.
+ */
+function tiffChannels(bytes) {
+  let tags;
+  try {
+    ({ tags } = readTiffTags(bytes));
+  } catch {
+    return ALL_TEXTURE_CHANNELS;
+  }
+  const rawPhotometric = tags.get(262)?.[0];
+  const bitsLength = tags.get(258)?.length ?? 1;
+  const samples = tags.get(277)?.[0]
+    ?? (rawPhotometric === 2 ? 3 : rawPhotometric === 5 ? 4
+      : bitsLength > 1 ? bitsLength : 1);
+  const photometric = rawPhotometric ?? (samples >= 3 ? 2 : 1);
+  if (photometric === 0 || photometric === 1 || photometric === 4) {
+    return samples >= 2 ? GRAY_ALPHA : RED;
+  }
+  if (photometric === 2 || photometric === 5) {
+    const alpha = photometric === 2 ? 4 : 5;
+    return samples >= alpha ? ALL_TEXTURE_CHANNELS : RGB;
+  }
+  if (photometric === 3) return samples >= 2 ? ALL_TEXTURE_CHANNELS : RGB;
+  return ALL_TEXTURE_CHANNELS;
+}
+
+/**
  * Return the source channels available for a texture format.
  *
  * @param {string} format Texture format id.
@@ -333,6 +362,7 @@ export function textureChannels(format, data) {
     case 'bmp': return bmpChannels(bytes);
     case 'exr': return exrChannels(bytes);
     case 'hdr': return RGB;
+    case 'tiff': return tiffChannels(bytes);
     default: return ALL_TEXTURE_CHANNELS;
   }
 }

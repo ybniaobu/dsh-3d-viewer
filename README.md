@@ -7,7 +7,7 @@ English | [中文](https://github.com/ybniaobu/dsh-3d-viewer/blob/main/README.zh
 
 [![GitHub](https://img.shields.io/badge/GitHub-ybniaobu-181717?logo=github&logoColor=white&style=flat-square)](https://github.com/ybniaobu/dsh-3d-viewer) [![npm](https://img.shields.io/badge/npm-dsh--3d--viewer-CB3837?logo=npm&logoColor=white&style=flat-square)](https://www.npmjs.com/package/dsh-3d-viewer?activeTab=readme)
 
-Preview 3D models and textures from the session workspace in DSH's right sidebar. Orbit, zoom, switch camera views, materials and environments, and play embedded animations. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, WebP, BMP, TGA, DDS, EXR, and HDR textures.
+Preview 3D models and textures from the session workspace in DSH's right sidebar. Orbit, zoom, switch camera views, materials and environments, and play embedded animations. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, WebP, BMP, TGA, DDS, EXR, HDR, and TIFF textures.
 
 ![3D Viewer preview](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
@@ -84,10 +84,12 @@ Large files and the first environment switch may take a few seconds. If no previ
 | **DDS** | BC1–BC5/BC7 as 8-bit RGBA; BC6H as half-float HDR; uncompressed RGB/RGBA | Direct pixels for LDR; HDR tone-mapped to SDR |
 | **EXR** | 16-bit half or 32-bit float, 1–4 channels | Tone-mapped to SDR |
 | **HDR** | Radiance RGBE, 16-bit half by default | Tone-mapped to SDR |
+| **TIFF** | Baseline 1–32-bit unsigned samples as 8-bit RGBA; grayscale, RGB/RGBA, palette, or CMYK | Direct pixels, alpha preserved |
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
 - DDS supports BC1–BC5 (DXT1/DXT3/DXT5, ATI1/ATI2), BC6H HDR (UF16/SF16), BC7, and uncompressed RGB/RGBA; BC4 is expanded to grayscale and BC5 reconstructs the normal-map blue channel. BC6H has no alpha channel. Cubemaps and signed BC4/BC5 variants are not supported.
+- TIFF supports little- and big-endian baseline files with strips or tiles, chunky or planar samples, 1/2/4/8/16/32-bit unsigned integers, grayscale (with optional alpha), RGB/RGBA, palette, and CMYK, uncompressed, LZW, Deflate, or PackBits compression, predictor 2, and orientations 1–8. BigTIFF, JPEG/CCITT compression, and floating-point or signed samples are not supported.
 
 ## Development
 

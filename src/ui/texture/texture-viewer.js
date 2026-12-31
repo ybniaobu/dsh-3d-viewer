@@ -74,7 +74,7 @@ function loadingState() {
  * Standalone TGA/EXR/HDR preview body.
  *
  * @param {{
- *   format: 'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp',
+ *   format: 'tga' | 'dds' | 'exr' | 'hdr' | 'tiff' | 'png' | 'jpeg' | 'webp' | 'bmp',
  *   content?: { kind?: string, data?: Uint8Array | ArrayBuffer | string },
  *   renderer?: { revision?: number, loaded?: (version?: unknown) => void, failed?: () => void },
  *   loadBytes?: (address: string, signal: AbortSignal) => Promise<object>,
@@ -739,7 +739,7 @@ function TextureViewer(props) {
 /**
  * Build a texture preview bound to one format.
  *
- * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
+ * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'tiff' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @returns {(props: object) => unknown} Slot body component.
  */
 function createTextureViewer(format) {
@@ -761,6 +761,9 @@ const ExrViewer = createTextureViewer('exr');
 /** HDR document body. */
 const HdrViewer = createTextureViewer('hdr');
 
+/** TIFF document body. */
+const TiffViewer = createTextureViewer('tiff');
+
 /** PNG document body. */
 const PngViewer = createTextureViewer('png');
 
@@ -779,6 +782,7 @@ export const TEXTURE_VIEWER_COMPONENTS = Object.freeze({
   dds: DdsViewer,
   exr: ExrViewer,
   hdr: HdrViewer,
+  tiff: TiffViewer,
   png: PngViewer,
   jpeg: JpegViewer,
   webp: WebpViewer,

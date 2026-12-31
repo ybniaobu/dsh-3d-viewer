@@ -1,5 +1,6 @@
 import { toBytes } from './bytes.js';
 import { assertTextureDimensions } from './limits.js';
+import { readTiffTags } from './tiff-info.js';
 
 // Radiance headers are typically tens to a few hundred bytes. A bounded scan
 // leaves room for unusually large metadata while preventing a header from
@@ -253,6 +254,21 @@ function ddsDimensions(bytes) {
 }
 
 /**
+ * Read TIFF dimensions from the first IFD.
+ *
+ * @param {Uint8Array} bytes TIFF bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function tiffDimensions(bytes) {
+  try {
+    const { width, height } = readTiffTags(bytes);
+    return width > 0 && height > 0 ? { width, height } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Read Radiance HDR dimensions from its resolution line.
  *
  * @param {Uint8Array} bytes HDR bytes.
@@ -330,7 +346,7 @@ function exrDimensions(bytes) {
 /**
  * Read dimensions from a known texture header when possible.
  *
- * @param {'tga' | 'dds' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'dds' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr' | 'tiff'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */
@@ -345,6 +361,7 @@ export function readTextureHeaderDimensions(format, data) {
     case 'bmp': return bmpDimensions(bytes);
     case 'exr': return exrDimensions(bytes);
     case 'hdr': return hdrDimensions(bytes);
+    case 'tiff': return tiffDimensions(bytes);
     default: return null;
   }
 }
@@ -352,7 +369,7 @@ export function readTextureHeaderDimensions(format, data) {
 /**
  * Reject an obviously oversized texture before invoking its decoder.
  *
- * @param {'tga' | 'dds' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'dds' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr' | 'tiff'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */

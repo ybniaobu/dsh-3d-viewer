@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { textureChannels } from '../../src/core/texture-channels.js';
 import { makeDds, makeHdrHeader, makeTga } from '../helpers/fixtures.js';
+import { makeTiff } from '../helpers/tiff.js';
 
 const ALL = { r: true, g: true, b: true, a: true };
 const RGB = { r: true, g: true, b: true, a: false };
@@ -323,5 +324,60 @@ assert.deepEqual(
 );
 
 assert.deepEqual(textureChannels('hdr', makeHdrHeader()), RGB, 'Radiance HDR has no alpha');
+
+assert.deepEqual(
+  textureChannels('tiff', makeTiff({
+    width: 1,
+    height: 1,
+    segments: [new Uint8Array(3)],
+  })),
+  RGB,
+  'RGB TIFF has no alpha',
+);
+assert.deepEqual(
+  textureChannels('tiff', makeTiff({
+    width: 1,
+    height: 1,
+    samplesPerPixel: 4,
+    extraSamples: [2],
+    segments: [new Uint8Array(4)],
+  })),
+  ALL,
+  'RGBA TIFF exposes alpha',
+);
+assert.deepEqual(
+  textureChannels('tiff', makeTiff({
+    width: 1,
+    height: 1,
+    samplesPerPixel: 1,
+    photometric: 1,
+    segments: [new Uint8Array(1)],
+  })),
+  RED,
+  'grayscale TIFF has one channel',
+);
+assert.deepEqual(
+  textureChannels('tiff', makeTiff({
+    width: 1,
+    height: 1,
+    samplesPerPixel: 2,
+    photometric: 1,
+    extraSamples: [2],
+    segments: [new Uint8Array(2)],
+  })),
+  GRAY_ALPHA,
+  'grayscale TIFF with an extra sample exposes alpha',
+);
+assert.deepEqual(
+  textureChannels('tiff', makeTiff({
+    width: 1,
+    height: 1,
+    photometric: 5,
+    samplesPerPixel: 4,
+    segments: [new Uint8Array(4)],
+  })),
+  RGB,
+  'CMYK TIFF is previewed as RGB',
+);
 
 console.log('Texture channel availability verified across all supported formats.');

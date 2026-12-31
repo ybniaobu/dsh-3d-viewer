@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "3D 查看器",
-    "description": "在 DSH 右侧边栏预览会话工作区中的 3D 模型和纹理。支持 FBX、OBJ、glTF/GLB、DAE、STL 模型，以及 PNG、JPEG、WebP、BMP、TGA、DDS、EXR、HDR 纹理。"
+    "description": "在 DSH 右侧边栏预览会话工作区中的 3D 模型和纹理。支持 FBX、OBJ、glTF/GLB、DAE、STL 模型，以及 PNG、JPEG、WebP、BMP、TGA、DDS、EXR、HDR、TIFF 纹理。"
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -13,6 +13,7 @@
     "ddsRendererTitle": "DDS 纹理",
     "exrRendererTitle": "EXR 纹理",
     "hdrRendererTitle": "HDR 纹理",
+    "tiffRendererTitle": "TIFF 纹理",
     "pngRendererTitle": "PNG 纹理",
     "jpegRendererTitle": "JPEG 纹理",
     "webpRendererTitle": "WebP 纹理",
@@ -27,6 +28,7 @@
     "ddsBadge": "DDS",
     "exrBadge": "EXR",
     "hdrBadge": "HDR",
+    "tiffBadge": "TIFF",
     "pngBadge": "PNG",
     "jpegBadge": "JPEG",
     "webpBadge": "WebP",

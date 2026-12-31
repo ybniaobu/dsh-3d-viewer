@@ -42,7 +42,7 @@ assert.ok(
   pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-settings'),
   'the settings page depends on the Client settings service',
 );
-for (const keyword of ['fbx', 'obj', 'gltf', 'glb', 'draco', 'meshopt', 'dae', 'stl', 'png', 'jpeg', 'webp', 'bmp', 'tga', 'dds', 'exr', 'hdr']) {
+for (const keyword of ['fbx', 'obj', 'gltf', 'glb', 'draco', 'meshopt', 'dae', 'stl', 'png', 'jpeg', 'webp', 'bmp', 'tga', 'dds', 'exr', 'hdr', 'tif', 'tiff']) {
   assert.ok(pkg.keywords.includes(keyword), `keyword "${keyword}" must describe a supported format`);
 }
 

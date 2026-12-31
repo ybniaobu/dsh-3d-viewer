@@ -5,6 +5,7 @@ import {
 } from '../../src/core/texture-header.js';
 import { MAX_TEXTURE_DIMENSION } from '../../src/core/limits.js';
 import { makeDds } from '../helpers/fixtures.js';
+import { makeTiff } from '../helpers/tiff.js';
 
 function tga(width, height) {
   const bytes = new Uint8Array(18);
@@ -160,6 +161,23 @@ assert.deepEqual(
 assert.deepEqual(readTextureHeaderDimensions('bmp', bmpCore(1024, 512)), { width: 1024, height: 512 });
 assert.equal(readTextureHeaderDimensions('bmp', new Uint8Array(54)), null, 'invalid BMP headers must be ignored');
 assert.deepEqual(readTextureHeaderDimensions('dds', makeDds()), { width: 4, height: 4 });
+assert.deepEqual(
+  readTextureHeaderDimensions('tiff', makeTiff({
+    width: 1024,
+    height: 512,
+    segments: [new Uint8Array()],
+  })),
+  { width: 1024, height: 512 },
+);
+assert.deepEqual(
+  readTextureHeaderDimensions('tiff', makeTiff({
+    width: 1024,
+    height: 512,
+    littleEndian: false,
+    segments: [new Uint8Array()],
+  })),
+  { width: 1024, height: 512 },
+);
 assert.equal(readTextureHeaderDimensions('dds', new Uint8Array(128)), null, 'invalid DDS headers must be ignored');
 assert.deepEqual(readTextureHeaderDimensions('hdr', hdr(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('exr', exr(1024, 512)), { width: 1024, height: 512 });
@@ -191,6 +209,15 @@ assert.throws(
   () => assertTextureHeaderDimensions('dds', makeDds({ width: MAX_TEXTURE_DIMENSION + 1, height: 1 })),
   /edge limit/,
   'DDS dimensions must be checked before decoding',
+);
+assert.throws(
+  () => assertTextureHeaderDimensions('tiff', makeTiff({
+    width: MAX_TEXTURE_DIMENSION + 1,
+    height: 1,
+    segments: [new Uint8Array()],
+  })),
+  /edge limit/,
+  'TIFF dimensions must be checked before decoding',
 );
 assert.throws(
   () => assertTextureHeaderDimensions('hdr', hdrWithComment()),

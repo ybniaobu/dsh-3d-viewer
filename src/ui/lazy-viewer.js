@@ -67,7 +67,7 @@ export function createLazyModelViewer(format) {
 /**
  * Build a texture preview body that loads its implementation on first use.
  *
- * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
+ * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'tiff' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @returns {(props: object) => unknown} Slot body component.
  */
 export function createLazyTextureViewer(format) {

@@ -50,6 +50,8 @@ const MIME_TYPES = new Map([
   ['dds', 'image/vnd-ms.dds'],
   ['exr', 'image/x-exr'],
   ['hdr', 'image/vnd.radiance'],
+  ['tif', 'image/tiff'],
+  ['tiff', 'image/tiff'],
 ]);
 
 const UTF8 = new TextDecoder('utf-8');

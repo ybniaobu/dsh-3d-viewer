@@ -174,6 +174,7 @@ const CHUNK_ENTRIES = Object.freeze({
   'textures.dds': 'src/loaders/chunks/tex-dds.js',
   'textures.exr': 'src/loaders/chunks/tex-exr.js',
   'textures.hdr': 'src/loaders/chunks/tex-hdr.js',
+  'textures.tiff': 'src/loaders/chunks/tex-tiff.js',
 });
 const CHUNK_DEFINES = Object.freeze({
   'decoders.draco': {
@@ -263,6 +264,7 @@ const SIZE_BUDGETS = Object.freeze({
   'client.textures.hdr.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.textures.tga.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.textures.dds.js': { raw: 24 * 1024, gzip: 8 * 1024 },
+  'client.textures.tiff.js': { raw: 32 * 1024, gzip: 11 * 1024 },
 });
 const TOTAL_SIZE_BUDGET = Object.freeze({
   raw: Math.round(1.65 * 1024 * 1024),
