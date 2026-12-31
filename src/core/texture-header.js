@@ -238,6 +238,21 @@ function bmpDimensions(bytes) {
 }
 
 /**
+ * Read DDS dimensions from its fixed header.
+ *
+ * @param {Uint8Array} bytes DDS bytes.
+ * @returns {{ width: number, height: number } | null} Dimensions.
+ */
+function ddsDimensions(bytes) {
+  if (bytes.length < 128 || !matchesAscii(bytes, 0, 'DDS ') || u32le(bytes, 4) < 124) {
+    return null;
+  }
+  const width = u32le(bytes, 16);
+  const height = u32le(bytes, 12);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/**
  * Read Radiance HDR dimensions from its resolution line.
  *
  * @param {Uint8Array} bytes HDR bytes.
@@ -315,7 +330,7 @@ function exrDimensions(bytes) {
 /**
  * Read dimensions from a known texture header when possible.
  *
- * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'dds' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */
@@ -323,6 +338,7 @@ export function readTextureHeaderDimensions(format, data) {
   const bytes = toBytes(data);
   switch (format) {
     case 'tga': return tgaDimensions(bytes);
+    case 'dds': return ddsDimensions(bytes);
     case 'png': return pngDimensions(bytes);
     case 'jpeg': return jpegDimensions(bytes);
     case 'webp': return webpDimensions(bytes);
@@ -336,7 +352,7 @@ export function readTextureHeaderDimensions(format, data) {
 /**
  * Reject an obviously oversized texture before invoking its decoder.
  *
- * @param {'tga' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'dds' | 'png' | 'jpeg' | 'webp' | 'bmp' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
  * @returns {{ width: number, height: number } | null} Parsed dimensions.
  */

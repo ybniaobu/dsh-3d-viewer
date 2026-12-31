@@ -7,7 +7,7 @@ English | [中文](https://github.com/ybniaobu/dsh-3d-viewer/blob/main/README.zh
 
 [![GitHub](https://img.shields.io/badge/GitHub-ybniaobu-181717?logo=github&logoColor=white&style=flat-square)](https://github.com/ybniaobu/dsh-3d-viewer) [![npm](https://img.shields.io/badge/npm-dsh--3d--viewer-CB3837?logo=npm&logoColor=white&style=flat-square)](https://www.npmjs.com/package/dsh-3d-viewer?activeTab=readme)
 
-Preview 3D models and textures from the session workspace in DSH's right sidebar. Orbit, zoom, switch camera views, materials and environments, and play embedded animations. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, WebP, BMP, TGA, EXR, and HDR textures.
+Preview 3D models and textures from the session workspace in DSH's right sidebar. Orbit, zoom, switch camera views, materials and environments, and play embedded animations. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, WebP, BMP, TGA, DDS, EXR, and HDR textures.
 
 ![3D Viewer preview](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
@@ -81,11 +81,13 @@ Large files and the first environment switch may take a few seconds. If no previ
 | **WebP** | 8-bit RGBA | Direct pixels, alpha preserved |
 | **BMP** | 8-bit RGBA | Direct pixels, alpha preserved |
 | **TGA** | 8-bit RGBA | Direct pixels, alpha preserved |
+| **DDS** | 8-bit RGBA from DXT1/DXT3/DXT5 or uncompressed RGB/RGBA | Direct pixels, alpha preserved |
 | **EXR** | 16-bit half or 32-bit float, 1–4 channels | Tone-mapped to SDR |
 | **HDR** | Radiance RGBE, 16-bit half by default | Tone-mapped to SDR |
 
 - EXR and HDR use exposure 1 and Reinhard tone mapping before sRGB output.
 - EXR and HDR previews use a WebGL2 tone-mapping pass when available, with a half-float CPU fallback.
+- DDS supports DXT1/DXT3/DXT5 (BC1/BC2/BC3) and uncompressed RGB/RGBA; cubemaps and other compressed variants are not supported.
 
 ## Development
 

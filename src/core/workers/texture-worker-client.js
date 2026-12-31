@@ -387,9 +387,9 @@ function textureFromPayload(format, payload) {
  * round-robin; each worker serializes its own queue. The fallback is called only
  * when workers are unavailable, not for a decoder error or cancellation.
  *
- * @param {'tga' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'dds' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete image bytes.
- * @param {(format: 'tga' | 'exr' | 'hdr', data: Uint8Array | ArrayBuffer) => Promise<import('three').Texture>} fallback Main-thread decoder.
+ * @param {(format: 'tga' | 'dds' | 'exr' | 'hdr', data: Uint8Array | ArrayBuffer) => Promise<import('three').Texture>} fallback Main-thread decoder.
  * @param {{ signal?: AbortSignal, transfer?: boolean }} [options] Cancellation and ownership.
  * @returns {Promise<import('three').Texture>} Decoded texture.
  */

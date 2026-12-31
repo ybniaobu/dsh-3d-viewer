@@ -6,7 +6,7 @@ import { disposeObject } from '../../src/core/model.js';
 import * as THREE_BRIDGE from '../../src/loaders/three-bridge.js';
 import { createWorkspaceAssetLoader } from '../../src/loaders/workspace/assets.js';
 import { textureImageData } from '../../src/ui/texture/texture-canvas.js';
-import { makeTga } from '../helpers/fixtures.js';
+import { makeDds, makeTga } from '../helpers/fixtures.js';
 
 globalThis.__DSH3DV_THREE__ = { ...THREE_BRIDGE, __esModule: true };
 // ColladaLoader triangulates n-gons through this constructor; it must be in the
@@ -36,6 +36,7 @@ const loaders = {
 };
 const textureLoaders = {
   'tex-tga': { chunk: 'textures.tga', export: 'decodeTga' },
+  'tex-dds': { chunk: 'textures.dds', export: 'decodeDds' },
   'tex-exr': { chunk: 'textures.exr', export: 'decodeExr' },
   'tex-hdr': { chunk: 'textures.hdr', export: 'decodeHdr' },
 };
@@ -131,6 +132,16 @@ assert.equal(tgaPreview.width, 2);
 assert.equal(tgaPreview.height, 2);
 assert.equal(tgaPreview.data.length, 16);
 tgaTexture.dispose();
+
+const dds = makeDds({
+  fourCC: 'DXT1',
+  data: new Uint8Array([0x00, 0xf8, 0xe0, 0x07, 0, 0, 0, 0]),
+});
+const ddsTexture = textures['tex-dds'].decodeDds(dds);
+assert.equal(ddsTexture.image.width, 4);
+assert.equal(ddsTexture.image.height, 4);
+assert.deepEqual([...ddsTexture.image.data.slice(0, 4)], [255, 0, 0, 255]);
+ddsTexture.dispose();
 
 const bottomUpPreview = textureImageData({
   image: {

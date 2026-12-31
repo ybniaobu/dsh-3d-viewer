@@ -31,7 +31,7 @@ const IMAGE_LOADER = new ImageLoader(new LoadingManager());
 
 const MAX_PREPARE_CONCURRENCY = 4;
 const LOW_PREPARE_CONCURRENCY = 2;
-const SPECIALIZED_TEXTURE_FORMATS = new Set(['tga', 'exr', 'hdr']);
+const SPECIALIZED_TEXTURE_FORMATS = new Set(['tga', 'dds', 'exr', 'hdr']);
 
 /**
  * Share texture source and decoded-byte accounting between loaders that belong
@@ -189,7 +189,7 @@ export class WorkspaceTextureLoader extends Loader {
    *
    * @param {string} url Texture URL.
    * @param {string | null} localPath Normalized workspace path, if local.
-   * @param {'tga' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
+   * @param {'tga' | 'dds' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
    * @returns {Promise<object>} Shared image source.
    */
   enqueuePrepare(url, localPath, localFormat) {
@@ -233,7 +233,7 @@ export class WorkspaceTextureLoader extends Loader {
    *
    * @param {string} url Texture URL.
    * @param {string | null} localPath Normalized workspace path, if local.
-   * @param {'tga' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
+   * @param {'tga' | 'dds' | 'exr' | 'hdr' | null} localFormat Specialized decoder.
    * @returns {Promise<
    *   { kind: 'data', texture: Texture } |
    *   { kind: 'image', image: HTMLImageElement } |

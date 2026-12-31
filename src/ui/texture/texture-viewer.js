@@ -58,7 +58,7 @@ function loadingState() {
  * Standalone TGA/EXR/HDR preview body.
  *
  * @param {{
- *   format: 'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp',
+ *   format: 'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp',
  *   content?: { kind?: string, data?: Uint8Array | ArrayBuffer | string },
  *   renderer?: { revision?: number, loaded?: (version?: unknown) => void, failed?: () => void },
  *   loadBytes?: (address: string, signal: AbortSignal) => Promise<object>,
@@ -665,7 +665,7 @@ function TextureViewer(props) {
 /**
  * Build a texture preview bound to one format.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
+ * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @returns {(props: object) => unknown} Slot body component.
  */
 function createTextureViewer(format) {
@@ -677,6 +677,9 @@ function createTextureViewer(format) {
 
 /** TGA document body. */
 const TgaViewer = createTextureViewer('tga');
+
+/** DDS document body. */
+const DdsViewer = createTextureViewer('dds');
 
 /** EXR document body. */
 const ExrViewer = createTextureViewer('exr');
@@ -699,6 +702,7 @@ const BmpViewer = createTextureViewer('bmp');
 /** Texture slot bodies keyed by the texture format registry id. */
 export const TEXTURE_VIEWER_COMPONENTS = Object.freeze({
   tga: TgaViewer,
+  dds: DdsViewer,
   exr: ExrViewer,
   hdr: HdrViewer,
   png: PngViewer,

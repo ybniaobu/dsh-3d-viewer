@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "3D-просмотрщик",
-    "description": "Просматривайте 3D-модели и текстуры из рабочей области сеанса на правой боковой панели DSH. Поддерживаются модели FBX, OBJ, glTF/GLB, DAE, STL и текстуры PNG, JPEG, WebP, BMP, TGA, EXR, HDR."
+    "description": "Просматривайте 3D-модели и текстуры из рабочей области сеанса на правой боковой панели DSH. Поддерживаются модели FBX, OBJ, glTF/GLB, DAE, STL и текстуры PNG, JPEG, WebP, BMP, TGA, DDS, EXR, HDR."
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -10,6 +10,7 @@
     "stlRendererTitle": "STL 3D",
     "daeRendererTitle": "DAE 3D",
     "tgaRendererTitle": "Текстура TGA",
+    "ddsRendererTitle": "Текстура DDS",
     "exrRendererTitle": "Текстура EXR",
     "hdrRendererTitle": "Текстура HDR",
     "pngRendererTitle": "Текстура PNG",
@@ -23,6 +24,7 @@
     "stlBadge": "STL",
     "daeBadge": "DAE",
     "tgaBadge": "TGA",
+    "ddsBadge": "DDS",
     "exrBadge": "EXR",
     "hdrBadge": "HDR",
     "pngBadge": "PNG",

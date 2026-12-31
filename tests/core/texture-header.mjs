@@ -4,6 +4,7 @@ import {
   readTextureHeaderDimensions,
 } from '../../src/core/texture-header.js';
 import { MAX_TEXTURE_DIMENSION } from '../../src/core/limits.js';
+import { makeDds } from '../helpers/fixtures.js';
 
 function tga(width, height) {
   const bytes = new Uint8Array(18);
@@ -158,6 +159,8 @@ assert.deepEqual(
 );
 assert.deepEqual(readTextureHeaderDimensions('bmp', bmpCore(1024, 512)), { width: 1024, height: 512 });
 assert.equal(readTextureHeaderDimensions('bmp', new Uint8Array(54)), null, 'invalid BMP headers must be ignored');
+assert.deepEqual(readTextureHeaderDimensions('dds', makeDds()), { width: 4, height: 4 });
+assert.equal(readTextureHeaderDimensions('dds', new Uint8Array(128)), null, 'invalid DDS headers must be ignored');
 assert.deepEqual(readTextureHeaderDimensions('hdr', hdr(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('exr', exr(1024, 512)), { width: 1024, height: 512 });
 assert.deepEqual(readTextureHeaderDimensions('hdr', hdrWithComment()), {
@@ -185,6 +188,11 @@ assert.throws(
   'BMP dimensions must be checked before decoding',
 );
 assert.throws(
+  () => assertTextureHeaderDimensions('dds', makeDds({ width: MAX_TEXTURE_DIMENSION + 1, height: 1 })),
+  /edge limit/,
+  'DDS dimensions must be checked before decoding',
+);
+assert.throws(
   () => assertTextureHeaderDimensions('hdr', hdrWithComment()),
   /edge limit/,
   'comments must not spoof a smaller HDR resolution',
@@ -205,6 +213,7 @@ console.log('Texture header limits verified:', {
   png: readTextureHeaderDimensions('png', png(1024, 512)),
   webp: readTextureHeaderDimensions('webp', webpLossy(1024, 512)),
   bmp: readTextureHeaderDimensions('bmp', bmp(1024, 512)),
+  dds: readTextureHeaderDimensions('dds', makeDds()),
   hdr: readTextureHeaderDimensions('hdr', hdr(1024, 512)),
   exr: readTextureHeaderDimensions('exr', exr(1024, 512)),
 });

@@ -173,9 +173,10 @@ assert.deepEqual(moduleExports.inject, [
   'configForms',
 ]);
 assert.equal(registration.configEntryId, 'dsh-3d-viewer');
-assert.equal(registration.definitions.length, 12);
-assert.equal(registration.slots.length, 13);
+assert.equal(registration.definitions.length, 13);
+assert.equal(registration.slots.length, 14);
 assert.deepEqual(registration.injectKeys, [
+  'sidebar.right.tab.document',
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
   'sidebar.right.tab.document',
@@ -190,7 +191,7 @@ assert.deepEqual(registration.injectKeys, [
   'sidebar.right.tab.document',
   'plugins.bundle.config',
 ]);
-assert.equal(registration.effects.length, 28);
+assert.equal(registration.effects.length, 30);
 assert.deepEqual(
   Object.keys(registration.dictionaries.dictionaries),
   SUPPORTED_LOCALES,
@@ -209,6 +210,7 @@ const formatExpectations = [
   ['stl', ['stl'], 'stlRendererTitle'],
   ['dae', ['dae'], 'daeRendererTitle'],
   ['tga', ['tga'], 'tgaRendererTitle'],
+  ['dds', ['dds'], 'ddsRendererTitle'],
   ['exr', ['exr'], 'exrRendererTitle'],
   ['hdr', ['hdr'], 'hdrRendererTitle'],
   ['png', ['png'], 'pngRendererTitle'],

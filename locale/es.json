@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Visor 3D",
-    "description": "Previsualiza modelos 3D y texturas del espacio de trabajo de la sesión en la barra lateral derecha de DSH. Formatos compatibles: FBX, OBJ, glTF/GLB, DAE y STL, además de texturas PNG, JPEG, WebP, BMP, TGA, EXR y HDR."
+    "description": "Previsualiza modelos 3D y texturas del espacio de trabajo de la sesión en la barra lateral derecha de DSH. Formatos compatibles: FBX, OBJ, glTF/GLB, DAE y STL, además de texturas PNG, JPEG, WebP, BMP, TGA, DDS, EXR y HDR."
   },
   "messages": {
     "rendererTitle": "FBX 3D",
@@ -10,6 +10,7 @@
     "stlRendererTitle": "STL 3D",
     "daeRendererTitle": "DAE 3D",
     "tgaRendererTitle": "Textura TGA",
+    "ddsRendererTitle": "Textura DDS",
     "exrRendererTitle": "Textura EXR",
     "hdrRendererTitle": "Textura HDR",
     "pngRendererTitle": "Textura PNG",
@@ -23,6 +24,7 @@
     "stlBadge": "STL",
     "daeBadge": "DAE",
     "tgaBadge": "TGA",
+    "ddsBadge": "DDS",
     "exrBadge": "EXR",
     "hdrBadge": "HDR",
     "pngBadge": "PNG",

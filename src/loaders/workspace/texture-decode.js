@@ -18,13 +18,13 @@ const loadChunk = createChunkLoader();
 /**
  * Decode a specialized texture through its lazy chunk on the main thread.
  *
- * @param {'tga' | 'exr' | 'hdr'} format Texture format.
+ * @param {'tga' | 'dds' | 'exr' | 'hdr'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete bytes.
  * @returns {Promise<Texture>} Decoded texture.
  */
 async function decodeWorkspaceTextureOnMainThread(format, data) {
   const module = await loadChunk(`./client.textures.${format}.js`);
-  const decoders = { tga: 'decodeTga', exr: 'decodeExr', hdr: 'decodeHdr' };
+  const decoders = { tga: 'decodeTga', dds: 'decodeDds', exr: 'decodeExr', hdr: 'decodeHdr' };
   const decode = module[decoders[format]];
   if (typeof decode !== 'function') {
     throw new Error(`The ${format.toUpperCase()} decoder chunk is unavailable.`);
@@ -96,7 +96,7 @@ async function decodeRasterTexture(format, data, options = {}) {
  * Decode a specialized texture. EXR/HDR use the shared worker so large
  * sidecars do not block the model view; TGA and worker fallbacks stay local.
  *
- * @param {'tga' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
+ * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete bytes.
  * @param {{ signal?: AbortSignal, transfer?: boolean }} [options] Cancellation and buffer ownership.
  * @returns {Promise<Texture>} Decoded texture.
