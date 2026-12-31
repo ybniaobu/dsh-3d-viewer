@@ -99,8 +99,8 @@ async function decodeRasterTexture(format, data, options = {}) {
 }
 
 /**
- * Decode a specialized texture. EXR/HDR use the shared worker so large
- * sidecars do not block the model view; TGA and worker fallbacks stay local.
+ * Decode a specialized texture. EXR/HDR/TGA/TIFF use the shared worker so
+ * large textures do not block the model view; other worker fallbacks stay local.
  *
  * @param {'tga' | 'dds' | 'exr' | 'hdr' | 'tiff' | 'png' | 'jpeg' | 'webp' | 'bmp'} format Texture format.
  * @param {Uint8Array | ArrayBuffer} data Complete bytes.

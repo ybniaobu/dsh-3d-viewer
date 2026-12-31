@@ -5,6 +5,7 @@ import {
   textureWorkerCount,
 } from '../../src/core/workers/texture-worker-client.js';
 import { makeHdrHeader } from '../helpers/fixtures.js';
+import { makeTiff } from '../helpers/tiff.js';
 import {
   createDecodeWorkerClass,
   installWorkerEnvironment,
@@ -49,6 +50,17 @@ assert.equal(workers[0].posted + workers[1].posted, 4, 'TGA must also be dispatc
 assert.equal(tga.image.width, 1);
 assert.equal(tga.flipY, true);
 tga.dispose();
+
+const tiff = await decodeTextureInWorker('tiff', makeTiff({
+  width: 1,
+  height: 1,
+  segments: [new Uint8Array(3)],
+}), fallback);
+assert.equal(workers[0].posted + workers[1].posted, 5, 'TIFF must also be dispatched to a worker');
+assert.equal(tiff.image.width, 1);
+assert.equal(tiff.flipY, true);
+assert.equal(tiff.generateMipmaps, true);
+tiff.dispose();
 
 configureTextureWorkerCount(4);
 const fourWorkers = await decodeTextureInWorker('tga', new Uint8Array(18), fallback);

@@ -47,7 +47,7 @@ export function installWorkerEnvironment({
 
 /**
  * Build a Worker stub that acknowledges startup and returns a complete texture
- * payload for EXR, HDR, and TGA requests.
+ * payload for EXR, HDR, TGA, and TIFF requests.
  *
  * @param {Array<object>} workers Collection receiving created workers.
  * @returns {Function} Worker constructor.
@@ -70,19 +70,20 @@ export function createDecodeWorkerClass(workers) {
       this.lastTransfer = transfer;
       queueMicrotask(() => {
         const tga = message.format === 'tga';
+        const ldr = tga || message.format === 'tiff';
         this.onmessage?.({
           data: {
             id: message.id,
             ok: true,
             width: 1,
             height: 1,
-            data: new ArrayBuffer(tga ? 4 : 8),
+            data: new ArrayBuffer(ldr ? 4 : 8),
             format: 1023,
-            type: tga ? 1009 : 1016,
+            type: ldr ? 1009 : 1016,
             colorSpace: '',
-            flipY: tga,
-            generateMipmaps: tga,
-            minFilter: tga ? 1008 : 1006,
+            flipY: ldr || message.format === 'hdr',
+            generateMipmaps: ldr,
+            minFilter: ldr ? 1008 : 1006,
             magFilter: 1006,
             unpackAlignment: 1,
           },

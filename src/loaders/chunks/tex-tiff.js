@@ -42,6 +42,47 @@ function toByte(value, bits) {
 }
 
 /**
+ * Convert an IEEE floating-point sample to an eight-bit preview value.
+ *
+ * @param {number} value Floating-point sample.
+ * @returns {number} Eight-bit value clamped to the displayable range.
+ */
+function floatToByte(value) {
+  if (!(value > 0)) return 0;
+  if (value >= 1) return 255;
+  return Math.round(value * 255);
+}
+
+/**
+ * @param {number} value Raw IEEE half-float bits.
+ * @returns {number} JavaScript number.
+ */
+function halfToFloat(value) {
+  const sign = (value & 0x8000) === 0 ? 1 : -1;
+  const exponent = (value >> 10) & 0x1f;
+  const fraction = value & 0x3ff;
+  if (exponent === 0) return sign * (2 ** -14) * (fraction / 1024);
+  if (exponent === 31) return fraction === 0 ? sign * Infinity : NaN;
+  return sign * (2 ** (exponent - 15)) * (1 + fraction / 1024);
+}
+
+/**
+ * @param {Uint8Array} data Segment bytes.
+ * @param {DataView} view DataView over the segment.
+ * @param {number} rowOffset Start of the row.
+ * @param {number} sampleIndex Sample position in the row.
+ * @param {number} bits Bits per sample.
+ * @param {boolean} littleEndian Byte order.
+ * @returns {number} Floating-point sample.
+ */
+function readFloatSample(data, view, rowOffset, sampleIndex, bits, littleEndian) {
+  const offset = rowOffset + sampleIndex * (bits >> 3);
+  return bits === 32
+    ? view.getFloat32(offset, littleEndian)
+    : halfToFloat(view.getUint16(offset, littleEndian));
+}
+
+/**
  * @param {Uint8Array} data Segment bytes.
  * @param {DataView} view DataView over the segment.
  * @param {number} rowOffset Start of the row.
@@ -61,6 +102,41 @@ function readSample(data, view, rowOffset, sampleIndex, bits, littleEndian) {
 }
 
 /**
+ * Undo the floating-point predictor by accumulating byte planes and then
+ * restoring the declared byte order of each sample.
+ *
+ * @param {Uint8Array} data Segment bytes.
+ * @param {number} rows Rows in the segment.
+ * @param {number} bytesPerRow Bytes per segment row.
+ * @param {number} samplesPerUnit Samples per pixel in the segment.
+ * @param {number} bits Bits per sample.
+ * @param {boolean} littleEndian Byte order.
+ * @returns {void}
+ */
+function undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian) {
+  const bytesPerSample = bits >> 3;
+  const samplesPerRow = bytesPerRow / bytesPerSample;
+  if (!Number.isInteger(samplesPerRow)) {
+    throw new Error('The TIFF floating-point row size is invalid.');
+  }
+  const row = new Uint8Array(bytesPerRow);
+  for (let y = 0; y < rows; y += 1) {
+    const start = y * bytesPerRow;
+    for (let index = samplesPerUnit; index < bytesPerRow; index += 1) {
+      data[start + index] = (data[start + index] + data[start + index - samplesPerUnit]) & 255;
+    }
+    row.set(data.subarray(start, start + bytesPerRow));
+    for (let sample = 0; sample < samplesPerRow; sample += 1) {
+      const target = start + sample * bytesPerSample;
+      for (let byteIndex = 0; byteIndex < bytesPerSample; byteIndex += 1) {
+        const plane = littleEndian ? bytesPerSample - 1 - byteIndex : byteIndex;
+        data[target + byteIndex] = row[plane * samplesPerRow + sample];
+      }
+    }
+  }
+}
+
+/**
  * Undo horizontal differencing after decompression.
  *
  * @param {Uint8Array} data Segment bytes.
@@ -70,11 +146,32 @@ function readSample(data, view, rowOffset, sampleIndex, bits, littleEndian) {
  * @param {number} bits Bits per sample.
  * @param {boolean} littleEndian Byte order.
  * @param {number} predictor TIFF predictor tag.
+ * @param {boolean} floatingPoint Whether samples use IEEE floating point.
  * @returns {void}
  */
-function applyPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian, predictor) {
+function applyPredictor(
+  data,
+  rows,
+  bytesPerRow,
+  samplesPerUnit,
+  bits,
+  littleEndian,
+  predictor,
+  floatingPoint,
+) {
   if (predictor === 1) return;
+  if (predictor === 3) {
+    if (!floatingPoint) throw new Error('TIFF Predictor 3 requires floating-point samples.');
+    if (bits !== 16 && bits !== 32) {
+      throw new Error(`Unsupported floating-point TIFF predictor depth: ${bits}.`);
+    }
+    undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian);
+    return;
+  }
   if (predictor !== 2) throw new Error(`Unsupported TIFF predictor: ${predictor}.`);
+  if (floatingPoint) {
+    throw new Error('TIFF Predictor 2 is not supported for floating-point samples.');
+  }
   if (bits !== 8 && bits !== 16 && bits !== 32) {
     throw new Error(`Unsupported TIFF predictor depth: ${bits}.`);
   }
@@ -440,8 +537,16 @@ export async function decodeTiff(buffer) {
     if (value !== bits) throw new Error('Unsupported TIFF with varying bits per sample.');
   }
   const sampleFormats = tags.get(339);
-  if (sampleFormats !== undefined && sampleFormats.some((value) => value !== 1)) {
-    throw new Error('Only unsigned integer TIFF samples are supported.');
+  const sampleFormat = sampleFormats?.[0] ?? 1;
+  if (sampleFormats?.some((value) => value !== sampleFormat)) {
+    throw new Error('Unsupported TIFF with varying sample formats.');
+  }
+  if (sampleFormat !== 1 && sampleFormat !== 3) {
+    throw new Error('Only unsigned integer and IEEE floating-point TIFF samples are supported.');
+  }
+  const floatingPoint = sampleFormat === 3;
+  if (floatingPoint && bits !== 16 && bits !== 32) {
+    throw new Error(`Unsupported floating-point TIFF sample depth: ${bits}.`);
   }
 
   const rawPhotometric = tags.get(262)?.[0];
@@ -454,6 +559,9 @@ export async function decodeTiff(buffer) {
   if (samples < baseSamples) throw new Error('The TIFF image has too few samples.');
   if (![0, 1, 2, 3, 4, 5].includes(photometric)) {
     throw new Error(`Unsupported TIFF photometric interpretation: ${photometric}.`);
+  }
+  if (floatingPoint && photometric === 3) {
+    throw new Error('Palette TIFF images require unsigned integer samples.');
   }
   const palette = photometric === 3 ? buildPalette(tags, bits) : null;
   const neededSamples = Math.min(samples, baseSamples + 1);
@@ -543,7 +651,16 @@ export async function decodeTiff(buffer) {
   const preparedSegment = async (offset, count, expected, segmentSamples, rows) => {
     const data = await decompressSegment(bytes, offset, count, compression, expected);
     if (fillOrder === 2) reverseBits(data);
-    applyPredictor(data, rows, expected / rows, segmentSamples, bits, littleEndian, predictor);
+    applyPredictor(
+      data,
+      rows,
+      expected / rows,
+      segmentSamples,
+      bits,
+      littleEndian,
+      predictor,
+      floatingPoint,
+    );
     return data;
   };
 
@@ -569,15 +686,26 @@ export async function decodeTiff(buffer) {
         const limit = Math.min(geometry.width, width - geometry.x);
         for (let column = 0; column < limit; column += 1) {
           for (let sample = 0; sample < neededSamples; sample += 1) {
-            const raw = readSample(
-              data,
-              view,
-              rowOffset,
-              column * samples + sample,
-              bits,
-              littleEndian,
-            );
-            values[sample] = palette !== null && sample === 0 ? raw : toByte(raw, bits);
+            if (floatingPoint) {
+              values[sample] = floatToByte(readFloatSample(
+                data,
+                view,
+                rowOffset,
+                column * samples + sample,
+                bits,
+                littleEndian,
+              ));
+            } else {
+              const raw = readSample(
+                data,
+                view,
+                rowOffset,
+                column * samples + sample,
+                bits,
+                littleEndian,
+              );
+              values[sample] = palette !== null && sample === 0 ? raw : toByte(raw, bits);
+            }
           }
           writePixel(
             pixels,
@@ -616,10 +744,20 @@ export async function decodeTiff(buffer) {
           const rowOffset = row * bytesPerRow;
           const limit = Math.min(geometry.width, width - geometry.x);
           for (let column = 0; column < limit; column += 1) {
-            const raw = readSample(data, view, rowOffset, column, bits, littleEndian);
-            target[y * width + geometry.x + column] = palette !== null && plane === 0
-              ? raw
-              : toByte(raw, bits);
+            const targetOffset = y * width + geometry.x + column;
+            if (floatingPoint) {
+              target[targetOffset] = floatToByte(readFloatSample(
+                data,
+                view,
+                rowOffset,
+                column,
+                bits,
+                littleEndian,
+              ));
+            } else {
+              const raw = readSample(data, view, rowOffset, column, bits, littleEndian);
+              target[targetOffset] = palette !== null && plane === 0 ? raw : toByte(raw, bits);
+            }
           }
         }
       }

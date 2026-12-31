@@ -41,6 +41,33 @@ function rgbBytes(width, height, color) {
   return data;
 }
 
+function encodeFloatPredictor3(values, width, rows, samples, bits, littleEndian) {
+  const bytesPerSample = bits >> 3;
+  const samplesPerRow = width * samples;
+  const bytesPerRow = samplesPerRow * bytesPerSample;
+  const data = new Uint8Array(bytesPerRow * rows);
+  const view = new DataView(data.buffer);
+  for (let index = 0; index < values.length; index += 1) {
+    if (bits === 32) view.setFloat32(index * bytesPerSample, values[index], littleEndian);
+    else view.setUint16(index * bytesPerSample, values[index], littleEndian);
+  }
+  const native = new Uint8Array(bytesPerRow);
+  for (let y = 0; y < rows; y += 1) {
+    const start = y * bytesPerRow;
+    native.set(data.subarray(start, start + bytesPerRow));
+    for (let sample = 0; sample < samplesPerRow; sample += 1) {
+      for (let byteIndex = 0; byteIndex < bytesPerSample; byteIndex += 1) {
+        const plane = littleEndian ? bytesPerSample - 1 - byteIndex : byteIndex;
+        data[start + plane * samplesPerRow + sample] = native[sample * bytesPerSample + byteIndex];
+      }
+    }
+    for (let index = bytesPerRow - 1; index >= samples; index -= 1) {
+      data[start + index] = (data[start + index] - data[start + index - samples]) & 255;
+    }
+  }
+  return data;
+}
+
 const rgbLzw = fixture('rgb-lzw.tif');
 const decodedLzw = await decodeTiff(rgbLzw);
 assert.equal(decodedLzw.image.width, 32);
@@ -230,6 +257,107 @@ assertPixels(half, halfWidth, halfHeight, (x, y) => [
 ]);
 half.dispose();
 
+const floatWidth = 3;
+const floatPixels = [
+  [
+    [-0.25, 0.25, 0.5, 1],
+    [1.5, NaN, 0.001, 0.75],
+    [0.999, 0.125, 0.875, 0],
+  ],
+  [
+    [-Infinity, Infinity, 0.375, 0.625],
+    [0.5, 0.75, 0.25, 1],
+    [0, 0.25, 1, 0.5],
+  ],
+  [
+    [0.125, 0.875, 0.5, 1],
+    [1, 0, 0.5, 0],
+    [0.001, 0.25, 0.75, 1],
+  ],
+];
+const floatExpected = [
+  [[0, 64, 128, 255], [255, 0, 0, 191], [255, 32, 223, 0]],
+  [[0, 255, 96, 159], [128, 191, 64, 255], [0, 64, 255, 128]],
+  [[32, 223, 128, 255], [255, 0, 128, 0], [0, 64, 191, 255]],
+];
+const floatValues = floatPixels.flat(2);
+const floatSegments = [];
+for (let strip = 0; strip < 2; strip += 1) {
+  const rows = Math.min(rowsPerStrip, 3 - strip * rowsPerStrip);
+  const start = strip * rowsPerStrip * floatWidth * 4;
+  const values = floatValues.slice(start, start + rows * floatWidth * 4);
+  floatSegments.push(deflateSync(
+    encodeFloatPredictor3(values, floatWidth, rows, 4, 32, true),
+  ));
+}
+const float32 = await decodeTiff(makeTiff({
+  width: floatWidth,
+  height: 3,
+  rowsPerStrip,
+  bitsPerSample: 32,
+  samplesPerPixel: 4,
+  sampleFormat: 3,
+  compression: 8,
+  predictor: 3,
+  extraSamples: [2],
+  segments: floatSegments,
+}));
+assertPixels(float32, floatWidth, 3, (x, y) => floatExpected[y][x]);
+float32.dispose();
+
+const beFloatValues = [
+  -0.25, 0.25, 0.5, 1,
+  1.5, NaN, 0.001, 0.75,
+  -Infinity, Infinity, 0.375, 0.625,
+  0.5, 0.75, 0.25, 1,
+];
+const beFloat = await decodeTiff(makeTiff({
+  width: 2,
+  height: 2,
+  littleEndian: false,
+  bitsPerSample: 32,
+  samplesPerPixel: 4,
+  sampleFormat: 3,
+  predictor: 3,
+  extraSamples: [2],
+  segments: [encodeFloatPredictor3(beFloatValues, 2, 2, 4, 32, false)],
+}));
+assertPixels(beFloat, 2, 2, (x, y) => floatExpected[y][x]);
+beFloat.dispose();
+
+const halfFloatValues = [0x3c00, 0x3800, 0xbc00, 0x7c00, 0x7e00, 0x3555];
+const halfFloat = await decodeTiff(makeTiff({
+  width: 2,
+  height: 1,
+  bitsPerSample: 16,
+  sampleFormat: 3,
+  predictor: 3,
+  segments: [encodeFloatPredictor3(halfFloatValues, 2, 1, 3, 16, true)],
+}));
+assertPixels(halfFloat, 2, 1, (x) => (x === 0
+  ? [255, 128, 0, 255]
+  : [255, 0, 85, 255]));
+halfFloat.dispose();
+
+const planarFloatSegments = [[0.25, 0.5], [0.5, 0.75], [0.75, 1]].map((values) => {
+  const bytes = new Uint8Array(values.length * 4);
+  const view = new DataView(bytes.buffer);
+  values.forEach((value, index) => view.setFloat32(index * 4, value, true));
+  return bytes;
+});
+const planarFloat = await decodeTiff(makeTiff({
+  width: 2,
+  height: 1,
+  bitsPerSample: 32,
+  sampleFormat: 3,
+  planar: 2,
+  segments: planarFloatSegments,
+}));
+assertPixels(planarFloat, 2, 1, (x) => (x === 0
+  ? [64, 128, 191, 255]
+  : [128, 191, 255, 255]));
+planarFloat.dispose();
+
 const oriented = await decodeTiff(makeTiff({
   width: 2,
   height: 3,
@@ -253,6 +381,45 @@ await assert.rejects(
 const bigTiff = new Uint8Array(rgbLzw);
 new DataView(bigTiff.buffer).setUint16(2, 43, true);
 await assert.rejects(() => decodeTiff(bigTiff), /BigTIFF is not supported/);
+await assert.rejects(
+  () => decodeTiff(makeTiff({
+    width: 1,
+    height: 1,
+    sampleFormat: 2,
+    segments: [new Uint8Array(3)],
+  })),
+  /Only unsigned integer and IEEE floating-point TIFF samples are supported/,
+);
+await assert.rejects(
+  () => decodeTiff(makeTiff({
+    width: 1,
+    height: 1,
+    bitsPerSample: 8,
+    sampleFormat: 3,
+    segments: [new Uint8Array(3)],
+  })),
+  /Unsupported floating-point TIFF sample depth: 8/,
+);
+await assert.rejects(
+  () => decodeTiff(makeTiff({
+    width: 1,
+    height: 1,
+    predictor: 3,
+    segments: [new Uint8Array(3)],
+  })),
+  /TIFF Predictor 3 requires floating-point samples/,
+);
+await assert.rejects(
+  () => decodeTiff(makeTiff({
+    width: 1,
+    height: 1,
+    bitsPerSample: 32,
+    sampleFormat: 3,
+    predictor: 2,
+    segments: [new Uint8Array(12)],
+  })),
+  /TIFF Predictor 2 is not supported for floating-point samples/,
+);
 
 const originalRequire = Object.getOwnPropertyDescriptor(globalThis, '__DSH3DV_REQUIRE__');
 const originalWorker = Object.getOwnPropertyDescriptor(globalThis, '__DSH3DV_TEXTURE_WORKER__');
@@ -287,4 +454,4 @@ try {
   else Object.defineProperty(globalThis, '__DSH3DV_TEXTURE_WORKER__', originalWorker);
 }
 
-console.log('TIFF texture decode verified: LZW, PackBits, Deflate, predictor, tiles, planar, palette, 16-bit, orientation, workspace.');
+console.log('TIFF texture decode verified: LZW, PackBits, Deflate, integer and floating-point predictors, tiles, planar, palette, 16/32-bit floats, orientation, workspace.');

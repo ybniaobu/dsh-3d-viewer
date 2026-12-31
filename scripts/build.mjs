@@ -220,7 +220,7 @@ for (const [name, definition] of Object.entries(AUX_CHUNK_ENTRIES)) {
   });
 }
 
-// EXR/HDR/TGA parsing is CPU-heavy for large images. This lazy chunk carries a
+// EXR/HDR/TGA/TIFF parsing is CPU-heavy for large images. This lazy chunk carries a
 // standalone worker bundle; the preview creates a Blob worker from its source
 // string and falls back to the main-thread decoders when workers are blocked.
 const workerBundle = resolve(root, '.build/tex-worker.iife.js');
@@ -233,7 +233,7 @@ metafiles.worker = await buildBundle({
 const workerCode = (await readFile(workerBundle, 'utf8')).trimEnd();
 const workerName = 'client.textures.worker.js';
 const workerWrapped = wrapModuleLoader({
-  comment: 'dsh-3d-viewer EXR/HDR/TGA worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md.',
+  comment: 'dsh-3d-viewer EXR/HDR/TGA/TIFF worker chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md.',
   chunk: workerName,
   factoryBody: standardFactory(`    exports.workerSource = ${JSON.stringify(workerCode)};`),
 });
