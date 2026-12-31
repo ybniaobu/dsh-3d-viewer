@@ -88,28 +88,35 @@ try {
   await flush();
   await flush();
 
-  const meta = container.querySelector('.dsh3dv-badge-meta');
-  assert.ok(meta, 'the dimensions must move into the format badge');
-  assert.match(meta.textContent, /8\s*×\s*8/);
-  assert.doesNotMatch(
-    container.querySelector('.dsh3dv-texture-status').textContent,
-    /×/,
-    'the status badge must not keep the old dimensions',
-  );
+  const identity = container.querySelector('.dsh3dv-texture-identity');
+  assert.ok(identity, 'the format and info badges must share the left badge group');
+  const badges = [...identity.querySelectorAll('.dsh3dv-badge')];
+  assert.equal(badges.length, 2, 'the format badge and full info badge stay separate');
+  assert.equal(badges[0].textContent, 'pngBadge', 'the format badge itself is unchanged');
+  assert.match(badges[1].textContent, /8\s*×\s*8/);
+  assert.match(badges[1].textContent, /textureBits/);
+  assert.match(badges[1].textContent, /100%/);
 
-  const select = container.querySelector('.dsh3dv-texture-channel');
-  assert.ok(select, 'the channel selector must replace the old dimensions');
-  assert.equal(select.value, 'rgba');
-  const disabled = Object.fromEntries(
-    [...select.options].map((option) => [option.value, option.disabled]),
+  const actions = container.querySelector('.dsh3dv-texture-actions');
+  const channelGroup = actions.querySelector('.dsh3dv-texture-channels');
+  assert.ok(channelGroup, 'channel badges must occupy the old info position');
+  const buttons = [...channelGroup.querySelectorAll('button.dsh3dv-texture-channel')];
+  assert.deepEqual(
+    buttons.map((button) => button.textContent),
+    ['RGBA', 'R', 'G', 'B', 'A'],
+    'each channel option must be its own badge',
   );
-  assert.deepEqual(disabled, {
-    rgba: false,
-    r: false,
-    g: false,
-    b: false,
-    a: true,
-  }, 'A must be disabled for an RGB-only PNG');
+  assert.deepEqual(
+    buttons.map((button) => button.disabled),
+    [false, false, false, false, true],
+    'A must be disabled for an RGB-only PNG',
+  );
+  assert.deepEqual(
+    buttons.map((button) => button.getAttribute('aria-pressed')),
+    ['true', 'false', 'false', 'false', 'false'],
+  );
+  assert.doesNotMatch(actions.textContent, /×/, 'dimensions must not remain in the actions');
+  assert.equal(container.querySelector('select'), null, 'channels must not be a dropdown');
 } finally {
   await act(async () => {
     root.unmount();
@@ -119,4 +126,4 @@ try {
   else globalThis.createImageBitmap = originalCreateImageBitmap;
 }
 
-console.log('Texture channel toolbar verified: dimensions move to the format badge and missing channels are disabled.');
+console.log('Texture channel toolbar verified: the info badge moves intact and channel options are individual badges.');

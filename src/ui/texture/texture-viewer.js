@@ -33,6 +33,13 @@ const KEY_PAN_STEP = 40;
 // Capturing a WebGL preview reads the canvas back into a full CPU ImageData.
 // Keep that one-time cost and cached copy bounded for large TGA/EXR/HDR files.
 const MAX_GL_PREVIEW_CACHE_BYTES = 16 * 1024 * 1024;
+const CHANNEL_OPTIONS = Object.freeze([
+  ['rgba', 'RGBA'],
+  ['r', 'R'],
+  ['g', 'G'],
+  ['b', 'B'],
+  ['a', 'A'],
+]);
 const CANVAS_STYLE = Object.freeze({
   visible: Object.freeze({ visibility: 'visible' }),
   hidden: Object.freeze({ visibility: 'hidden' }),
@@ -669,10 +676,12 @@ function TextureViewer(props) {
     style: ready ? CANVAS_STYLE.visible : CANVAS_STYLE.hidden,
   })),
   h('div', { className: 'dsh3dv-top' },
-    h('span', { className: 'dsh3dv-badge' },
-      t(TEXTURE_FORMATS[format].badgeKey),
+    h('div', { className: 'dsh3dv-texture-identity' },
+      h('span', { className: 'dsh3dv-badge' }, t(TEXTURE_FORMATS[format].badgeKey)),
       ready
-        ? h('span', { className: 'dsh3dv-badge-meta' }, `${state.width} × ${state.height}`)
+        ? h('span', { className: 'dsh3dv-badge' },
+          `${state.width} × ${state.height} · ${t('textureBits', { bits: state.bits })} · `,
+          h('span', { ref: zoomLabelRef }, '100%'))
         : null),
     h('div', { className: 'dsh3dv-texture-actions' },
       ready
@@ -698,25 +707,24 @@ function TextureViewer(props) {
           }, t('textureFlipY')))
         : null,
       ready
-        ? h('span', { className: 'dsh3dv-badge dsh3dv-texture-status' },
-          h('select', {
-            className: 'dsh3dv-texture-channel',
-            value: channel,
-            'aria-label': t('textureChannel'),
-            title: t('textureChannel'),
-            onChange: (event) => {
-              const next = event.target.value;
-              channelRef.current = next;
-              setChannel(next);
-            },
+        ? h('div', {
+          className: 'dsh3dv-texture-channels',
+          role: 'group',
+          'aria-label': t('textureChannel'),
+        },
+        ...CHANNEL_OPTIONS.map(([value, label]) => h('button', {
+          key: value,
+          type: 'button',
+          className: 'dsh3dv-texture-channel',
+          'aria-pressed': channel === value ? 'true' : 'false',
+          'aria-label': label,
+          disabled: value !== 'rgba' && !channels[value],
+          onClick: () => {
+            if (value !== 'rgba' && !channels[value]) return;
+            channelRef.current = value;
+            setChannel(value);
           },
-          h('option', { value: 'rgba' }, 'RGBA'),
-          h('option', { value: 'r', disabled: !channels.r }, 'R'),
-          h('option', { value: 'g', disabled: !channels.g }, 'G'),
-          h('option', { value: 'b', disabled: !channels.b }, 'B'),
-          h('option', { value: 'a', disabled: !channels.a }, 'A')),
-          `${t('textureBits', { bits: state.bits })} · `,
-          h('span', { ref: zoomLabelRef }, '100%'))
+        }, label)))
         : null)),
   h(StatusOverlay, {
     status: state.status,
