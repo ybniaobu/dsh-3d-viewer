@@ -260,7 +260,7 @@ assert.equal(dxt1.image.height, 4);
 assert.deepEqual([...dxt1.image.data.slice(0, 4)], [255, 0, 0, 255]);
 assert.equal(dxt1.format, RGBAFormat);
 assert.equal(dxt1.type, UnsignedByteType);
-assert.equal(dxt1.flipY, false);
+assert.equal(dxt1.flipY, true);
 assert.equal(dxt1.generateMipmaps, true);
 dxt1.dispose();
 
@@ -451,12 +451,33 @@ for (let blockIndex = 0; blockIndex < BC6H_MODES.length; blockIndex += 1) {
     data: bc6hUniformBlock(blockIndex),
   }));
   assert.equal(texture.type, HalfFloatType);
+  assert.equal(texture.flipY, true);
   assert.equal(texture.userData.dsh3dHdr, true);
   const data = texture.image.data;
   assert.deepEqual([...data.slice(0, 4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
   assert.deepEqual([...data.slice(-4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
   texture.dispose();
 }
+
+// Rows stay top-down in decoded data; flipY lets GPU upload and WebGL preview
+// present them upright. The top block is maximum, the bottom block is zero.
+const bc6hRows = decodeDds(makeDds({
+  width: 4,
+  height: 8,
+  fourCC: 'DX10',
+  dx10Format: 95,
+  data: concat(bc6hUniformBlock(3), bc6hUniformBlock(3, false)),
+}));
+assert.equal(bc6hRows.image.width, 4);
+assert.equal(bc6hRows.image.height, 8);
+assert.equal(bc6hRows.flipY, true);
+assert.deepEqual([...bc6hRows.image.data.slice(0, 4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
+assert.deepEqual(
+  [...bc6hRows.image.data.slice(4 * 4 * 4, 4 * 4 * 4 + 4)],
+  [0, 0, 0, 0x3c00],
+);
+assert.deepEqual([...bc6hRows.image.data.slice(-4)], [0, 0, 0, 0x3c00]);
+bc6hRows.dispose();
 
 for (const blockIndex of [0, 3, 6, 13]) {
   const texture = decodeDds(makeDds({
@@ -566,6 +587,7 @@ try {
   const dds = makeDds({ fourCC: 'DXT1', data: colourBlock(RED, GREEN) });
   const workspace = await decodeWorkspaceTexture('dds', dds);
   assert.equal(workspace.image.width, 4);
+  assert.equal(workspace.flipY, true);
   assert.deepEqual([...workspace.image.data.slice(0, 4)], [255, 0, 0, 255]);
   workspace.dispose();
 
@@ -576,6 +598,7 @@ try {
   });
   const hdrTexture = await decodeWorkspaceTexture('dds', bc6hDds);
   assert.equal(hdrTexture.type, HalfFloatType);
+  assert.equal(hdrTexture.flipY, true);
   assert.deepEqual([...hdrTexture.image.data.slice(0, 4)], [0x7bff, 0x7bff, 0x7bff, 0x3c00]);
   hdrTexture.dispose();
 

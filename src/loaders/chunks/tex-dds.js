@@ -412,7 +412,10 @@ export function decodeDds(buffer) {
     }
     const texture = new DataTexture(out, header.width, header.height, RGBAFormat, HalfFloatType);
     texture.colorSpace = NoColorSpace;
-    texture.flipY = false;
+    // DDS stores rows top-down. Three's flipY=true matches the TGA/HDR
+    // convention: it flips the rows on GPU upload, and the texture preview
+    // uses the same flag to keep the standalone WebGL view upright.
+    texture.flipY = true;
     texture.generateMipmaps = false;
     texture.minFilter = LinearFilter;
     texture.magFilter = LinearFilter;
@@ -469,7 +472,7 @@ export function decodeDds(buffer) {
   }
   const texture = new DataTexture(out, header.width, header.height, RGBAFormat, UnsignedByteType);
   texture.colorSpace = NoColorSpace;
-  texture.flipY = false;
+  texture.flipY = true;
   texture.generateMipmaps = true;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.magFilter = LinearFilter;
