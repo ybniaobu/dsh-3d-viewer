@@ -42,7 +42,7 @@ const textureLoaders = {
 const loaded = {};
 const textures = {};
 
-async function loadChunk(chunkName, exportName) {
+async function loadChunk(chunkName, exportName, expectedType = 'function') {
   const code = await readFile(
     new URL(`../../dist/client.${chunkName}.js`, import.meta.url),
     'utf8',
@@ -64,7 +64,11 @@ async function loadChunk(chunkName, exportName) {
   const exports = registration.factory((id) => {
     throw new Error(`unexpected synchronous require in ${chunkName} chunk: ${id}`);
   });
-  assert.equal(typeof exports[exportName], 'function', `${chunkName} chunk must export ${exportName}`);
+  assert.equal(
+    typeof exports[exportName],
+    expectedType,
+    `${chunkName} chunk must export ${exportName}`,
+  );
   return exports;
 }
 
@@ -78,6 +82,11 @@ const runtimeExports = await loadChunk('runtime', 'readWorkspaceFile');
 assert.equal(typeof runtimeExports.decodeWorkspaceTexture, 'function');
 const textureRuntimeExports = await loadChunk('texture-runtime', 'decodeWorkspaceTexture');
 assert.equal(typeof textureRuntimeExports.createWebGlPreview, 'function');
+const dracoDecoder = await loadChunk('decoders.draco', 'DRACOLoader');
+assert.equal(typeof new dracoDecoder.DRACOLoader().dispose, 'function');
+const meshoptDecoder = await loadChunk('decoders.meshopt', 'MeshoptDecoder', 'object');
+assert.equal(meshoptDecoder.MeshoptDecoder.supported, true);
+await meshoptDecoder.MeshoptDecoder.ready;
 
 const stl = await loaded.stl.loadStlModel(`solid test
 facet normal 0 0 1

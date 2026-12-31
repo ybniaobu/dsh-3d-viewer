@@ -59,7 +59,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 | --- | --- |
 | **FBX** | Meshes, hierarchy, materials, embedded textures, animations, node data |
 | **OBJ** | Polygons, groups, normals, UVs, vertex colors, lines/points, MTL, common textures |
-| **glTF / GLB** | Animations, skinning, embedded resources, external `.bin` files and textures |
+| **glTF / GLB** | Animations, skinning, embedded resources, external `.bin` files and textures, Draco and Meshopt compression |
 | **DAE** | COLLADA meshes, materials, external textures, and animations |
 | **STL** | ASCII and binary, neutral PBR material, binary vertex colors |
 
@@ -68,7 +68,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 - Missing FBX external textures fall back to white placeholders.
 - OBJ missing MTL uses default materials. Missing textures use white placeholders.
 - glTF/GLB external `.bin` files and textures must exist in the workspace. Missing resources can prevent loading.
-- glTF Draco, Meshopt, and KTX2 extensions are not supported.
+- glTF Draco (`KHR_draco_mesh_compression`) and Meshopt (`EXT_meshopt_compression`) meshes are decoded on demand. KTX2 textures are not supported.
 - DDS, KTX2, PVR, and other formats without a bundled decoder are not supported.
 - MTL `map_Ks` / `map_Ns` are not fully mapped to PBR.
 

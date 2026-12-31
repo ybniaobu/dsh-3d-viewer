@@ -59,7 +59,7 @@
 | --- | --- |
 | **FBX** | 网格、层级、材质、内嵌贴图、动画、节点数据 |
 | **OBJ** | 多边形、分组、法线、UV、顶点色、线/点、MTL、常用贴图 |
-| **glTF / GLB** | 动画、蒙皮、内嵌资源、外部 `.bin` 与贴图 |
+| **glTF / GLB** | 动画、蒙皮、内嵌资源、外部 `.bin` 与贴图、Draco 与 Meshopt 压缩 |
 | **DAE** | COLLADA 网格、材质、外部贴图与动画 |
 | **STL** | ASCII/二进制、中性 PBR 材质、二进制顶点色 |
 
@@ -68,7 +68,7 @@
 - FBX 外部贴图缺失时使用白色占位。
 - OBJ 缺少 MTL 时使用默认材质，贴图缺失时使用白色占位。
 - glTF/GLB 的外部 `.bin` 和贴图必须存在于工作区，缺失会导致资源加载失败。
-- glTF 的 Draco、Meshopt、KTX2 扩展不支持。
+- glTF 的 Draco（`KHR_draco_mesh_compression`）和 Meshopt（`EXT_meshopt_compression`）压缩网格会按需加载解码器；KTX2 贴图扩展尚不支持。
 - DDS、KTX2、PVR 等无内置解码器的格式不支持。
 - MTL 的 `map_Ks` / `map_Ns` 尚未完整映射到 PBR。
 

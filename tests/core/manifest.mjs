@@ -19,6 +19,11 @@ assert.ok(pkg.files.includes('dist/client.*.js'), 'format loader chunks must be 
 assert.ok(pkg.files.includes('THIRD_PARTY_NOTICES.md'), 'third-party notices must be packaged');
 // The Host route reads the HDRIs from the installed package, so they must ship.
 assert.ok(pkg.files.includes('assets/hdri'), 'HDRI files must be packaged for the host route');
+// The Host route reads the Draco decoder from the installed package too.
+assert.ok(
+  pkg.files.includes('assets/decoders'),
+  'glTF decoder files must be packaged for the host route',
+);
 assert.ok(
   pkg.files.includes('config/plugin-options.js'),
   'Host Config options must be packaged',
@@ -37,7 +42,7 @@ assert.ok(
   pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-settings'),
   'the settings page depends on the Client settings service',
 );
-for (const keyword of ['fbx', 'obj', 'gltf', 'glb', 'dae', 'stl', 'png', 'jpeg', 'tga', 'exr', 'hdr']) {
+for (const keyword of ['fbx', 'obj', 'gltf', 'glb', 'draco', 'meshopt', 'dae', 'stl', 'png', 'jpeg', 'tga', 'exr', 'hdr']) {
   assert.ok(pkg.keywords.includes(keyword), `keyword "${keyword}" must describe a supported format`);
 }
 
@@ -49,6 +54,8 @@ const notices = await readFile(resolve(root, 'THIRD_PARTY_NOTICES.md'), 'utf8');
 assert.match(notices, /three\.js authors/);
 assert.match(notices, /Poly Haven/);
 assert.match(notices, /The MIT License/);
+assert.match(notices, /Google Draco/);
+assert.match(notices, /meshoptimizer/);
 
 const iconPath = resolve(root, pkg.icon);
 const info = await stat(iconPath);

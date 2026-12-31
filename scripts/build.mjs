@@ -131,6 +131,7 @@ async function buildModuleChunk({
   external,
   plugins,
   comment,
+  define,
 }) {
   const chunkBundle = resolve(root, `.build/chunk-${name}.cjs`);
   const chunkMetafile = await buildBundle({
@@ -138,6 +139,9 @@ async function buildModuleChunk({
     outfile: chunkBundle,
     external,
     plugins,
+    // Chunks can reference the package version (decoder URLs do), so an
+    // upgrade never reuses a cached decoder file.
+    define: { ...VERSION_DEFINE, ...define },
   });
 
   const chunkCode = (await readFile(chunkBundle, 'utf8')).trimEnd();
@@ -164,9 +168,19 @@ const CHUNK_ENTRIES = Object.freeze({
   'formats.gltf': 'src/loaders/formats/gltf.js',
   'formats.stl': 'src/loaders/formats/stl.js',
   'formats.dae': 'src/loaders/formats/dae.js',
+  'decoders.draco': 'src/loaders/chunks/decoder-draco.js',
+  'decoders.meshopt': 'src/loaders/chunks/decoder-meshopt.js',
   'textures.tga': 'src/loaders/chunks/tex-tga.js',
   'textures.exr': 'src/loaders/chunks/tex-exr.js',
   'textures.hdr': 'src/loaders/chunks/tex-hdr.js',
+});
+const CHUNK_DEFINES = Object.freeze({
+  'decoders.draco': {
+    // DRACOLoader computes its default decoder URLs at module load time from
+    // import.meta.url. The CJS factory has no import.meta, so provide a valid
+    // base for those unused defaults; gltf.js overrides them with setDecoderPath.
+    'import.meta.url': JSON.stringify('file:///dsh-3d-viewer/client.decoders.draco.js'),
+  },
 });
 const THREE_ADDON_PLUGIN = [{
   name: 'three-exact',
@@ -182,6 +196,7 @@ for (const [name, entry] of Object.entries(CHUNK_ENTRIES)) {
     name,
     entry,
     plugins: THREE_ADDON_PLUGIN,
+    define: CHUNK_DEFINES[name],
     comment: `dsh-3d-viewer ${name} loader chunk | bundles Three.js addons (MIT). See THIRD_PARTY_NOTICES.md.`,
   });
 }
@@ -239,6 +254,8 @@ const SIZE_BUDGETS = Object.freeze({
   'client.formats.dae.js': { raw: 96 * 1024, gzip: 28 * 1024 },
   'client.formats.fbx.js': { raw: 84 * 1024, gzip: 28 * 1024 },
   'client.formats.gltf.js': { raw: 76 * 1024, gzip: 24 * 1024 },
+  'client.decoders.draco.js': { raw: 12 * 1024, gzip: 6 * 1024 },
+  'client.decoders.meshopt.js': { raw: 32 * 1024, gzip: 10 * 1024 },
   'client.formats.obj.js': { raw: 44 * 1024, gzip: 15 * 1024 },
   'client.formats.stl.js': { raw: 10 * 1024, gzip: 5 * 1024 },
   'client.textures.exr.js': { raw: 48 * 1024, gzip: 16 * 1024 },

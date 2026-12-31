@@ -1,16 +1,18 @@
 /**
  * Host entry of the 3D viewer bundle.
  *
- * The viewer itself runs in the browser, but its four HDRI environments are
- * packaged as `.hdr` files instead of base64 inside the client bundle: a web
- * page has no URL for a file inside an installed plugin package. This half
- * registers one read-only route that serves those files from the package the
- * host already loaded, so the browser can fetch them like any other asset.
+ * The viewer itself runs in the browser, but some of its assets are packaged
+ * as files instead of base64 inside the client bundle: the four HDRI
+ * environments, and the Draco decoder used by compressed glTF files. A web
+ * page has no URL for a file inside an installed plugin package, so this half
+ * registers read-only routes that serve those files from the package the host
+ * already loaded, and the browser fetches them like any other asset.
  *
- * The route is public by design. The HDRIs are CC0 images, the route answers
- * only GET/HEAD, and it maps a fixed whitelist of names to files — it never
- * accepts a caller-chosen path, so there is nothing to traverse and nothing
- * secret to leak. This mirrors how other Host plugins serve their own assets.
+ * The routes are public by design. The HDRIs are CC0 images and the decoder
+ * files are third-party static assets; both routes answer only GET/HEAD, and
+ * they map a fixed whitelist of names to files — they never accept a
+ * caller-chosen path, so there is nothing to traverse and nothing secret to
+ * leak. This mirrors how other Host plugins serve their own assets.
  */
 import { readFile } from 'node:fs/promises';
 import Schema from '@deepseek-ai/schemastery';
@@ -18,6 +20,7 @@ import {
   APPEARANCE_THEMES,
   CUSTOM_QUALITY_DEFAULTS,
   CUSTOM_MEMORY_DEFAULTS,
+  DECODER_ROUTE,
   DOCUMENT_CACHE_BUDGETS,
   ENVIRONMENT_IDS,
   EXPOSURE_RANGE,
@@ -102,44 +105,55 @@ export const Config = Schema.object({
  * pathname equals it or starts with `${prefix}/`. A registered `/hdri/` would
  * therefore never match `/hdri/nature.hdr`.
  */
-export { HDRI_ROUTE };
-
-/** Request prefix, with the slash the route matcher expects after the prefix. */
-const HDRI_PREFIX = `${HDRI_ROUTE}/`;
+export { HDRI_ROUTE, DECODER_ROUTE };
 
 /** Packaged environment files derived from the shared environment ids. */
 const HDRI_FILES = new Set(ENVIRONMENT_IDS.map((id) => `${id}.hdr`));
 
 const HDRI_TYPE = 'image/vnd.radiance';
-// The client appends `?v=<package version>`, so a long immutable lifetime is
-// safe: an upgrade changes the URL instead of reusing a stale cached response.
-const HDRI_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /**
- * Packaged HDRIs read once per host process.
+ * Packaged decoder files served to the glTF loader. Only the glTF build of
+ * the Draco decoder ships: it matches `KHR_draco_mesh_compression` and the
+ * explicit `js`/`wasm` URLs the client passes to `DRACOLoader`.
+ */
+const DECODER_FILES = new Map([
+  ['draco/gltf/draco_wasm_wrapper.js', 'text/javascript; charset=utf-8'],
+  ['draco/gltf/draco_decoder.wasm', 'application/wasm'],
+]);
+
+// The client appends `?v=<package version>`, so a long immutable lifetime is
+// safe: an upgrade changes the URL instead of reusing a stale cached response.
+const ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+/**
+ * Create a reader for one packaged asset directory.
  *
  * The files belong to an installed (immutable) package, so caching decoded
  * query results is safe; a rebuilt package restarts the host.
  *
- * @type {Map<string, Promise<Buffer>>}
+ * @param {string} directory Directory under `assets/`.
+ * @returns {(file: string) => Promise<Buffer>} Cached reader.
  */
-const fileCache = new Map();
+function createAssetReader(directory) {
+  /** @type {Map<string, Promise<Buffer>>} */
+  const cache = new Map();
+  return (file) => {
+    const cached = cache.get(file);
+    if (cached !== undefined) return cached;
 
-/**
- * Read one packaged HDRI, reusing an earlier read.
- *
- * @param {string} file Packaged file name.
- * @returns {Promise<Buffer>} File contents.
- */
-function readHdriFile(file) {
-  const cached = fileCache.get(file);
-  if (cached !== undefined) return cached;
-
-  const task = readFile(new URL(`../assets/hdri/${file}`, import.meta.url));
-  task.catch(() => fileCache.delete(file));
-  fileCache.set(file, task);
-  return task;
+    const task = readFile(new URL(`../assets/${directory}/${file}`, import.meta.url));
+    task.catch(() => cache.delete(file));
+    cache.set(file, task);
+    return task;
+  };
 }
+
+/** Packaged HDRIs read once per host process. */
+const readHdriFile = createAssetReader('hdri');
+
+/** Packaged decoder files read once per host process. */
+const readDecoderFile = createAssetReader('decoders');
 
 /**
  * Answer one request with a short plain-text response.
@@ -160,19 +174,29 @@ function sendText(response, status, message, headers = {}, headOnly = false) {
 }
 
 /**
- * Create the read-only route that serves the packaged HDRIs.
+ * Create a read-only route serving a fixed whitelist of packaged files.
  *
+ * @param {{
+ *   route: string,
+ *   files: Set<string> | Map<string, string>,
+ *   typeOf: (file: string) => string,
+ *   read: (file: string) => Promise<Buffer>,
+ *   kind: string,
+ *   missing: string,
+ *   unreadable: string,
+ * }} options Route definition.
  * @returns {{
  *   kind: 'prefix',
  *   path: string,
  *   handler: (request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse) => Promise<void>,
  * }} A WebRoute for the host `webServer` service.
  */
-export function createHdriRoute() {
+function createStaticRoute(options) {
+  const prefix = `${options.route}/`;
   return {
     kind: 'prefix',
-    path: HDRI_ROUTE,
-    // The packaged HDRIs are CC0 and the whitelist above never reads a
+    path: options.route,
+    // The packaged files are public and the whitelist above never reads a
     // caller-chosen path. Serve them without a session cookie, matching the
     // public immutable cache policy below.
     auth: 'anonymous',
@@ -192,27 +216,27 @@ export function createHdriRoute() {
         return;
       }
 
-      // Only the exact `<id>.hdr` names in the whitelist resolve. Percent
-      // escapes are never decoded, so `..%2fpackage.json` stays a miss.
-      const file = pathname.startsWith(HDRI_PREFIX) ? pathname.slice(HDRI_PREFIX.length) : '';
-      if (!HDRI_FILES.has(file)) {
-        sendText(response, 404, 'Unknown HDRI', {}, headOnly);
+      // Only exact whitelisted names resolve. Percent escapes are never
+      // decoded, so `..%2fpackage.json` stays a miss.
+      const file = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : '';
+      if (!options.files.has(file)) {
+        sendText(response, 404, options.missing, {}, headOnly);
         return;
       }
 
       let body;
       try {
-        body = await readHdriFile(file);
+        body = await options.read(file);
       } catch (error) {
-        console.warn(`[dsh-3d-viewer] Could not read the packaged HDRI "${file}".`, error);
-        sendText(response, 500, 'The packaged HDRI could not be read', {}, headOnly);
+        console.warn(`[dsh-3d-viewer] Could not read the packaged ${options.kind} "${file}".`, error);
+        sendText(response, 500, options.unreadable, {}, headOnly);
         return;
       }
 
       response.writeHead(200, {
-        'content-type': HDRI_TYPE,
+        'content-type': options.typeOf(file),
         'content-length': body.length,
-        'cache-control': HDRI_CACHE_CONTROL,
+        'cache-control': ASSET_CACHE_CONTROL,
       });
       if (headOnly) response.end();
       else response.end(body);
@@ -221,7 +245,41 @@ export function createHdriRoute() {
 }
 
 /**
- * Register the HDRI route once the composition provides a web server.
+ * Create the read-only route that serves the packaged HDRIs.
+ *
+ * @returns {ReturnType<typeof createStaticRoute>} A WebRoute for the host `webServer` service.
+ */
+export function createHdriRoute() {
+  return createStaticRoute({
+    route: HDRI_ROUTE,
+    files: HDRI_FILES,
+    typeOf: () => HDRI_TYPE,
+    read: readHdriFile,
+    kind: 'HDRI',
+    missing: 'Unknown HDRI',
+    unreadable: 'The packaged HDRI could not be read',
+  });
+}
+
+/**
+ * Create the read-only route that serves the packaged glTF decoder files.
+ *
+ * @returns {ReturnType<typeof createStaticRoute>} A WebRoute for the host `webServer` service.
+ */
+export function createDecoderRoute() {
+  return createStaticRoute({
+    route: DECODER_ROUTE,
+    files: DECODER_FILES,
+    typeOf: (file) => DECODER_FILES.get(file),
+    read: readDecoderFile,
+    kind: 'decoder',
+    missing: 'Unknown decoder file',
+    unreadable: 'The packaged decoder could not be read',
+  });
+}
+
+/**
+ * Register the asset routes once the composition provides a web server.
  *
  * The service is acquired through `ctx.inject`, not `ctx.get`: a Host plugin
  * applies before sibling rows finish loading, so a direct probe can run while
@@ -236,6 +294,10 @@ export function apply(ctx) {
     hostCtx.effect(
       () => hostCtx.webServer.register(createHdriRoute()),
       'dsh-3d-viewer: HDRI route',
+    );
+    hostCtx.effect(
+      () => hostCtx.webServer.register(createDecoderRoute()),
+      'dsh-3d-viewer: glTF decoder route',
     );
   });
 }

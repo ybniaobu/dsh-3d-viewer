@@ -1,5 +1,6 @@
 import { Box3, Cache, ImageBitmapLoader, LoadingManager, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DECODER_ROUTE } from '../../../config/plugin-options.js';
 import {
   abortError,
   decodeLocalPath,
@@ -11,6 +12,7 @@ import {
   toBytes,
   warn,
 } from '../../core/bytes.js';
+import { createChunkLoader } from '../../core/chunk-require.js';
 import { disposeObject } from '../../core/model.js';
 import {
   MAX_GLTF_URI_REFS,
@@ -47,6 +49,92 @@ function jsonChunkOfGlb(bytes) {
 }
 
 const IMAGE_URI = /\.(?:avif|bmp|dds|exr|gif|hdr|jpe?g|ktx2|png|tga|webp)(?:[?#]|$)/iu;
+
+/** Decoder chunks are fetched only when a document names a compression extension. */
+const loadDecoderChunk = createChunkLoader();
+
+const DECODER_FILES = Object.freeze({
+  dracoWrapper: 'draco/gltf/draco_wasm_wrapper.js',
+  dracoWasm: 'draco/gltf/draco_decoder.wasm',
+});
+
+/**
+ * Package version, injected by `scripts/build.mjs` so an upgrade changes the
+ * decoder URL. The `typeof` guard keeps an unbuilt Node import from throwing.
+ */
+const VERSION = typeof __DSH3D_VIEWER_VERSION__ === 'string' ? __DSH3D_VIEWER_VERSION__ : 'dev';
+
+/**
+ * Build the same-origin URL the Host serves one packaged decoder file from.
+ *
+ * @param {string} file File name relative to the decoder route.
+ * @returns {string} Absolute URL.
+ */
+function decoderUrl(file) {
+  const origin = globalThis.location?.origin ?? 'http://localhost';
+  const url = new URL(`${DECODER_ROUTE}/${file}`, origin);
+  url.searchParams.set('v', VERSION);
+  return url.href;
+}
+
+/**
+ * Create the DRACOLoader used by one glTF load.
+ *
+ * The Host serves the exact JS wrapper and WASM pair for glTF, so the loader
+ * uses explicit URLs instead of the paths bundled beside Three.js's source.
+ *
+ * @returns {Promise<import('three/addons/loaders/DRACOLoader.js').DRACOLoader>} A new loader.
+ */
+async function createDracoLoader() {
+  const { DRACOLoader } = await loadDecoderChunk('./client.decoders.draco.js');
+  if (typeof DRACOLoader !== 'function') {
+    throw new Error('The glTF Draco decoder chunk did not export DRACOLoader.');
+  }
+  const draco = new DRACOLoader();
+  draco.setDecoderPath({
+    js: decoderUrl(DECODER_FILES.dracoWrapper),
+    wasm: decoderUrl(DECODER_FILES.dracoWasm),
+  });
+  // Two workers keep multi-primitive models moving without reserving one
+  // decoder instance per CPU core.
+  draco.setWorkerLimit(2);
+  return draco;
+}
+
+/**
+ * Load the Meshopt decoder. Its WASM is embedded in the chunk.
+ *
+ * @returns {Promise<typeof import('three/addons/libs/meshopt_decoder.module.js').MeshoptDecoder>} Ready decoder.
+ */
+async function loadMeshoptDecoder() {
+  const { MeshoptDecoder } = await loadDecoderChunk('./client.decoders.meshopt.js');
+  if (MeshoptDecoder === null
+    || typeof MeshoptDecoder !== 'object'
+    || typeof MeshoptDecoder.ready?.then !== 'function') {
+    throw new Error('The glTF Meshopt decoder chunk did not export MeshoptDecoder.');
+  }
+  await MeshoptDecoder.ready;
+  return MeshoptDecoder;
+}
+
+/**
+ * Find the compression extensions a glTF JSON text mentions.
+ *
+ * A substring match is enough: an accidental mention only fetches a decoder
+ * that is never used, while a missed extension would break a compressed file.
+ * GLTFLoader stays the single JSON parser.
+ *
+ * @param {string | null} text glTF JSON text.
+ * @returns {{ draco: boolean, meshopt: boolean }} Decoder kinds needed.
+ */
+function gltfCompressionOf(text) {
+  if (typeof text !== 'string') return { draco: false, meshopt: false };
+  return {
+    draco: text.includes('KHR_draco_mesh_compression'),
+    meshopt: text.includes('EXT_meshopt_compression')
+      || text.includes('KHR_meshopt_compression'),
+  };
+}
 
 /**
  * @param {number} code UTF-16 code unit.
@@ -313,19 +401,25 @@ export async function loadGltfModel(data, options = {}) {
   const blobs = new Map();
   const imageBlobs = new Map();
   const assets = createAssets(() => imageBlobs.clear());
+  let dracoLoader = null;
 
   try {
+    // The JSON text also tells us which decoder chunks to fetch. It may be
+    // unavailable for malformed files; GLTFLoader reports those below.
+    let documentSource = null;
+    try {
+      documentSource = gltfJsonSource(data);
+    } catch {
+      // Reported by GLTFLoader.
+    }
+    const compression = gltfCompressionOf(documentSource?.text ?? null);
     let jsonText = null;
     let jsonSource = null;
-    if (typeof options.readWorkspaceFile === 'function'
+    if (documentSource !== null
+      && typeof options.readWorkspaceFile === 'function'
       && typeof options.resourceAddress === 'string') {
-      try {
-        const source = gltfJsonSource(data);
-        jsonText = source.text;
-        if (!source.binary) jsonSource = source.text;
-      } catch {
-        // GLTFLoader reports malformed files; do not duplicate that error here.
-      }
+      jsonText = documentSource.text;
+      if (!documentSource.binary) jsonSource = documentSource.text;
     }
 
     if (jsonText !== null) {
@@ -456,8 +550,18 @@ export async function loadGltfModel(data, options = {}) {
       });
     }
 
+    if (options.signal?.aborted === true) throw abortError();
+    const loader = new GLTFLoader(manager);
+    if (compression.draco) {
+      dracoLoader = await createDracoLoader();
+      loader.setDRACOLoader(dracoLoader);
+    }
+    if (compression.meshopt) {
+      loader.setMeshoptDecoder(await loadMeshoptDecoder());
+    }
+    if (options.signal?.aborted === true) throw abortError();
+
     const gltf = await new Promise((resolve, reject) => {
-      const loader = new GLTFLoader(manager);
       let settled = false;
       const fail = (error) => {
         if (settled) return;
@@ -490,5 +594,7 @@ export async function loadGltfModel(data, options = {}) {
   } catch (error) {
     assets.dispose();
     throw error;
+  } finally {
+    dracoLoader?.dispose();
   }
 }

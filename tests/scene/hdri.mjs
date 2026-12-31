@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { HDRI_ROUTE, apply, createHdriRoute } from '../../config/index.js';
+import { DECODER_ROUTE, HDRI_ROUTE, apply, createHdriRoute } from '../../config/index.js';
 import {
   ENVIRONMENT_IDS,
   ENVIRONMENT_INTENSITIES,
@@ -122,9 +122,10 @@ const ctx = {
 };
 apply(ctx);
 
-assert.equal(routes.length, 1);
+assert.equal(routes.length, 2);
 assert.equal(routes[0].path, HDRI_ROUTE);
-assert.deepEqual(labels, ['dsh-3d-viewer: HDRI route']);
+assert.equal(routes[1].path, DECODER_ROUTE);
+assert.deepEqual(labels, ['dsh-3d-viewer: HDRI route', 'dsh-3d-viewer: glTF decoder route']);
 
 console.log('HDRI route verified:', {
   route: HDRI_ROUTE,

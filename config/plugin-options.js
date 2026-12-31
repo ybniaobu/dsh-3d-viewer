@@ -14,6 +14,9 @@ export const SUPPORTED_LOCALES = Object.freeze(['de', 'en', 'es', 'fr', 'ja', 'p
 export const ENVIRONMENT_IDS = Object.freeze(['nature', 'city', 'indoor', 'studio']);
 export const HDRI_ROUTE = '/dsh-3d-viewer/hdri';
 
+/** Packaged glTF decoder files and their host route. */
+export const DECODER_ROUTE = '/dsh-3d-viewer/decoders';
+
 /** Preview appearance themes. `follow` inherits DSH's active light/dark theme. */
 export const APPEARANCE_THEMES = Object.freeze(['follow', 'light', 'dark']);
 

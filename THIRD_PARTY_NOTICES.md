@@ -9,8 +9,8 @@ used by this package.
 The distributed chunks under `dist/` bundle the following MIT-licensed Three.js code:
 
 - Three.js core and browser module (`three`)
-- Loaders: `FBXLoader`, `OBJLoader`, `MTLLoader`, `GLTFLoader`, `STLLoader`,
-  `ColladaLoader`, `TGALoader`, `EXRLoader`, `HDRLoader`
+- Loaders: `FBXLoader`, `OBJLoader`, `MTLLoader`, `GLTFLoader`, `DRACOLoader`,
+  `STLLoader`, `ColladaLoader`, `TGALoader`, `EXRLoader`, `HDRLoader`
 - Controls: `OrbitControls`
 - Post-processing: `EffectComposer`, `RenderPass`, `ShaderPass`, `SSAOPass`
 - Three.js addon dependencies and helpers used by these components (`fflate`,
@@ -41,6 +41,53 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+## Google Draco
+
+The Draco decoder files
+`assets/decoders/draco/gltf/draco_wasm_wrapper.js` and
+`assets/decoders/draco/gltf/draco_decoder.wasm` are copied verbatim from the
+Three.js release used by this package
+(`three/examples/jsm/libs/draco/gltf/`) and are part of
+[Google Draco](https://github.com/google/draco). They ship as files in the
+package and are served at runtime by the plugin's Host route
+(`/dsh-3d-viewer/decoders/`). `dist/client.decoders.draco.js` bundles
+Three.js's `DRACOLoader` adapter, which is MIT-licensed and included under
+Three.js above.
+
+License: Apache License 2.0. The full license text ships in
+[assets/decoders/draco/LICENSE-2.0.txt](assets/decoders/draco/LICENSE-2.0.txt).
+The license is also available at
+<https://www.apache.org/licenses/LICENSE-2.0>.
+
+## meshoptimizer
+
+`dist/client.decoders.meshopt.js` bundles `meshopt_decoder.module.js` from
+Three.js (`three/examples/jsm/libs/`), part of
+[meshoptimizer](https://github.com/zeux/meshoptimizer). The decoder is fetched
+only when a glTF document uses Meshopt compression.
+
+The MIT License
+
+Copyright (C) 2016-2026, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## Poly Haven HDRIs
 
