@@ -104,6 +104,11 @@ assert.match(
   /\.dsh3dv-texture-image\{[^}]*min-width:0;min-height:0;max-width:100%;max-height:100%/,
   'intrinsic canvas dimensions must not prevent fitting the whole texture',
 );
+assert.match(
+  CSS,
+  /\.dsh3dv-texture-channels\{[^}]*flex-wrap:nowrap[^}]*flex:none/,
+  'channel badges must wrap as one group instead of splitting across rows',
+);
 assert.match(CSS, /--dsh3dv-label-weight:600/);
 assert.match(CSS, /--dsh3dv-overlay-bg:#3a3a3a/);
 assert.match(
