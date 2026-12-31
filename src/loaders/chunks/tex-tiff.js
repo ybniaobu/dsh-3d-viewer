@@ -9,6 +9,7 @@ import {
 import { readTiffTags } from '../../core/tiff-info.js';
 
 const REVERSE_BITS = new Uint8Array(256);
+const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 for (let value = 0; value < 256; value += 1) {
   let source = value;
   let reversed = 0;
@@ -145,7 +146,7 @@ function readSample(data, view, rowOffset, sampleIndex, bits, littleEndian) {
  * @param {number} samplesPerUnit Samples per pixel in the segment.
  * @param {number} bits Bits per sample.
  * @param {boolean} littleEndian Byte order.
- * @returns {void}
+ * @returns {Uint8Array} Interleaved segment bytes in the declared byte order.
  */
 function undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian) {
   const bytesPerSample = bits >> 3;
@@ -153,21 +154,51 @@ function undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littl
   if (!Number.isInteger(samplesPerRow)) {
     throw new Error('The TIFF floating-point row size is invalid.');
   }
-  const row = new Uint8Array(bytesPerRow);
+  const output = new Uint8Array(data.length);
+  const words = bytesPerSample === 4
+    ? new Uint32Array(output.buffer)
+    : new Uint16Array(output.buffer);
   for (let y = 0; y < rows; y += 1) {
     const start = y * bytesPerRow;
-    for (let index = samplesPerUnit; index < bytesPerRow; index += 1) {
+    let index = samplesPerUnit;
+    for (; index + 3 < bytesPerRow; index += 4) {
+      data[start + index] = (data[start + index] + data[start + index - samplesPerUnit]) & 255;
+      data[start + index + 1] = (
+        data[start + index + 1] + data[start + index + 1 - samplesPerUnit]
+      ) & 255;
+      data[start + index + 2] = (
+        data[start + index + 2] + data[start + index + 2 - samplesPerUnit]
+      ) & 255;
+      data[start + index + 3] = (
+        data[start + index + 3] + data[start + index + 3 - samplesPerUnit]
+      ) & 255;
+    }
+    for (; index < bytesPerRow; index += 1) {
       data[start + index] = (data[start + index] + data[start + index - samplesPerUnit]) & 255;
     }
-    row.set(data.subarray(start, start + bytesPerRow));
+    const rowStart = y * samplesPerRow;
+    const plane1 = start + samplesPerRow;
+    const plane2 = plane1 + samplesPerRow;
+    const plane3 = plane2 + samplesPerRow;
     for (let sample = 0; sample < samplesPerRow; sample += 1) {
-      const target = start + sample * bytesPerSample;
-      for (let byteIndex = 0; byteIndex < bytesPerSample; byteIndex += 1) {
-        const plane = littleEndian ? bytesPerSample - 1 - byteIndex : byteIndex;
-        data[target + byteIndex] = row[plane * samplesPerRow + sample];
+      if (bytesPerSample === 4) {
+        words[rowStart + sample] = littleEndian
+          ? data[plane3 + sample]
+            | (data[plane2 + sample] << 8)
+            | (data[plane1 + sample] << 16)
+            | (data[start + sample] << 24)
+          : data[start + sample]
+            | (data[plane1 + sample] << 8)
+            | (data[plane2 + sample] << 16)
+            | (data[plane3 + sample] << 24);
+      } else {
+        words[rowStart + sample] = littleEndian
+          ? data[plane1 + sample] | (data[start + sample] << 8)
+          : data[start + sample] | (data[plane1 + sample] << 8);
       }
     }
   }
+  return output;
 }
 
 /**
@@ -181,7 +212,7 @@ function undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littl
  * @param {boolean} littleEndian Byte order.
  * @param {number} predictor TIFF predictor tag.
  * @param {boolean} floatingPoint Whether samples use IEEE floating point.
- * @returns {void}
+ * @returns {Uint8Array} Segment bytes ready for sample extraction.
  */
 function applyPredictor(
   data,
@@ -193,14 +224,13 @@ function applyPredictor(
   predictor,
   floatingPoint,
 ) {
-  if (predictor === 1) return;
+  if (predictor === 1) return data;
   if (predictor === 3) {
     if (!floatingPoint) throw new Error('TIFF Predictor 3 requires floating-point samples.');
     if (bits !== 16 && bits !== 32) {
       throw new Error(`Unsupported floating-point TIFF predictor depth: ${bits}.`);
     }
-    undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian);
-    return;
+    return undoFloatPredictor(data, rows, bytesPerRow, samplesPerUnit, bits, littleEndian);
   }
   if (predictor !== 2) throw new Error(`Unsupported TIFF predictor: ${predictor}.`);
   if (floatingPoint) {
@@ -231,6 +261,7 @@ function applyPredictor(
       }
     }
   }
+  return data;
 }
 
 /**
@@ -263,6 +294,33 @@ function decodePackBits(input, expected) {
 }
 
 /**
+ * Append one dictionary string when a code would exceed the output.
+ *
+ * @param {Uint8Array} output Output buffer.
+ * @param {number} target Current output offset.
+ * @param {number} expected Output length.
+ * @param {number} code Dictionary code.
+ * @param {Int16Array} prefix Dictionary prefixes.
+ * @param {Uint8Array} suffix Dictionary suffixes.
+ * @param {Uint8Array} stack Expansion scratch buffer.
+ * @returns {number} Updated output offset.
+ */
+function appendLzwString(output, target, expected, code, prefix, suffix, stack) {
+  let length = 0;
+  let current = code;
+  while (current >= 0) {
+    stack[length] = suffix[current];
+    length += 1;
+    current = prefix[current];
+  }
+  for (let index = length - 1; index >= 0 && target < expected; index -= 1) {
+    output[target] = stack[index];
+    target += 1;
+  }
+  return target;
+}
+
+/**
  * Decode a TIFF LZW stream.
  *
  * @param {Uint8Array} input LZW stream.
@@ -274,9 +332,11 @@ function decodeLzw(input, expected) {
   const prefix = new Int16Array(4096).fill(-1);
   const suffix = new Uint8Array(4096);
   const first = new Uint8Array(4096);
+  const lengths = new Uint16Array(4096);
   for (let code = 0; code < 256; code += 1) {
     suffix[code] = code;
     first[code] = code;
+    lengths[code] = 1;
   }
   const stack = new Uint8Array(4096);
   let codeSize = 9;
@@ -287,36 +347,17 @@ function decodeLzw(input, expected) {
   let position = 0;
   let target = 0;
 
-  const readCode = () => {
+  while (target < expected) {
     while (bitCount < codeSize) {
-      if (position >= input.length) return -1;
-      bitBuffer = ((bitBuffer << 8) | input[position]) >>> 0;
+      if (position >= input.length) break;
+      bitBuffer = (bitBuffer << 8) | input[position];
       position += 1;
       bitCount += 8;
     }
+    if (bitCount < codeSize) break;
     bitCount -= codeSize;
     const code = (bitBuffer >>> bitCount) & ((1 << codeSize) - 1);
     bitBuffer = bitCount === 0 ? 0 : bitBuffer & ((1 << bitCount) - 1);
-    return code;
-  };
-
-  const writeCode = (code) => {
-    let length = 0;
-    let current = code;
-    while (current >= 0) {
-      stack[length] = suffix[current];
-      length += 1;
-      current = prefix[current];
-    }
-    for (let index = length - 1; index >= 0 && target < expected; index -= 1) {
-      output[target] = stack[index];
-      target += 1;
-    }
-  };
-
-  while (target < expected) {
-    const code = readCode();
-    if (code < 0) break;
     if (code === 256) {
       codeSize = 9;
       nextCode = 258;
@@ -326,19 +367,53 @@ function decodeLzw(input, expected) {
     if (code === 257) break;
     if (previous === -1) {
       if (code >= 256) throw new Error('Invalid TIFF LZW data.');
-      writeCode(code);
+      output[target] = code;
+      target += 1;
       previous = code;
       continue;
     }
     let currentFirst;
     if (code < nextCode) {
-      writeCode(code);
+      const length = lengths[code];
+      if (target + length <= expected) {
+        let current = code;
+        let write = target + length - 1;
+        while (current >= 0) {
+          output[write] = suffix[current];
+          write -= 1;
+          current = prefix[current];
+        }
+        target += length;
+      } else {
+        target = appendLzwString(output, target, expected, code, prefix, suffix, stack);
+      }
       currentFirst = first[code];
     } else if (code === nextCode) {
-      writeCode(previous);
-      if (target < expected) {
-        output[target] = first[previous];
-        target += 1;
+      const length = lengths[previous];
+      if (target + length + 1 <= expected) {
+        let current = previous;
+        let write = target + length - 1;
+        while (current >= 0) {
+          output[write] = suffix[current];
+          write -= 1;
+          current = prefix[current];
+        }
+        output[target + length] = first[previous];
+        target += length + 1;
+      } else {
+        target = appendLzwString(
+          output,
+          target,
+          expected,
+          previous,
+          prefix,
+          suffix,
+          stack,
+        );
+        if (target < expected) {
+          output[target] = first[previous];
+          target += 1;
+        }
       }
       currentFirst = first[previous];
     } else {
@@ -348,6 +423,7 @@ function decodeLzw(input, expected) {
       prefix[nextCode] = previous;
       suffix[nextCode] = currentFirst;
       first[nextCode] = first[previous];
+      lengths[nextCode] = lengths[previous] + 1;
       nextCode += 1;
       // TIFF LZW switches code width one code early.
       if (nextCode === (1 << codeSize) - 1 && codeSize < 12) codeSize += 1;
@@ -760,7 +836,7 @@ async function decodeTiffImage(buffer, toneMapped) {
   const preparedSegment = async (offset, count, expected, segmentSamples, rows) => {
     const data = await decompressSegment(bytes, offset, count, compression, expected);
     if (fillOrder === 2) reverseBits(data);
-    applyPredictor(
+    return applyPredictor(
       data,
       rows,
       expected / rows,
@@ -770,10 +846,10 @@ async function decodeTiffImage(buffer, toneMapped) {
       predictor,
       floatingPoint,
     );
-    return data;
   };
 
   let maxColor = 0;
+  const encodeFloat = toneMapped ? toneMappedToSrgbByte : linearToSrgbByte;
   let pixels;
   if (planar === 1) {
     pixels = new Uint8Array(width * height * 4);
@@ -790,6 +866,50 @@ async function decodeTiffImage(buffer, toneMapped) {
         samples,
         geometry.height,
       );
+      if (
+        floatingPoint
+        && bits === 32
+        && littleEndian
+        && HOST_LITTLE_ENDIAN
+        && photometric === 2
+        && samples >= 3
+        && data.byteOffset % 4 === 0
+      ) {
+        const floats = new Float32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
+        for (let row = 0; row < geometry.height; row += 1) {
+          const y = geometry.y + row;
+          if (y >= height) break;
+          const rowBase = row * (bytesPerRow >> 2);
+          const limit = Math.min(geometry.width, width - geometry.x);
+          for (let column = 0; column < limit; column += 1) {
+            const source = rowBase + column * samples;
+            let red = floats[source];
+            let green = floats[source + 1];
+            let blue = floats[source + 2];
+            const alpha = samples >= 4 ? clampUnit(floats[source + 3]) : 1;
+            if (associatedAlpha && alpha < 1) {
+              if (alpha === 0) {
+                red = 0;
+                green = 0;
+                blue = 0;
+              } else {
+                red /= alpha;
+                green /= alpha;
+                blue /= alpha;
+              }
+            }
+            if (red > maxColor) maxColor = red;
+            if (green > maxColor) maxColor = green;
+            if (blue > maxColor) maxColor = blue;
+            const target = (y * width + geometry.x + column) * 4;
+            pixels[target] = encodeFloat(red);
+            pixels[target + 1] = encodeFloat(green);
+            pixels[target + 2] = encodeFloat(blue);
+            pixels[target + 3] = unitToByte(alpha);
+          }
+        }
+        continue;
+      }
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       for (let row = 0; row < geometry.height; row += 1) {
         const y = geometry.y + row;
