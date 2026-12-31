@@ -7,7 +7,7 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-ybniaobu-181717?logo=github&logoColor=white&style=flat-square)](https://github.com/ybniaobu/dsh-3d-viewer) [![npm](https://img.shields.io/badge/npm-dsh--3d--viewer-CB3837?logo=npm&logoColor=white&style=flat-square)](https://www.npmjs.com/package/dsh-3d-viewer?activeTab=readme)
 
-在 DSH 右侧边栏预览会话工作区中的 3D 模型和纹理。可旋转，缩放，切换视角、材质与环境，并播放内嵌动画。支持 FBX、OBJ、glTF、GLB、DAE、STL 模型，以及 PNG、JPEG、TGA、EXR、HDR 纹理。
+在 DSH 右侧边栏预览会话工作区中的 3D 模型和纹理。可旋转，缩放，切换视角、材质与环境，并播放内嵌动画。支持 FBX、OBJ、glTF/GLB、DAE、STL 模型，以及 PNG、JPEG、TGA、EXR、HDR 纹理。
 
 ![3D Viewer 预览](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
@@ -68,7 +68,7 @@
 - FBX 外部贴图缺失时使用白色占位。
 - OBJ 缺少 MTL 时使用默认材质，贴图缺失时使用白色占位。
 - glTF/GLB 的外部 `.bin` 和贴图必须存在于工作区，缺失会导致资源加载失败。
-- glTF 的 Draco（`KHR_draco_mesh_compression`）和 Meshopt（`EXT_meshopt_compression`）压缩网格会按需加载解码器；KTX2 贴图扩展尚不支持。
+- glTF 的 KTX2 贴图扩展尚不支持。
 - DDS、KTX2、PVR 等无内置解码器的格式不支持。
 - MTL 的 `map_Ks` / `map_Ns` 尚未完整映射到 PBR。
 

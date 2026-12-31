@@ -7,7 +7,7 @@ English | [中文](https://github.com/ybniaobu/dsh-3d-viewer/blob/main/README.zh
 
 [![GitHub](https://img.shields.io/badge/GitHub-ybniaobu-181717?logo=github&logoColor=white&style=flat-square)](https://github.com/ybniaobu/dsh-3d-viewer) [![npm](https://img.shields.io/badge/npm-dsh--3d--viewer-CB3837?logo=npm&logoColor=white&style=flat-square)](https://www.npmjs.com/package/dsh-3d-viewer?activeTab=readme)
 
-Preview 3D models and textures from the session workspace in DSH's right sidebar. Orbit, zoom, switch camera views, materials and environments, and play embedded animations. Supported formats include FBX, OBJ, glTF, GLB, DAE, and STL models, plus PNG, JPEG, TGA, EXR, and HDR textures.
+Preview 3D models and textures from the session workspace in DSH's right sidebar. Orbit, zoom, switch camera views, materials and environments, and play embedded animations. Supported formats include FBX, OBJ, glTF/GLB, DAE, and STL models, plus PNG, JPEG, TGA, EXR, and HDR textures.
 
 ![3D Viewer preview](https://raw.githubusercontent.com/ybniaobu/dsh-3d-viewer/main/assets/preview.gif)
 
@@ -68,7 +68,7 @@ Large files and the first environment switch may take a few seconds. If no previ
 - Missing FBX external textures fall back to white placeholders.
 - OBJ missing MTL uses default materials. Missing textures use white placeholders.
 - glTF/GLB external `.bin` files and textures must exist in the workspace. Missing resources can prevent loading.
-- glTF Draco (`KHR_draco_mesh_compression`) and Meshopt (`EXT_meshopt_compression`) meshes are decoded on demand. KTX2 textures are not supported.
+- glTF KTX2 textures are not supported.
 - DDS, KTX2, PVR, and other formats without a bundled decoder are not supported.
 - MTL `map_Ks` / `map_Ns` are not fully mapped to PBR.
 
