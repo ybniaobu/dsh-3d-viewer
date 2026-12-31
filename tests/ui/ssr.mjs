@@ -94,6 +94,16 @@ assert.match(loadingHtml, /data-dsh3d-appearance="light"/);
 assert.match(loadingHtml, /data-dsh3d-status="loading"/);
 assert.match(CSS, /--dsh3dv-label-size:11px/);
 assert.doesNotMatch(CSS, /\.dsh3dv-texture-image\{[^}]*border-radius/);
+assert.match(
+  CSS,
+  /\.dsh3dv-texture-stage\{[^}]*grid-template-columns:minmax\(0,1fr\)[^}]*grid-template-rows:minmax\(0,1fr\)/,
+  'large texture previews must constrain the canvas to the stage content box',
+);
+assert.match(
+  CSS,
+  /\.dsh3dv-texture-image\{[^}]*min-width:0;min-height:0;max-width:100%;max-height:100%/,
+  'intrinsic canvas dimensions must not prevent fitting the whole texture',
+);
 assert.match(CSS, /--dsh3dv-label-weight:600/);
 assert.match(CSS, /--dsh3dv-overlay-bg:#3a3a3a/);
 assert.match(
